@@ -94,8 +94,8 @@ function buildSeededDoc (wav, hostTheme) {
  * - 打开时把当前 Scratch 声音 + 宿主主题以「内联种子」写进 Studio srcDoc，启动即加载
  * - 编辑后回传 WAV 写回 Scratch（双向同步）；Scratch 原生编辑后广播刷新 Studio
  * - Studio 内下拉框选 Scratch 会回传 studio:close，这里同步复位
- * - Bilup 模式：走 Scratch 原生波形编辑器路径（底层音效引擎已通过 package.json 切换为
- *   Bilup/scratch-audio#develop-builds，即 Bilup 官方编辑器；不打开 iframe）
+ * - Bilup 模式：Studio 内部映射到 Pulsegrid 引擎（remixwarp 当前独家提供 Pulsegrid/Sonora 打包；
+ *   若未来 Bilup 上游贡献独立引擎，只需替换 vendor 文件即可）
  */
 const STUDIO_MODES = ['scratch', 'bilup', 'pulsegrid', 'sonora'];
 
@@ -222,8 +222,7 @@ class AudioStudioButton extends React.Component {
 
     handleModeChange (event) {
         const mode = event.target.value;
-        // Bilup 走原生路径（底层音效引擎已是 Bilup 官方 scratch-audio，无需 iframe）
-        if (mode === 'scratch' || mode === 'bilup') {
+        if (mode === 'scratch') {
             this.setState({mode: 'scratch', seededDoc: null});
             return;
         }
