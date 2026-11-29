@@ -792,3 +792,14 @@
     font-size: 0.75rem;
     color: color-mix(in srgb, $text-primary 65%, transparent);
 }
+
+/* ── Frosted Glass v2: preset button row ── */
+.buttonRow {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.buttonRow .button {
+    font-size: 13px;
+    padding: 0.4rem 0.8rem;
+}
