@@ -1,0 +1,165 @@
+<!doctype html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="google" value="notranslate"><meta name="description" content="Bilup is a powerful Scratch mod that enhances your Scratch experience with advanced features and optimizations."/><meta property="og:title" content="Bilup - Elevate your creation"/><meta property="og:description" content="Bilup is a powerful Scratch mod that enhances your Scratch experience with advanced features and optimizations."/><meta property="og:type" content="website"/><meta property="og:image" content="/images/apple-touch-icon.png"/><meta property="og:url" content="https://com.bilup.org/"/><title>Bilup - Elevate your creation</title><link rel="apple-touch-icon" href="/images/apple-touch-icon.png"><link rel="manifest" href="/manifest.webmanifest"><style>.splash-screen {
+        position: absolute;
+        width: 100%;
+        height: 100%;
+        top: 0;
+        left: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+      }
+      .splash-screen[hidden] {
+        display: none;
+      }
+      .splash-screen[data-theme="dark"] {
+        background-color: #333;
+        color: white;
+      }
+      .splash-screen > * {
+        max-width: 80%;
+      }
+      .splash-spinner:after {
+        content: " ";
+        display: block;
+        width: 64px;
+        height: 64px;
+        border-radius: 50%;
+        border: 6px solid;
+        border-color: currentColor transparent currentColor transparent;
+        animation: splash-spinner 1.2s linear infinite;
+      }
+      @keyframes splash-spinner {
+        0% { transform: rotate(0deg); }
+        100% { transform: rotate(360deg); }
+      }
+      .splash-error-title {
+        font-weight: bold;
+        font-size: 1.25rem;
+        margin-bottom: 0.5rem;
+      }
+      .splash-error-title a {
+        color: #75C1C4;
+        text-decoration: none;
+        transition: color 0.2s;
+      }
+      .splash-error-title a:hover {
+        color: #5AB8BC;
+      }
+      .splash-errors {
+        font-family: 'Consolas', 'Monaco', monospace;
+        font-size: 0.875rem;
+        line-height: 1.6;
+        max-width: 800px;
+        width: 90%;
+        max-height: 40vh;
+        overflow-y: auto;
+        background: rgba(0, 0, 0, 0.1);
+        border-radius: 8px;
+        padding: 1rem;
+        text-align: left;
+        word-break: break-all;
+      }
+      .splash-error-list {
+        white-space: pre-wrap;
+        color: #e53935;
+      }
+      .splash-reset {
+        color: #75C1C4;
+        background: rgba(117, 193, 196, 0.1);
+        padding: 0.5rem 1rem;
+        margin-top: 1rem;
+        border: 1px solid #75C1C4;
+        border-radius: 4px;
+        text-decoration: none;
+        cursor: pointer;
+        font-size: 0.9rem;
+        transition: background-color 0.2s, color 0.2s;
+      }
+      .splash-reset:hover {
+        background: rgba(117, 193, 196, 0.2);
+        color: #5AB8BC;
+      }
+      .splash-reset:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }</style></head><body><noscript><div class="splash-screen"><div><h1>Bilup requires JavaScript</h1><p>Consider using <a href="https://desktop.turbowarp.org/">TurboWarp Desktop</a> if you are afraid of remote JavaScript.</p></div></div></noscript><div class="splash-screen spash-waiting-for-js" hidden><div class="splash-spinner"></div><div class="splash-error-title" hidden>Something went wrong. <a href="https://github.com/Bilup/scratch-gui/issues" target="_blank" rel="noreferrer">Please report</a> with the information below.</div><div class="splash-errors" hidden></div><button class="splash-reset" hidden>with the information below.</button></div><div class="splash-errors" hidden></div><button class="splash-reset" hidden>Click here to reset caches (can fix some errors)</button><script>(function () {
+        'use strict';
+
+        var theme = '';
+        var accent = '#75C1C4';
+
+        try {
+          var themeSetting = localStorage.getItem('tw:theme');
+        } catch (e) {
+          // ignore
+        }
+        if (themeSetting === 'light') {
+          theme = 'light';
+        } else if (themeSetting === 'dark') {
+          theme = 'dark';
+        } else if (themeSetting) {
+          try {
+            var parsed = JSON.parse(themeSetting);
+            theme = parsed.gui || 'light';
+            accent = parsed.accent || accent;
+          } catch (e) {
+            // ignore
+          }
+        }
+
+        if (!theme) {
+          theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        }
+
+        var splash = document.querySelector('.spash-waiting-for-js');
+        splash.setAttribute('data-theme', theme);
+        splash.style.color = accent;
+        splash.hidden = false;
+
+        var splashErrorTitle = document.querySelector('.splash-error-title');
+        var splashError = document.querySelector('.splash-errors');
+        var splashReset = document.querySelector('.splash-reset');
+
+        var totalErrors = 0;
+        window.onerror = function (event, source, line, col, err) {
+          if (++totalErrors > 5) return; // dont bother logging more
+          splashErrorTitle.hidden = splashError.hidden = splashReset.hidden = false;
+          var el = document.createElement('div');
+          el.textContent = 'Error (splash) in ' + source + ' (' + line + ':' + col + '): ' + err;
+          splashError.appendChild(el);
+        };
+
+        splashReset.onclick = function () {
+          splashReset.disabled = true;
+          function hardRefresh() {
+            var search = location.search.replace(/[?&]nocache=[\d.]+(?=$|&)/, '');
+            // This is a functional cookie used so that we respond with Clear-Site-Data just once. No tracking.
+            // Can't use nocache parameter to trigger this because people might accidentally bookmark that, and
+            // then we would be clearing their cache on every visit.
+            document.cookie = 'tw_clear_cache_once=1; max-age=60; path=/; samesite=strict; secure';
+            location.replace(location.pathname + search + (search ? '&' : '?') + 'nocache=' + Math.floor(Math.random() * 10000000));
+          }
+          if ('serviceWorker' in navigator) {
+            setTimeout(hardRefresh, 5000);
+            navigator.serviceWorker.getRegistration("/")
+              .then(function(registration) {
+                if (registration) {
+                  return registration.unregister();
+                }
+              })
+              .then(hardRefresh)
+              .catch(hardRefresh);
+          } else {
+            hardRefresh();
+          }
+        };
+
+        window.SplashEnd = () => {
+          splash.hidden = true;
+          window.onerror = null;
+        };
+      })();</script><div id="app"></div><script src="js/gleba/git-libs.7d636d4f5acba0ae362b.js"></script><script src="js/gleba/scratch-engine.29a28673ea5593488080.js"></script><script src="js/gleba/scratch-paint.c607cb3af9a1b31927cc.js"></script><script src="js/gleba/vendors~addon-settings~community~editor~embed~fullscreen~player.b3163fafdf56a7b162f7.js"></script><script src="js/gleba/vendors~community~editor~embed~fullscreen~player.4477d2d60e45bbeecff8.js"></script><script src="js/gleba/vendors~editor~embed~fullscreen~player.4e0ccae76254c1b2719e.js"></script><script src="js/gleba/addon-settings~community~editor~embed~fullscreen~player.83997c4f873b06f3a80f.js"></script><script src="js/gleba/community~editor~embed~fullscreen~player.8fd5fc291c04ccf55a3e.js"></script><script src="js/gleba/addon-settings~editor~embed~fullscreen~player.a9df25e87e282dc1e94b.js"></script><script src="js/gleba/editor~embed~fullscreen~player.dbfaff2508785e4c46ef.js"></script><script src="js/gleba/editor~fullscreen~player.342a622bb0c2f8d6d7eb.js"></script><script src="js/gleba/editor.874118523e855938b214.js"></script></body></html>

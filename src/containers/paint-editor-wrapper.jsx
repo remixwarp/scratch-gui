@@ -3,7 +3,6 @@ import React from 'react';
 import bindAll from 'lodash.bindall';
 import VM from 'scratch-vm';
 import PaintEditor from '../lib/tw-scratch-paint';
-import PaintStudioButton from '../components/paint-editor/paint-studio-button.jsx';
 import {inlineSvgFonts, sanitizeSvg} from '@turbowarp/scratch-svg-renderer';
 import ErrorBoundaryHOC from '../lib/components/error-boundary-hoc.jsx';
 import {openFontsModal} from '../reducers/modals';
@@ -86,7 +85,6 @@ class PaintEditorWrapper extends React.Component {
                     width={this.props.customStageSize.width}
                     height={this.props.customStageSize.height}
                 />
-                <PaintStudioButton />
             </div>
         );
     }

@@ -7,7 +7,9 @@ import styles from './audio-studio-button.css';
 
 // Bilup 组织的官方在线编辑器（声音编辑器选项「Bilup」选中后打开的编辑器）。
 // 该地址为 Bilup 组织 (github.com/Bilup) 部署的在线编辑器，内含其官方声音编辑器。
-const BILUP_EDITOR_URL = 'https://com.bilup.org/editor';
+// Bilup 组织编辑器的离线本地副本（随本站在 /bilup-editor/ 部署，断网可用），
+// 取代此前的在线 iframe https://com.bilup.org/editor。
+const BILUP_EDITOR_URL = '/bilup-editor/index.html';
 
 const messages = defineMessages({
     selectEditor: {
