@@ -5,6 +5,10 @@ import {defineMessages, injectIntl, intlShape} from 'react-intl';
 import studioHtml from 'scratch-audio/src/studio';
 import styles from './audio-studio-button.css';
 
+// Bilup 组织的官方在线编辑器（声音编辑器选项「Bilup」选中后打开的编辑器）。
+// 该地址为 Bilup 组织 (github.com/Bilup) 部署的在线编辑器，内含其官方声音编辑器。
+const BILUP_EDITOR_URL = 'https://com.bilup.org/editor';
+
 const messages = defineMessages({
     selectEditor: {
         id: 'gui.soundEditor.studio.selectEditor',
@@ -94,8 +98,8 @@ function buildSeededDoc (wav, hostTheme) {
  * - 打开时把当前 Scratch 声音 + 宿主主题以「内联种子」写进 Studio srcDoc，启动即加载
  * - 编辑后回传 WAV 写回 Scratch（双向同步）；Scratch 原生编辑后广播刷新 Studio
  * - Studio 内下拉框选 Scratch 会回传 studio:close，这里同步复位
- * - Bilup 模式：Studio 内部映射到 Pulsegrid 引擎（remixwarp 当前独家提供 Pulsegrid/Sonora 打包；
- *   若未来 Bilup 上游贡献独立引擎，只需替换 vendor 文件即可）
+ * - Bilup 模式：在左侧声音面板内嵌 Bilup 组织的官方在线编辑器
+ *   (https://com.bilup.org/editor)，即下拉框选中「Bilup」后打开的编辑器
  */
 const STUDIO_MODES = ['scratch', 'bilup', 'pulsegrid', 'sonora'];
 
@@ -208,8 +212,9 @@ class AudioStudioButton extends React.Component {
     }
 
     pushCurrentSound () {
-        // 仅在嵌入式 Studio 打开、且不是正在应用其回写时推送
-        if (this._applying || this.state.mode === 'scratch') return;
+        // 仅在嵌入式 Studio 打开、且不是正在应用其回写时推送。
+        // bilup 模式加载的是 Bilup 组织在线编辑器，不通过 postMessage 接收内置 Studio 种子。
+        if (this._applying || this.state.mode === 'scratch' || this.state.mode === 'bilup') return;
         if (!this.props.getStudioWav) return;
         const promise = this.props.getStudioWav();
         if (!promise || typeof promise.then !== 'function') return;
@@ -222,8 +227,19 @@ class AudioStudioButton extends React.Component {
 
     handleModeChange (event) {
         const mode = event.target.value;
+        // 选 Scratch：回到 Scratch 原生波形编辑器，关闭嵌入式编辑器
         if (mode === 'scratch') {
             this.setState({mode: 'scratch', seededDoc: null});
+            return;
+        }
+        // 选 Bilup：打开 Bilup 组织的官方在线编辑器（不使用内联 studioHtml，
+        // 而是让 iframe 直接加载 Bilup 编辑器地址）。
+        if (mode === 'bilup') {
+            this.setState(prev => ({
+                mode: 'bilup',
+                seededDoc: null,
+                docVersion: prev.docVersion + 1
+            }));
             return;
         }
         // Build the seeded srcDoc from the CURRENT Scratch sound before mounting
@@ -277,8 +293,10 @@ class AudioStudioButton extends React.Component {
                             }}
                             className={styles.frame}
                             title={intl.formatMessage(messages.studioIframeTitle)}
-                            srcDoc={doc}
+                            src={mode === 'bilup' ? BILUP_EDITOR_URL : undefined}
+                            srcDoc={mode === 'bilup' ? undefined : doc}
                             onLoad={() => {
+                                if (mode === 'bilup') return;
                                 this.postToStudio({type: 'studio:mode', mode});
                                 this.postToStudio({type: 'studio:theme', theme: this._getHostTheme()});
                             }}

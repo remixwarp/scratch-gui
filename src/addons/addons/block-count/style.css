@@ -102,3 +102,154 @@
 .sa-block-count-complexity-low {
   background: var(--motion-primary, #4c97ff);
 }
+
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   Bilup Analysis tab — full report with left sidebar
+   ───────────────────────────────────────────────────────────────────────────── */
+.bl-analysis-layout {
+  display: flex;
+  height: 100%;
+  min-height: 380px;
+  overflow: hidden;
+}
+
+.bl-analysis-sidebar {
+  width: 170px;
+  flex-shrink: 0;
+  border-right: 1px solid var(--ui-black-transparent, rgba(0, 0, 0, 0.12));
+  padding: 8px 0;
+  box-sizing: border-box;
+  overflow-y: auto;
+  background: var(--ui-secondary, #f5f5f5);
+}
+
+.bl-analysis-nav {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  padding: 12px 16px;
+  border: none;
+  border-left: 3px solid transparent;
+  background: transparent;
+  color: var(--ui-modal-foreground, var(--text-primary, #1f2937));
+  cursor: pointer;
+  font-size: 14px;
+  text-align: left;
+  transition: background-color 0.15s, border-left-color 0.15s;
+}
+
+.bl-analysis-nav:hover {
+  background: var(--looks-transparent, rgba(0, 102, 204, 0.08));
+}
+
+.bl-analysis-nav.is-active {
+  border-left-color: var(--motion-primary, #4d97ff);
+  background: var(--looks-transparent, rgba(0, 102, 204, 0.12));
+  font-weight: 600;
+}
+
+.bl-analysis-nav .bl-analysis-count {
+  opacity: 0.6;
+  font-size: 12px;
+  margin-left: 8px;
+}
+
+.bl-analysis-page {
+  flex: 1;
+  padding: 20px 24px;
+  overflow-y: auto;
+  box-sizing: border-box;
+  color: var(--ui-modal-foreground, var(--text-primary, #1f2937));
+}
+
+.bl-analysis-page h2 {
+  margin: 0 0 16px;
+  font-size: 18px;
+  font-weight: 600;
+  border-bottom: 1px solid var(--ui-black-transparent, rgba(0, 0, 0, 0.12));
+  padding-bottom: 10px;
+}
+
+.bl-analysis-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+}
+
+.bl-analysis-tile {
+  padding: 14px 16px;
+  border: 1px solid var(--ui-black-transparent, rgba(0, 0, 0, 0.12));
+  border-radius: 8px;
+  background: var(--ui-modal-background, rgba(0, 0, 0, 0.03));
+}
+
+.bl-analysis-tile-label {
+  font-size: 12px;
+  opacity: 0.7;
+  margin-bottom: 6px;
+}
+
+.bl-analysis-tile-value {
+  font-size: 26px;
+  font-weight: 600;
+}
+
+.bl-analysis-bar-row {
+  margin-bottom: 12px;
+}
+
+.bl-analysis-bar-header {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  margin-bottom: 4px;
+}
+
+.bl-analysis-bar-track {
+  height: 8px;
+  background: var(--ui-black-transparent, rgba(0, 0, 0, 0.1));
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.bl-analysis-bar-fill {
+  height: 100%;
+  border-radius: 4px;
+}
+
+.bl-analysis-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.bl-analysis-table th {
+  text-align: left;
+  padding: 8px;
+  border-bottom: 2px solid var(--ui-black-transparent, rgba(0, 0, 0, 0.15));
+}
+
+.bl-analysis-table td {
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--ui-black-transparent, rgba(0, 0, 0, 0.08));
+}
+
+.bl-analysis-sprite-card {
+  padding: 12px 14px;
+  margin-bottom: 10px;
+  border: 1px solid var(--ui-black-transparent, rgba(0, 0, 0, 0.12));
+  border-radius: 8px;
+}
+
+.bl-analysis-sprite-meta {
+  font-size: 12px;
+  opacity: 0.7;
+  margin-top: 6px;
+}
+
+.bl-analysis-empty {
+  opacity: 0.7;
+  font-size: 13px;
+}
