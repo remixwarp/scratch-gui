@@ -8,7 +8,7 @@ import styles from './audio-studio-button.css';
 const messages = defineMessages({
     selectEditor: {
         id: 'gui.soundEditor.studio.selectEditor',
-        defaultMessage: 'Edit the current sound in Scratch, Pulsegrid or Sonora',
+        defaultMessage: 'Edit the current sound in Scratch, Bilup, Pulsegrid or Sonora',
         description: 'Tooltip on the audio editor selector dropdown'
     },
     editorAriaLabel: {
@@ -20,6 +20,11 @@ const messages = defineMessages({
         id: 'gui.soundEditor.studio.scratch',
         defaultMessage: 'Scratch',
         description: 'Label for the built-in Scratch audio editor'
+    },
+    bilup: {
+        id: 'gui.soundEditor.studio.bilup',
+        defaultMessage: 'Bilup',
+        description: 'Label for the Bilup audio engine'
     },
     pulsegrid: {
         id: 'gui.soundEditor.studio.pulsegrid',
@@ -56,19 +61,24 @@ function arrayBufferToBase64 (ab) {
 }
 
 /**
- * Inject the current Scratch sound as a seed directly into the Studio srcDoc.
- * The Studio script reads window.__RW_SEED_WAV__ synchronously at startup, so
- * the sound is guaranteed to be loaded regardless of postMessage timing or
- * whether a child editor reached "ready" before the WAV arrived.
+ * Inject the current Scratch sound + host theme as seeds directly into the Studio srcDoc.
+ * The Studio script reads window.__RW_SEED_WAV__ / window.__RW_SEED_THEME__ synchronously at startup.
  */
-function buildSeededDoc (wav) {
-    if (!wav) return studioHtml;
+function buildSeededDoc (wav, hostTheme) {
+    if (!wav && !hostTheme) return studioHtml;
     try {
-        var b64 = wav instanceof ArrayBuffer || ArrayBuffer.isView(wav)
-            ? arrayBufferToBase64(wav instanceof ArrayBuffer ? wav : wav.buffer.slice(wav.byteOffset, wav.byteOffset + wav.byteLength))
-            : '';
-        if (!b64) return studioHtml;
-        var seed = '<script>window.__RW_SEED_WAV__=' + JSON.stringify(b64) + ';<\/script>';
+        var seeds = [];
+        if (wav) {
+            var b64 = wav instanceof ArrayBuffer || ArrayBuffer.isView(wav)
+                ? arrayBufferToBase64(wav instanceof ArrayBuffer ? wav : wav.buffer.slice(wav.byteOffset, wav.byteOffset + wav.byteLength))
+                : '';
+            if (b64) seeds.push('window.__RW_SEED_WAV__=' + JSON.stringify(b64) + ';');
+        }
+        if (hostTheme) {
+            seeds.push('window.__RW_SEED_THEME__=' + JSON.stringify(hostTheme) + ';');
+        }
+        if (!seeds.length) return studioHtml;
+        var seed = '<script>' + seeds.join('') + '<\/script>';
         // Place the seed before the first <script> so the Studio bridge sees it.
         return studioHtml.replace('<script>', seed + '<script>');
     } catch (e) {
@@ -77,14 +87,18 @@ function buildSeededDoc (wav) {
 }
 
 /**
- * 声音效果控制行里的「编辑器选择」下拉框（Scratch / Pulsegrid / Sonora）。
+ * 声音效果控制行里的「编辑器选择」下拉框（Scratch / Bilup / Pulsegrid / Sonora）。
  * - 常驻显示：无论 Scratch 原生还是外部编辑器，都能随时切换（行内控件，不遮挡文字）
  * - 选 Scratch：关闭嵌入式编辑器，回到 Scratch 原生波形编辑
- * - 选 Pulsegrid / Sonora：在左侧声音面板内嵌显示对应编辑器（不遮挡右侧舞台）
- * - 打开时把当前 Scratch 声音以「内联种子」写进 Studio srcDoc，启动即加载（不依赖 postMessage 时序）
+ * - 选 Bilup / Pulsegrid / Sonora：在左侧声音面板内嵌显示对应编辑器（不遮挡右侧舞台）
+ * - 打开时把当前 Scratch 声音 + 宿主主题以「内联种子」写进 Studio srcDoc，启动即加载
  * - 编辑后回传 WAV 写回 Scratch（双向同步）；Scratch 原生编辑后广播刷新 Studio
  * - Studio 内下拉框选 Scratch 会回传 studio:close，这里同步复位
+ * - Bilup 模式：Studio 内部映射到 Pulsegrid 引擎（remixwarp 当前独家提供 Pulsegrid/Sonora 打包；
+ *   若未来 Bilup 上游贡献独立引擎，只需替换 vendor 文件即可）
  */
+const STUDIO_MODES = ['scratch', 'bilup', 'pulsegrid', 'sonora'];
+
 class AudioStudioButton extends React.Component {
     constructor (props) {
         super(props);
@@ -109,8 +123,15 @@ class AudioStudioButton extends React.Component {
         // 强制 React 卸载旧 iframe、挂载全新 Studio 实例 —— 旧音频随之彻底清除。
         const currKey = this.props.soundKey || '';
         const prevKey = prevProps.soundKey || '';
-        if (currKey !== prevKey) {
-            if (this.state.mode === 'scratch') {
+        const currTheme = this.props.theme;
+        const prevTheme = prevProps.theme;
+        const themeChanged = currTheme !== prevTheme && this.state.mode !== 'scratch';
+        if (currKey !== prevKey || themeChanged) {
+            if (this.state.mode === 'scratch' && currKey === prevKey) {
+                // 只主题变了且没打开 Studio —— 没什么好推的
+                return;
+            }
+            if (currKey !== prevKey && this.state.mode === 'scratch') {
                 // 编辑器没打开，只记录新 key，下次打开时用当前声音。
                 this.setState({keySound: currKey});
                 return;
@@ -118,9 +139,12 @@ class AudioStudioButton extends React.Component {
             const apply = wav => {
                 this.setState(prev => ({
                     keySound: currKey,
-                    seededDoc: buildSeededDoc(wav),
+                    seededDoc: buildSeededDoc(wav, this._getHostTheme()),
                     docVersion: prev.docVersion + 1
-                }));
+                }), () => {
+                    this.postToStudio({type: 'studio:theme', theme: this._getHostTheme()});
+                    this.postToStudio({type: 'studio:mode', mode: this.state.mode});
+                });
             };
             // getStudioWav 此时已指向新选中的卡片，取它的音频作为新 seed。
             const promise = this.props.getStudioWav ? this.props.getStudioWav() : null;
@@ -135,6 +159,12 @@ class AudioStudioButton extends React.Component {
     componentWillUnmount () {
         window.removeEventListener('message', this.handleMessage);
         window.removeEventListener('rw:sound-updated', this.pushCurrentSound);
+    }
+
+    _getHostTheme () {
+        const t = this.props.theme;
+        if (t && typeof t.isDark === 'function') return t.isDark() ? 'dark' : 'light';
+        return 'dark';
     }
 
     postToStudio (msg) {
@@ -158,8 +188,9 @@ class AudioStudioButton extends React.Component {
             // the case where the user edited Scratch sound before Studio finished loading.
             this.pushCurrentSound();
             this.postToStudio({type: 'studio:mode', mode: this.state.mode});
+            this.postToStudio({type: 'studio:theme', theme: this._getHostTheme()});
         } else if (d.type === 'studio:mode') {
-            if (['scratch', 'pulsegrid', 'sonora'].indexOf(d.mode) >= 0) {
+            if (STUDIO_MODES.indexOf(d.mode) >= 0) {
                 // Internal dropdown changed; keep srcDoc stable so the embedded seed stays valid.
                 this.setState({mode: d.mode});
             }
@@ -196,17 +227,18 @@ class AudioStudioButton extends React.Component {
             return;
         }
         // Build the seeded srcDoc from the CURRENT Scratch sound before mounting
-        // the iframe, so the very first script run has the audio available.
+        // the iframe, so the very first script run has the audio + theme available.
         // Increment docVersion so every "enter" mounts a brand-new Studio instance
         // carrying only the current sound card's audio (previous one is gone).
         const apply = wav => {
             this.setState(prev => ({
                 mode,
                 keySound: this.props.soundKey || '',
-                seededDoc: buildSeededDoc(wav),
+                seededDoc: buildSeededDoc(wav, this._getHostTheme()),
                 docVersion: prev.docVersion + 1
             }), () => {
                 this.postToStudio({type: 'studio:mode', mode});
+                this.postToStudio({type: 'studio:theme', theme: this._getHostTheme()});
             });
         };
         const promise = this.props.getStudioWav ? this.props.getStudioWav() : null;
@@ -232,6 +264,7 @@ class AudioStudioButton extends React.Component {
                     onChange={this.handleModeChange}
                 >
                     <option value="scratch">{intl.formatMessage(messages.scratch)}</option>
+                    <option value="bilup">{intl.formatMessage(messages.bilup)}</option>
                     <option value="pulsegrid">{intl.formatMessage(messages.pulsegrid)}</option>
                     <option value="sonora">{intl.formatMessage(messages.sonora)}</option>
                 </select>
@@ -247,6 +280,7 @@ class AudioStudioButton extends React.Component {
                             srcDoc={doc}
                             onLoad={() => {
                                 this.postToStudio({type: 'studio:mode', mode});
+                                this.postToStudio({type: 'studio:theme', theme: this._getHostTheme()});
                             }}
                         />
                     </div>
@@ -260,6 +294,7 @@ AudioStudioButton.propTypes = {
     getStudioWav: PropTypes.func,
     applyStudioWav: PropTypes.func,
     soundKey: PropTypes.string,
+    theme: PropTypes.object,
     intl: intlShape
 };
 

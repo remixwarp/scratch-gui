@@ -520,6 +520,7 @@ class SoundEditor extends React.Component {
                 getStudioWav={this.getStudioWav}
                 applyStudioWav={this.applyStudioWav}
                 soundKey={this.props.soundId}
+                theme={this.props.theme}
                 onSlower={this.effectFactory(effectTypes.SLOWER)}
                 onSofter={this.effectFactory(effectTypes.SOFTER)}
                 onStop={this.handleStopPlaying}
@@ -557,6 +558,7 @@ const mapStateToProps = (state, {soundIndex}) => {
         samples: audioBuffer.getChannelData(0),
         isFullScreen: state.scratchGui.mode.isFullScreen,
         name: sound.name,
+        theme: state.scratchGui.theme.theme,
         vm: state.scratchGui.vm
     };
 };
