@@ -169,10 +169,10 @@ export default async function ({ addon, console, msg }) {
     complexityWindow = WindowManager.createWindow({
       id: 'block-count-complexity',
       title: msg('complexity-title', '项目复杂度分析'),
-      width: 500,
-      height: 450,
-      minWidth: 400,
-      minHeight: 350,
+      width: 760,
+      height: 600,
+      minWidth: 600,
+      minHeight: 450,
       className: 'sa-block-count-window',
       onClose: () => {
         if (languageChangeListener) {
@@ -1277,6 +1277,189 @@ export default async function ({ addon, console, msg }) {
 
       
       // 顶部两个分析切换按钮：样式对齐「扩展编辑器」窗口顶部两个 tab
+      // ─────────────────────────────────────────────────────────────
+      // Bilup 完整版分析（带左侧栏，非精简版）
+      // 移植自 Bilup/scratch-gui 的 menu-bar/project-analysis.jsx，
+      // 数据计算沿用其 project-analysis-data.js 的 analyzeProject 逻辑。
+      // ─────────────────────────────────────────────────────────────
+      const BILUP_CATEGORY_COLORS = {
+        motion: '#FFAB19', looks: '#8CBF26', sound: '#A050FF', events: '#FFBF00',
+        control: '#FF6600', sensing: '#5CA0D3', operators: '#0095F6', data: '#FF9670',
+        variables: '#FF9670', lists: '#FF9670', procedures: '#9966FF', custom: '#9966FF',
+       pen: '#28D598'
+      };
+      const bilupAnalyze = () => {
+        const runtime = vm.runtime;
+        const targets = (runtime.targets || []).filter(t =>
+          t && t.blocks && t.blocks._blocks && t.isOriginal !== false);
+        const categories = Object.create(null);
+        const scripts = [];
+        const targetMetrics = [];
+        let blockCount = 0;
+        let costumeCount = 0;
+        let soundCount = 0;
+        for (const t of targets) {
+          const blocks = Object.values(t.blocks._blocks).filter(b => !b.shadow);
+          const name = typeof t.getName === 'function' ? t.getName() : (t.sprite && t.sprite.name) || 'Sprite';
+          blockCount += blocks.length;
+          costumeCount += (t.costumes && t.costumes.length) || 0;
+          soundCount += (t.sounds && t.sounds.length) || 0;
+          let scriptIds = [];
+          if (typeof t.blocks.getScripts === 'function') {
+            scriptIds = t.blocks.getScripts();
+          } else {
+            scriptIds = Object.values(t.blocks._blocks)
+              .filter(b => !b.shadow && !b.parent).map(b => b.id);
+          }
+          for (const b of blocks) {
+            const opcode = b.opcode || '';
+            const cat = opcode.split('_')[0] || 'other';
+            categories[cat] = (categories[cat] || 0) + 1;
+          }
+          for (const sid of scriptIds) {
+            const top = t.blocks._blocks[sid];
+            if (!top) continue;
+            let len = 0;
+            const stack = [sid];
+            const seen = new Set();
+            while (stack.length) {
+              const id = stack.pop();
+              if (!id || seen.has(id)) continue;
+              seen.add(id);
+              const blk = t.blocks._blocks[id];
+              if (!blk) continue;
+              len++;
+              for (const inp of Object.values(blk.inputs || {})) {
+                if (Array.isArray(inp) && inp[1]) stack.push(inp[1]);
+              }
+              if (blk.next) stack.push(blk.next);
+            }
+            scripts.push({name, opcode: top.opcode || '', blocks: len});
+          }
+          targetMetrics.push({name, blocks: blocks.length, scripts: scriptIds.length, isStage: !!t.isStage});
+        }
+        return {
+          blockCount,
+          scriptCount: scripts.length,
+          spriteCount: targetMetrics.filter(x => !x.isStage).length,
+          costumeCount,
+          soundCount,
+          categories: Object.entries(categories).sort((a, b) => b[1] - a[1]),
+          targets: targetMetrics.sort((a, b) => b.blocks - a.blocks),
+          scripts: scripts.sort((a, b) => b.blocks - a.blocks)
+        };
+      };
+
+      const renderBilupAnalysis = mount => {
+        const m = bilupAnalyze();
+        const esc = s => String(s).replace(/[&<>"']/g, c =>
+          ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+        const sections = [
+          {id: 'overview', label: msg('bilup-overview', '总览')},
+          {id: 'code', label: msg('bilup-code', '代码'), count: m.blockCount},
+          {id: 'scripts', label: msg('bilup-scripts', '脚本'), count: m.scriptCount},
+          {id: 'sprites', label: msg('bilup-sprites', '角色'), count: m.spriteCount}
+        ];
+        let activeSection = 'overview';
+
+        const layout = document.createElement('div');
+        layout.className = 'bl-analysis-layout';
+        layout.style.cssText = 'display:flex;height:100%;overflow:hidden;';
+
+        const sidebar = document.createElement('div');
+        sidebar.className = 'bl-analysis-sidebar';
+        sidebar.style.cssText = 'width:170px;flex-shrink:0;border-right:1px solid var(--ui-black-transparent,rgba(0,0,0,0.12));padding:8px 0;box-sizing:border-box;overflow-y:auto;';
+
+        const page = document.createElement('div');
+        page.className = 'bl-analysis-page';
+        page.style.cssText = 'flex:1;padding:20px 24px;overflow-y:auto;box-sizing:border-box;';
+
+        const renderPage = () => {
+          if (activeSection === 'overview') {
+            const tiles = [
+              [msg('total-blocks', '总积木数'), m.blockCount],
+              [msg('bilup-total-scripts', '脚本数'), m.scriptCount],
+              [msg('total-sprites', '角色数'), m.spriteCount],
+              [msg('total-costumes', '造型数'), m.costumeCount],
+              [msg('total-sounds', '声音数'), m.soundCount]
+            ];
+            page.innerHTML =
+              `<h2 style="margin:0 0 16px;">${esc(msg('bilup-overview-title', '项目总览'))}</h2>` +
+              `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;">` +
+              tiles.map(([label, value]) =>
+                `<div class="bl-analysis-tile" style="padding:14px 16px;border:1px solid var(--ui-black-transparent,rgba(0,0,0,0.12));border-radius:8px;background:var(--ui-modal-background,rgba(0,0,0,0.03));">` +
+                `<div style="font-size:12px;opacity:0.7;margin-bottom:6px;">${esc(label)}</div>` +
+                `<div style="font-size:26px;font-weight:600;">${esc(value)}</div></div>`).join('') +
+              `</div>`;
+          } else if (activeSection === 'code') {
+            const max = m.categories.length ? m.categories[0][1] : 1;
+            page.innerHTML =
+              `<h2 style="margin:0 0 16px;">${esc(msg('block-types', '代码类型分布'))}</h2>` +
+              (m.categories.length ? m.categories.map(([cat, count]) => {
+                const color = BILUP_CATEGORY_COLORS[cat] || '#6b7280';
+                return `<div style="margin-bottom:12px;">` +
+                  `<div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px;">` +
+                  `<span>${esc(cat)}</span><span>${count}</span></div>` +
+                  `<div style="height:8px;background:var(--ui-black-transparent,rgba(0,0,0,0.1));border-radius:4px;overflow:hidden;">` +
+                  `<div style="height:100%;width:${(count / max * 100).toFixed(1)}%;background:${color};"></div></div></div>`;
+              }).join('') : `<p>${esc(msg('bilup-no-data', '暂无数据'))}</p>`);
+          } else if (activeSection === 'scripts') {
+            page.innerHTML =
+              `<h2 style="margin:0 0 16px;">${esc(msg('bilup-scripts-title', '脚本复杂度'))}</h2>` +
+              (m.scripts.length ?
+                `<table style="width:100%;border-collapse:collapse;font-size:13px;">` +
+                `<thead><tr>` +
+                [msg('bilup-target', '角色'), msg('bilup-opcode', '开头积木'), msg('bilup-blocks-count', '积木数')]
+                  .map(h => `<th style="text-align:left;padding:8px;border-bottom:2px solid var(--ui-black-transparent,rgba(0,0,0,0.15));">${esc(h)}</th>`).join('') +
+                `</tr></thead><tbody>` +
+                m.scripts.slice(0, 100).map(s =>
+                  `<tr><td style="padding:7px 8px;border-bottom:1px solid var(--ui-black-transparent,rgba(0,0,0,0.08));">${esc(s.name)}</td>` +
+                  `<td style="padding:7px 8px;border-bottom:1px solid var(--ui-black-transparent,rgba(0,0,0,0.08));">${esc(s.opcode)}</td>` +
+                  `<td style="padding:7px 8px;border-bottom:1px solid var(--ui-black-transparent,rgba(0,0,0,0.08));">${s.blocks}</td></tr>`).join('') +
+                `</tbody></table>` : `<p>${esc(msg('bilup-no-data', '暂无数据'))}</p>`);
+          } else if (activeSection === 'sprites') {
+            page.innerHTML =
+              `<h2 style="margin:0 0 16px;">${esc(msg('bilup-sprites-title', '角色详情'))}</h2>` +
+              m.targets.map(t =>
+                `<div style="padding:12px 14px;margin-bottom:10px;border:1px solid var(--ui-black-transparent,rgba(0,0,0,0.12));border-radius:8px;">` +
+                `<strong>${esc(t.name)}${t.isStage ? ' (' + esc(msg('stage', '舞台')) + ')' : ''}</strong>` +
+                `<div style="font-size:12px;opacity:0.7;margin-top:6px;">${t.blocks} ${esc(msg('bilup-blocks-count', '积木'))} · ${t.scripts} ${esc(msg('bilup-scripts', '脚本'))}</div>` +
+                `</div>`).join('');
+          }
+        };
+
+        sections.forEach(s => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'bl-analysis-nav';
+          const updateStyle = () => {
+            btn.style.cssText =
+              `display:flex;justify-content:space-between;align-items:center;width:100%;padding:12px 16px;border:none;` +
+              `border-left:3px solid ${activeSection === s.id ? 'var(--motion-primary,#4d97ff)' : 'transparent'};` +
+              `background:${activeSection === s.id ? 'var(--looks-transparent,rgba(0,102,204,0.12))' : 'transparent'};` +
+              `color:var(--ui-modal-foreground,var(--text-primary,#1f2937));cursor:pointer;font-size:14px;text-align:left;`;
+          };
+          btn.innerHTML = `<span>${esc(s.label)}</span>` +
+            (typeof s.count === 'number' ? `<span style="opacity:0.6;font-size:12px;">${s.count}</span>` : '');
+          updateStyle();
+          btn.onclick = () => {
+            activeSection = s.id;
+            [...sidebar.children].forEach(b => {
+              const idx = [...sidebar.children].indexOf(b);
+              b.style.borderLeftColor = sections[idx].id === activeSection ? 'var(--motion-primary,#4d97ff)' : 'transparent';
+              b.style.background = sections[idx].id === activeSection ? 'var(--looks-transparent,rgba(0,102,204,0.12))' : 'transparent';
+            });
+            renderPage();
+          };
+          sidebar.appendChild(btn);
+        });
+
+        renderPage();
+        layout.appendChild(sidebar);
+        layout.appendChild(page);
+        mount.appendChild(layout);
+      };
+
       const buttonContainer = document.createElement('div');
       buttonContainer.style.cssText = `
         display: flex;
@@ -1317,9 +1500,11 @@ export default async function ({ addon, console, msg }) {
 
       const originalButton = createAnalysisTab('original', msg('astra-original-mode', '原版积木分析'));
       const astraButton = createAnalysisTab('astra', msg('astra-astra-mode', 'AstraEditor积木分析'));
+      const bilupButton = createAnalysisTab('bilup', msg('bilup-analysis-tab', 'Bilup分析'));
 
       buttonContainer.appendChild(originalButton);
       buttonContainer.appendChild(astraButton);
+      buttonContainer.appendChild(bilupButton);
       content.appendChild(buttonContainer);
       
       // Main content container
@@ -1328,7 +1513,10 @@ export default async function ({ addon, console, msg }) {
         padding: 20px;
       `;
       
-      if (currentMode === 'original') {
+      if (currentMode === 'bilup') {
+        // Bilup 完整版分析（带左侧栏，非精简版）
+        renderBilupAnalysis(contentContainer);
+      } else if (currentMode === 'original') {
         // Determine complexity level for styling
         let complexityClass = 'sa-block-count-complexity-low';
         if (metrics.complexityScore > 100) {
