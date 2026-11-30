@@ -3,6 +3,7 @@ import PropTypes from 'prop-types';
 import {defineMessages, injectIntl, intlShape} from 'react-intl';
 
 import studioHtml from 'scratch-audio/src/studio';
+import BilupSoundStudio from '../../lib/bilup-sound-editor/bilup-sound-studio.jsx';
 import styles from './audio-studio-button.css';
 
 // Bilup 组织的官方在线编辑器（声音编辑器选项「Bilup」选中后打开的编辑器）。
@@ -286,7 +287,16 @@ class AudioStudioButton extends React.Component {
                     <option value="pulsegrid">{intl.formatMessage(messages.pulsegrid)}</option>
                     <option value="sonora">{intl.formatMessage(messages.sonora)}</option>
                 </select>
-                {embedded ? (
+                {mode === 'bilup' ? (
+                    <div className={styles.embed}>
+                        <BilupSoundStudio
+                            getStudioWav={this.props.getStudioWav}
+                            applyStudioWav={this.props.applyStudioWav}
+                            soundKey={this.props.soundKey}
+                            theme={this.props.theme}
+                        />
+                    </div>
+                ) : embedded ? (
                     <div className={styles.embed}>
                         <iframe
                             key={this.state.docVersion}
@@ -295,10 +305,8 @@ class AudioStudioButton extends React.Component {
                             }}
                             className={styles.frame}
                             title={intl.formatMessage(messages.studioIframeTitle)}
-                            src={mode === 'bilup' ? BILUP_EDITOR_URL : undefined}
-                            srcDoc={mode === 'bilup' ? undefined : doc}
+                            srcDoc={doc}
                             onLoad={() => {
-                                if (mode === 'bilup') return;
                                 this.postToStudio({type: 'studio:mode', mode});
                                 this.postToStudio({type: 'studio:theme', theme: this._getHostTheme()});
                             }}
