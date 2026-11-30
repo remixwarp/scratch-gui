@@ -250,6 +250,9 @@ class BilupSoundStudio extends React.Component {
 
     componentDidUpdate (prevProps) {
         if (prevProps.soundKey !== this.props.soundKey) {
+            // 切换卡片：先清空上一条声音的 buffer，杜绝旧波形残留；loadWav 里
+            // 的 key 校验会丢弃仍在飞行的旧 decode 结果，只采纳当前卡片。
+            this.setState({audioBuffer: null, error: null});
             this.loadWav();
         }
     }

@@ -109,11 +109,22 @@ const STUDIO_MODES = ['scratch', 'bilup', 'pulsegrid', 'sonora'];
 class AudioStudioButton extends React.Component {
     constructor (props) {
         super(props);
-        this.state = {mode: 'scratch', seededDoc: null, docVersion: 0, keySound: props.soundKey || ''};
+        // RW: 恢复上次选择的音乐编辑器，刷新/下次打开时直接进入该编辑器，
+        // 不再总是回到默认 Scratch。与造型侧 rw_paint_mode 呼应。
+        var savedMode = 'scratch';
+        try {
+            var sm = localStorage.getItem('rw_sound_mode');
+            if (STUDIO_MODES.indexOf(sm) >= 0) savedMode = sm;
+        } catch (e) { /* ignore */ }
+        this.state = {mode: savedMode, seededDoc: null, docVersion: 0, keySound: props.soundKey || ''};
         this.handleModeChange = this.handleModeChange.bind(this);
         this.handleMessage = this.handleMessage.bind(this);
         this.pushCurrentSound = this.pushCurrentSound.bind(this);
         this.frameRef = null;
+    }
+
+    _persistMode (mode) {
+        try { localStorage.setItem('rw_sound_mode', mode); } catch (e) { /* ignore */ }
     }
 
     componentDidMount () {
@@ -190,6 +201,7 @@ class AudioStudioButton extends React.Component {
         if (!d || typeof d !== 'object') return;
         if (!this.frameRef || event.source !== this.frameRef.contentWindow) return;
         if (d.type === 'studio:close') {
+            this._persistMode('scratch');
             this.setState({mode: 'scratch', seededDoc: null});
         } else if (d.type === 'studio:ready') {
             // Seed is already embedded in the srcDoc; still push once to cover
@@ -200,6 +212,7 @@ class AudioStudioButton extends React.Component {
         } else if (d.type === 'studio:mode') {
             if (STUDIO_MODES.indexOf(d.mode) >= 0) {
                 // Internal dropdown changed; keep srcDoc stable so the embedded seed stays valid.
+                this._persistMode(d.mode);
                 this.setState({mode: d.mode});
             }
         } else if (d.type === 'studio:wav-update') {
@@ -233,12 +246,14 @@ class AudioStudioButton extends React.Component {
         const mode = event.target.value;
         // 选 Scratch：回到 Scratch 原生波形编辑器，关闭嵌入式编辑器
         if (mode === 'scratch') {
+            this._persistMode('scratch');
             this.setState({mode: 'scratch', seededDoc: null});
             return;
         }
         // 选 Bilup：打开 Bilup 组织的官方在线编辑器（不使用内联 studioHtml，
         // 而是让 iframe 直接加载 Bilup 编辑器地址）。
         if (mode === 'bilup') {
+            this._persistMode('bilup');
             this.setState(prev => ({
                 mode: 'bilup',
                 seededDoc: null,
@@ -251,6 +266,7 @@ class AudioStudioButton extends React.Component {
         // Increment docVersion so every "enter" mounts a brand-new Studio instance
         // carrying only the current sound card's audio (previous one is gone).
         const apply = wav => {
+            this._persistMode(mode);
             this.setState(prev => ({
                 mode,
                 keySound: this.props.soundKey || '',
@@ -275,7 +291,12 @@ class AudioStudioButton extends React.Component {
         const doc = this.state.seededDoc || studioHtml;
         const intl = this.props.intl;
         // 内联兜底样式：即使 CSS module 类名缺失，下拉框也一定可见（用户反馈"根本不显示"）。
+        // 关键：.embed 是 position:absolute; inset:0; z-index:40，会把普通流里的 select
+        // 整个盖住。这里必须让 select 自身抬升到 z-index 41 才能浮在打开的音乐编辑器之上，
+        // 保证任何模式下都能切换编辑器。否则一进入 Bilup 等嵌入式编辑器下拉框就消失。
         const selectStyle = {
+            position: 'relative',
+            zIndex: 41,
             display: 'inline-block',
             flex: '0 0 auto',
             alignSelf: 'center',

@@ -185,7 +185,12 @@ class SoundEditor extends React.Component {
         }
     }
     componentDidUpdate (prevProps) {
-        if (prevProps.soundId !== this.props.soundId) {
+        // RW: 宿主在切换声音卡片 / 外部导入音频时，audioBuffer 是异步到达的：
+        // soundId 往往先变化、audioBuffer 稍后才更新。原来只监听 soundId，
+        // 导致新 buffer 到达时不会重新 loadSound，波形仍是上一条声音（表现为
+        // 「选中的音乐卡片导入不进编辑器」）。这里同时监听 audioBuffer 引用变化。
+        if (prevProps.soundId !== this.props.soundId ||
+            prevProps.audioBuffer !== this.props.audioBuffer) {
             this.loadSound();
         }
     }
