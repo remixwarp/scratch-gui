@@ -115,7 +115,7 @@
     "remark-gfm": "1.0.0",
     "scratch-audio": "github:remixwarp/scratch-audio#d5cc178e5f157f729b5e220cbf0bbb33fcbd10b5",
     "@remixwarp/scratch-blocks": "https://github.com/remixwarp/scratch-blocks/archive/a8c84d6d4a60d01de720aed7e9f1cfe1eeb2d566.tar.gz",
-    "scratch-paint": "github:remixwarp/scratch-paint#5674d8ca82754852d39f152315af52a7cc5e3f7a",
+    "scratch-paint": "github:remixwarp/scratch-paint#c061211e7b5da701ad53f94b4b1342dc868fe24a",
     "scratch-render": "github:remixwarp/scratch-render#develop",
     "scratch-vm": "github:remixwarp/scratch-vm#41ced887a98c56138ad158530066dcc610ea6ade",
     "style-loader": "^0.23.0",
