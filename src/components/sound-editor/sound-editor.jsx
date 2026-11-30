@@ -359,6 +359,8 @@ const SoundEditor = props => (
                     getStudioWav={props.getStudioWav}
                     applyStudioWav={props.applyStudioWav}
                     soundKey={props.soundKey}
+                    theme={props.theme}
+                    name={props.name}
                 />
             </div>
         </div>
@@ -416,6 +418,7 @@ SoundEditor.propTypes = {
     getStudioWav: PropTypes.func,
     applyStudioWav: PropTypes.func,
     soundKey: PropTypes.string,
+    theme: PropTypes.object,
     canRedo: PropTypes.bool.isRequired,
     canUndo: PropTypes.bool.isRequired,
     chunkLevels: PropTypes.arrayOf(PropTypes.number).isRequired,

@@ -171,7 +171,8 @@ class AudioStudioButton extends React.Component {
     _getHostTheme () {
         const t = this.props.theme;
         if (t && typeof t.isDark === 'function') return t.isDark() ? 'dark' : 'light';
-        return 'dark';
+        if (t && typeof t.theme === 'string') return t.theme === 'dark' ? 'dark' : 'light';
+        return 'light';
     }
 
     postToStudio (msg) {
@@ -273,10 +274,29 @@ class AudioStudioButton extends React.Component {
         const embedded = mode !== 'scratch';
         const doc = this.state.seededDoc || studioHtml;
         const intl = this.props.intl;
+        // 内联兜底样式：即使 CSS module 类名缺失，下拉框也一定可见（用户反馈"根本不显示"）。
+        const selectStyle = {
+            display: 'inline-block',
+            flex: '0 0 auto',
+            alignSelf: 'center',
+            maxWidth: 'none',
+            minWidth: 88,
+            padding: '2px 4px',
+            fontSize: '0.7rem',
+            lineHeight: 1.2,
+            color: this._getHostTheme() === 'dark' ? '#e8eaec' : '#20242a',
+            background: this._getHostTheme() === 'dark' ? '#2b2c2e' : '#ffffff',
+            border: '1px solid rgba(127,127,127,.6)',
+            borderRadius: 4,
+            cursor: 'pointer',
+            outline: 'none'
+        };
+        const embedStyle = {background: this._getHostTheme() === 'dark' ? '#1a1c1f' : '#ffffff'};
         return (
             <React.Fragment>
                 <select
                     className={styles.studioSelect}
+                    style={selectStyle}
                     value={mode}
                     title={intl.formatMessage(messages.selectEditor)}
                     aria-label={intl.formatMessage(messages.editorAriaLabel)}
@@ -288,16 +308,17 @@ class AudioStudioButton extends React.Component {
                     <option value="sonora">{intl.formatMessage(messages.sonora)}</option>
                 </select>
                 {mode === 'bilup' ? (
-                    <div className={styles.embed}>
+                    <div className={styles.embed} style={embedStyle}>
                         <BilupSoundStudio
                             getStudioWav={this.props.getStudioWav}
                             applyStudioWav={this.props.applyStudioWav}
                             soundKey={this.props.soundKey}
+                            name={this.props.name}
                             theme={this.props.theme}
                         />
                     </div>
                 ) : embedded ? (
-                    <div className={styles.embed}>
+                    <div className={styles.embed} style={embedStyle}>
                         <iframe
                             key={this.state.docVersion}
                             ref={ref => {
@@ -322,6 +343,7 @@ AudioStudioButton.propTypes = {
     getStudioWav: PropTypes.func,
     applyStudioWav: PropTypes.func,
     soundKey: PropTypes.string,
+    name: PropTypes.string,
     theme: PropTypes.object,
     intl: intlShape
 };
