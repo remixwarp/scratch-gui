@@ -1282,182 +1282,360 @@ export default async function ({ addon, console, msg }) {
       // 移植自 Bilup/scratch-gui 的 menu-bar/project-analysis.jsx，
       // 数据计算沿用其 project-analysis-data.js 的 analyzeProject 逻辑。
       // ─────────────────────────────────────────────────────────────
+      // ─────────────────────────────────────────────────────────────
+      // Bilup 完整版分析（带左侧栏，非精简版）— 完整移植自
+      // Bilup/scratch-gui: menu-bar/project-analysis.jsx + project-analysis.css
+      // + modal-sidebar.css + lib/menu-bar/project-analysis-data.js
+      // 样式见 style.css 中的 bl-pa-* / bl-ms-* 类。
+      // ─────────────────────────────────────────────────────────────
       const BILUP_CATEGORY_COLORS = {
-        motion: '#FFAB19', looks: '#8CBF26', sound: '#A050FF', events: '#FFBF00',
-        control: '#FF6600', sensing: '#5CA0D3', operators: '#0095F6', data: '#FF9670',
-        variables: '#FF9670', lists: '#FF9670', procedures: '#9966FF', custom: '#9966FF',
-       pen: '#28D598'
+        motion: '#4c97ff', looks: '#9966ff', sound: '#cf63cf', event: '#ffbf00',
+        control: '#ffab19', sensing: '#5cb1d6', operators: '#59c059', data: '#ff8c1a',
+        procedures: '#ff6680', pen: '#0fbd8c'
+      };
+      const BILUP_KNOWN_CATS = new Set(Object.keys(BILUP_CATEGORY_COLORS));
+      const BILUP_CAT_ALIAS = {operator: 'operators'};
+      const BILUP_SCRIPT_LABEL_KEYS = {
+        event_whenflagclicked: 'script-flag',
+        event_whenkeypressed: 'script-key',
+        event_whenthisspriteclicked: 'script-sprite-clicked',
+        event_whenstageclicked: 'script-stage-clicked',
+        event_whenbroadcastreceived: 'script-broadcast',
+        control_start_as_clone: 'script-clone',
+        procedures_definition: 'script-custom-block'
+      };
+      const BILUP_HUMANIZE = {
+        event_whenflagclicked: 'Green flag', event_whenkeypressed: 'Key pressed',
+        event_whenthisspriteclicked: 'Sprite clicked', event_whenstageclicked: 'Stage clicked',
+        event_whenbroadcastreceived: 'Broadcast received', control_start_as_clone: 'Clone starts',
+        procedures_definition: 'Custom block'
+      };
+      const bilupHumanize = opcode => {
+        if (BILUP_HUMANIZE[opcode]) return BILUP_HUMANIZE[opcode];
+        const name = (String(opcode).split('_').slice(1).join(' ') || opcode)
+          .replace(/([a-z])([A-Z])/g, '$1 $2');
+        return name.charAt(0).toUpperCase() + name.slice(1);
+      };
+      const bilupNormalizeCat = c => String(c).toLowerCase().replace(/[^a-z0-9]/g, '');
+      const bilupCategoryLabel = category => {
+        const id = BILUP_CAT_ALIAS[category] || category;
+        const exact = 'category-' + id;
+        if (BILUP_KNOWN_CATS.has(id)) return msg(exact, bilupHumanize(category));
+        const normKey = 'category-' + bilupNormalizeCat(id);
+        const val = msg(normKey);
+        if (val && val !== normKey) return val;
+        return msg(exact, bilupHumanize(category)) || bilupHumanize(category);
+      };
+      const bilupScriptLabel = script => {
+        const key = BILUP_SCRIPT_LABEL_KEYS[script.opcode];
+        return key ? (msg(key, script.label) || script.label) : script.label;
+      };
+      const bilupLevelFor = score => {
+        if (score >= 60) return {id: 'high', label: 'level-high'};
+        if (score >= 30) return {id: 'medium', label: 'level-medium'};
+        return {id: 'low', label: 'level-low'};
+      };
+      const BILUP_CONDITIONALS = new Set(['control_if', 'control_if_else', 'control_switch']);
+      const BILUP_LOOPS = new Set(['control_repeat', 'control_repeat_until', 'control_forever', 'control_while', 'control_for_each']);
+      const bilupClamp = (v, max) => Math.min(max, Math.round(v));
+      const bilupAnalyzeScript = (blocks, rootId) => {
+        const visited = new Set();
+        let length = 0, maxDepth = 0, controlCount = 0;
+        const walk = (firstId, depth) => {
+          let blockId = firstId;
+          while (blockId && !visited.has(blockId)) {
+            visited.add(blockId);
+            const block = blocks[blockId];
+            if (!block) break;
+            if (!block.shadow) {
+              length++;
+              maxDepth = Math.max(maxDepth, depth);
+              if (BILUP_CONDITIONALS.has(block.opcode) || BILUP_LOOPS.has(block.opcode)) controlCount++;
+            }
+            for (const entry of Object.entries(block.inputs || {})) {
+              const input = entry[1];
+              if (input && input.block) walk(input.block, entry[0].startsWith('SUBSTACK') ? depth + 1 : depth);
+            }
+            blockId = block.next;
+          }
+        };
+        walk(rootId, 0);
+        return {length, maxDepth, controlCount};
       };
       const bilupAnalyze = () => {
         const runtime = vm.runtime;
         const targets = (runtime.targets || []).filter(t =>
           t && t.blocks && t.blocks._blocks && t.isOriginal !== false);
         const categories = Object.create(null);
+        const variables = new Map();
         const scripts = [];
         const targetMetrics = [];
-        let blockCount = 0;
-        let costumeCount = 0;
-        let soundCount = 0;
+        let blockCount = 0, costumeCount = 0, soundCount = 0;
+        let conditionalCount = 0, loopCount = 0, eventCount = 0;
+        let customCallCount = 0, customDefinitionCount = 0;
         for (const t of targets) {
-          const blocks = Object.values(t.blocks._blocks).filter(b => !b.shadow);
-          const name = typeof t.getName === 'function' ? t.getName() : (t.sprite && t.sprite.name) || 'Sprite';
-          blockCount += blocks.length;
-          costumeCount += (t.costumes && t.costumes.length) || 0;
-          soundCount += (t.sounds && t.sounds.length) || 0;
+          const blocks = t.blocks._blocks;
+          const visible = Object.values(blocks).filter(b => !b.shadow);
           let scriptIds = [];
-          if (typeof t.blocks.getScripts === 'function') {
-            scriptIds = t.blocks.getScripts();
-          } else {
-            scriptIds = Object.values(t.blocks._blocks)
-              .filter(b => !b.shadow && !b.parent).map(b => b.id);
-          }
-          for (const b of blocks) {
+          if (typeof t.blocks.getScripts === 'function') scriptIds = t.blocks.getScripts();
+          else scriptIds = visible.filter(b => !b.parent).map(b => b.id);
+          const name = typeof t.getName === 'function' ? t.getName() : (t.sprite && t.sprite.name) || 'Sprite';
+          const targetScripts = [];
+          blockCount += visible.length;
+          costumeCount += (t.sprite && t.sprite.costumes) ? t.sprite.costumes.length : 0;
+          soundCount += (t.sprite && t.sprite.sounds) ? t.sprite.sounds.length : 0;
+          for (const variable of Object.values(t.variables || {})) variables.set(variable.id, variable);
+          for (const b of visible) {
             const opcode = b.opcode || '';
             const cat = opcode.split('_')[0] || 'other';
             categories[cat] = (categories[cat] || 0) + 1;
+            if (BILUP_CONDITIONALS.has(opcode)) conditionalCount++;
+            if (BILUP_LOOPS.has(opcode)) loopCount++;
+            if (opcode.startsWith('event_')) eventCount++;
+            if (opcode === 'procedures_call') customCallCount++;
+            if (opcode === 'procedures_definition') customDefinitionCount++;
           }
-          for (const sid of scriptIds) {
-            const top = t.blocks._blocks[sid];
-            if (!top) continue;
-            let len = 0;
-            const stack = [sid];
-            const seen = new Set();
-            while (stack.length) {
-              const id = stack.pop();
-              if (!id || seen.has(id)) continue;
-              seen.add(id);
-              const blk = t.blocks._blocks[id];
-              if (!blk) continue;
-              len++;
-              for (const inp of Object.values(blk.inputs || {})) {
-                if (Array.isArray(inp) && inp[1]) stack.push(inp[1]);
-              }
-              if (blk.next) stack.push(blk.next);
-            }
-            scripts.push({name, opcode: top.opcode || '', blocks: len});
+          for (const rootId of scriptIds) {
+            const root = blocks[rootId];
+            if (!root || root.shadow) continue;
+            const shape = bilupAnalyzeScript(blocks, rootId);
+            const script = {
+              ...shape,
+              id: rootId, opcode: root.opcode, targetId: t.id, targetName: name,
+              label: bilupHumanize(root.opcode),
+              score: shape.length + (shape.controlCount * 4) + (shape.maxDepth * 8)
+            };
+            scripts.push(script);
+            targetScripts.push(script);
           }
-          targetMetrics.push({name, blocks: blocks.length, scripts: scriptIds.length, isStage: !!t.isStage});
+          targetMetrics.push({
+            id: t.id, name, isStage: !!t.isStage, blocks: visible.length,
+            scripts: targetScripts.length,
+            costumes: (t.sprite && t.sprite.costumes) ? t.sprite.costumes.length : 0,
+            sounds: (t.sprite && t.sprite.sounds) ? t.sprite.sounds.length : 0
+          });
         }
+        const scriptCount = scripts.length;
+        const maxDepth = scripts.reduce((max, s) => Math.max(max, s.maxDepth), 0);
+        const averageDepth = scriptCount ? scripts.reduce((sum, s) => sum + s.maxDepth, 0) / scriptCount : 0;
+        const longestScript = scripts.reduce((max, s) => Math.max(max, s.length), 0);
+        const scoreParts = {
+          size: bilupClamp(blockCount / 20, 25),
+          structure: bilupClamp(scriptCount / 3, 20),
+          flow: bilupClamp(((conditionalCount * 2) + loopCount) / 3, 25),
+          nesting: bilupClamp((maxDepth * 3) + averageDepth, 15),
+          length: bilupClamp(Math.max(0, longestScript - 10) / 3, 15)
+        };
+        const complexityScore = Object.keys(scoreParts).reduce((sum, k) => sum + scoreParts[k], 0);
+        const scalarCount = [...variables.values()].filter(v => !v.type).length;
+        const listCount = [...variables.values()].filter(v => v.type === 'list').length;
+        const recommendations = [];
+        if (maxDepth >= 4) recommendations.push({id: 'nesting', count: scripts.filter(s => s.maxDepth >= 4).length});
+        if (longestScript >= 40) recommendations.push({id: 'length', count: scripts.filter(s => s.length >= 40).length});
+        if (blockCount >= 100 && customDefinitionCount === 0) recommendations.push({id: 'custom-blocks'});
+        if (scriptCount >= 30) recommendations.push({id: 'scripts', count: scriptCount});
         return {
-          blockCount,
-          scriptCount: scripts.length,
-          spriteCount: targetMetrics.filter(x => !x.isStage).length,
-          costumeCount,
-          soundCount,
+          blockCount, scriptCount, spriteCount: targetMetrics.filter(t => !t.isStage).length,
+          costumeCount, soundCount, scalarCount, listCount, conditionalCount, loopCount,
+          eventCount, customCallCount, customDefinitionCount, maxDepth,
+          averageDepth: Math.round(averageDepth * 10) / 10, longestScript,
+          complexityScore, scoreParts, recommendations,
           categories: Object.entries(categories).sort((a, b) => b[1] - a[1]),
           targets: targetMetrics.sort((a, b) => b.blocks - a.blocks),
-          scripts: scripts.sort((a, b) => b.blocks - a.blocks)
+          scripts: scripts.sort((a, b) => b.score - a.score)
         };
       };
+
+      // lucide 风格内联 SVG 图标（避免依赖 lucide-react）
+      const BILUP_ICONS = {
+        layout: '<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>',
+        blocks: '<path d="M10 4v4a2 2 0 0 0 2 2h4"/><path d="M18 4h2a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2"/><path d="M14 12v4a2 2 0 0 0 2 2h4"/><path d="M18 18h2a2 2 0 0 0 2-2v-4a2 2 0 0 0-2-2h-2"/><rect x="2" y="2" width="8" height="8" rx="1"/><rect x="2" y="14" width="8" height="8" rx="1"/>',
+        filecode: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="m10 13-2 2 2 2"/><path d="m14 13 2 2-2 2"/>',
+        shapes: '<circle cx="8" cy="8" r="5"/><rect x="11" y="11" width="10" height="10" rx="1"/>',
+        refresh: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+        zap: '<path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/>',
+        repeat: '<path d="m2 9 3-3 3 3"/><path d="M13 18H8a2 2 0 0 1-2-2V6"/><path d="m22 15-3 3-3-3"/><path d="M11 6h5a2 2 0 0 1 2 2v10"/>',
+        branch: '<path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/>',
+        layers: '<path d="m12 2 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/>',
+        lightbulb: '<path d="M9 18h6"/><path d="M10 22h4"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/>',
+        check: '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+        chevron: '<path d="m9 18 6-6-6-6"/>',
+        image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>',
+        music: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>'
+      };
+      const bilupIcon = (name, size, cls) =>
+        `<svg class="${cls || ''}" width="${size || 16}" height="${size || 16}" viewBox="0 0 24 24" ` +
+        `fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ` +
+        `aria-hidden="true">${BILUP_ICONS[name] || ''}</svg>`;
 
       const renderBilupAnalysis = mount => {
         const m = bilupAnalyze();
         const esc = s => String(s).replace(/[&<>"']/g, c =>
           ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+        const hasBlocks = m.blockCount > 0;
+        const level = bilupLevelFor(m.complexityScore);
+        const sprites = m.targets.filter(t => !t.isStage);
         const sections = [
-          {id: 'overview', label: msg('bilup-overview', '总览')},
-          {id: 'code', label: msg('bilup-code', '代码'), count: m.blockCount},
-          {id: 'scripts', label: msg('bilup-scripts', '脚本'), count: m.scriptCount},
-          {id: 'sprites', label: msg('bilup-sprites', '角色'), count: m.spriteCount}
+          {id: 'overview', label: msg('overview', 'Overview'), icon: 'layout'},
+          {id: 'code', label: msg('code', 'Code'), icon: 'blocks', ...(m.blockCount ? {count: m.blockCount} : {})},
+          {id: 'scripts', label: msg('total-scripts', 'Scripts'), icon: 'filecode', ...(m.scriptCount ? {count: m.scriptCount} : {})},
+          {id: 'sprites', label: msg('total-sprites', 'Sprites'), icon: 'shapes', ...(m.spriteCount ? {count: m.spriteCount} : {})}
         ];
         let activeSection = 'overview';
 
+        const emptyState = (iconName, title, help) =>
+          `<div class="bl-pa-empty-state"><span class="bl-pa-empty-icon">${bilupIcon(iconName, 26)}</span>` +
+          `<strong>${esc(title)}</strong><p>${esc(help)}</p></div>`;
+        const pageHeader = (title, subtitle) =>
+          `<header class="bl-pa-page-header"><h1>${esc(title)}</h1>` +
+          (subtitle ? `<p>${esc(subtitle)}</p>` : '') + `</header>`;
+        const metricTile = (iconName, label, value) =>
+          `<div class="bl-pa-metric-tile">${bilupIcon(iconName, 16, 'bl-pa-metric-icon')}` +
+          `<strong class="bl-pa-metric-value">${esc(value)}</strong>` +
+          `<span class="bl-pa-metric-label">${esc(label)}</span></div>`;
+        const sectionHeading = (iconName, text) =>
+          `<h2 class="bl-pa-section-heading">${bilupIcon(iconName, 16)}${esc(text)}</h2>`;
+
+        const renderPageInner = () => {
+          if (activeSection === 'code') {
+            if (!hasBlocks) return pageHeader(msg('code', 'Code')) +
+              emptyState('blocks', msg('empty-code-title', 'Nothing to break down yet'), msg('empty-code-help', 'Block categories appear after you add the first block.'));
+            const largest = m.categories.length ? m.categories[0][1] : 1;
+            let html = pageHeader(msg('code', 'Code'));
+            html += `<div class="bl-pa-metric-grid">` +
+              metricTile('zap', msg('event-blocks', 'Events'), m.eventCount) +
+              metricTile('repeat', msg('loop-blocks', 'Loops'), m.loopCount) +
+              metricTile('branch', msg('conditional-blocks', 'Conditionals'), m.conditionalCount) +
+              metricTile('blocks', msg('custom-blocks', 'Custom Blocks'), m.customDefinitionCount) + `</div>`;
+            html += `<section class="bl-pa-panel">` + sectionHeading('blocks', msg('block-distribution', 'Block distribution')) +
+              `<div class="bl-pa-bars">` +
+              m.categories.map(([cat, count]) => {
+                const color = BILUP_CATEGORY_COLORS[cat] || '#6b7280';
+                return `<div class="bl-pa-bar-row"><span class="bl-pa-bar-label">${esc(bilupCategoryLabel(cat))}</span>` +
+                  `<span class="bl-pa-bar-track"><span class="bl-pa-bar-fill" style="--bar-color:${color};width:${(count / largest * 100).toFixed(1)}%"></span></span>` +
+                  `<strong class="bl-pa-bar-value">${count}</strong></div>`;
+              }).join('') + `</div></section>`;
+            return html;
+          }
+          if (activeSection === 'scripts') {
+            let html = pageHeader(msg('total-scripts', 'Scripts'), m.scripts.length ? msg('scripts-help', 'Select a script to open it in the editor.') : null);
+            if (!m.scripts.length) return html + emptyState('filecode', msg('empty-scripts-title', 'No scripts yet'), msg('empty-scripts-help', 'Connect blocks under a hat block to create a script.'));
+            html += `<div class="bl-pa-list">` + m.scripts.slice(0, 8).map(s =>
+              `<button type="button" class="bl-pa-row" data-script-id="${esc(s.id)}" data-target-id="${esc(s.targetId)}">` +
+              `<span class="bl-pa-row-icon">${bilupIcon('filecode', 16)}</span>` +
+              `<span class="bl-pa-row-main"><strong>${esc(s.targetName)}</strong><small>${esc(bilupScriptLabel(s))}</small></span>` +
+              `<span class="bl-pa-chip">${esc(msg('blocks-value', {count: s.length}) || (s.length + ' blocks'))}</span>` +
+              `<span class="bl-pa-chip">${esc(msg('depth-value', {count: s.maxDepth}) || ('Depth ' + s.maxDepth))}</span>` +
+              `${bilupIcon('chevron', 16, 'bl-pa-row-chevron')}</button>`).join('') + `</div>`;
+            return html;
+          }
+          if (activeSection === 'sprites') {
+            let html = pageHeader(msg('total-sprites', 'Sprites'));
+            if (!sprites.length) return html + emptyState('shapes', msg('empty-sprites-title', 'No sprites yet'), msg('empty-sprites-help', 'Add a sprite to compare how many blocks each one uses.'));
+            html += `<div class="bl-pa-list">` + sprites.map(s =>
+              `<div class="bl-pa-row"><span class="bl-pa-row-icon">${bilupIcon('shapes', 16)}</span>` +
+              `<span class="bl-pa-row-main"><strong>${esc(s.name)}</strong></span>` +
+              `<span class="bl-pa-chip">${esc(msg('blocks-value', {count: s.blocks}) || (s.blocks + ' blocks'))}</span>` +
+              `<span class="bl-pa-chip">${esc(msg('scripts-value', {count: s.scripts}) || (s.scripts + ' scripts'))}</span></div>`).join('') + `</div>`;
+            return html;
+          }
+          // overview
+          let html = pageHeader(msg('overview', 'Overview'), hasBlocks ?
+            msg('summary-inline', {blocks: m.blockCount, sprites: m.spriteCount, scripts: m.scriptCount}) : null);
+          if (!hasBlocks) {
+            html += emptyState('blocks', msg('empty-title', 'No blocks yet'), msg('empty-help', 'Add blocks to a sprite and the analysis will update.'));
+            html += `<div class="bl-pa-empty-meta">`;
+            if (m.spriteCount > 0) html += `<span>${bilupIcon('shapes', 14)}${esc(msg('sprites-value', {count: m.spriteCount}) || (m.spriteCount + ' sprites'))}</span>`;
+            if (m.costumeCount > 0) html += `<span>${bilupIcon('image', 14)}${esc(msg('costumes', {num: m.costumeCount}) || (m.costumeCount + ' costumes'))}</span>`;
+            if (m.soundCount > 0) html += `<span>${bilupIcon('music', 14)}${esc(msg('sounds', {num: m.soundCount}) || (m.soundCount + ' sounds'))}</span>`;
+            html += `</div>`;
+            return html;
+          }
+          const levelLabel = msg(level.label, level.id) || level.id;
+          html += `<section class="bl-pa-score-card bl-pa-level-${level.id}">` +
+            `<div class="bl-pa-score-ring" style="--score:${m.complexityScore}%" title="${esc(msg('score-help', 'Based on project size, script count, control flow, nesting, and script length.'))}">` +
+            `<span class="bl-pa-score-center"><strong>${m.complexityScore}</strong><small>${esc(msg('out-of-100', '/ 100'))}</small></span></div>` +
+            `<div class="bl-pa-score-text"><span class="bl-pa-score-label">${esc(msg('complexity-score', 'Complexity Score'))}</span>` +
+            `<strong class="bl-pa-score-level">${esc(msg('level-summary', {level: levelLabel}) || (levelLabel + ' complexity'))}</strong></div></section>`;
+          html += `<div class="bl-pa-metric-grid">` +
+            metricTile('blocks', msg('total-blocks', 'Total Blocks'), m.blockCount) +
+            metricTile('filecode', msg('total-scripts', 'Scripts'), m.scriptCount) +
+            metricTile('shapes', msg('total-sprites', 'Sprites'), m.spriteCount) +
+            metricTile('layers', msg('max-nesting', 'Max Nesting'), m.maxDepth) + `</div>`;
+          html += `<section class="bl-pa-panel">` + sectionHeading('lightbulb', msg('recommendations', 'Recommendations'));
+          if (m.recommendations.length) {
+            html += `<div class="bl-pa-recommendations">` + m.recommendations.map(r => {
+              const title = msg('recommend-' + r.id + '-title') || bilupHumanize(r.id);
+              const detail = msg('recommend-' + r.id + '-detail', {count: r.count || 0}) || '';
+              return `<div class="bl-pa-recommendation">${bilupIcon('lightbulb', 15, 'bl-pa-recommendation-icon')}` +
+                `<span><strong>${esc(title)}</strong><small>${esc(detail)}</small></span></div>`;
+            }).join('') + `</div>`;
+          } else {
+            html += `<div class="bl-pa-recommendation bl-pa-good-note">${bilupIcon('check', 15, 'bl-pa-recommendation-icon')}` +
+              `<span><strong>${esc(msg('balanced-title', 'No obvious hotspots'))}</strong>` +
+              `<small>${esc(msg('balanced-detail', 'Script length and nesting are within the current guidance thresholds.'))}</small></span></div>`;
+          }
+          html += `</section>`;
+          return html;
+        };
+
         const layout = document.createElement('div');
-        layout.className = 'bl-analysis-layout';
-        layout.style.cssText = 'display:flex;height:100%;overflow:hidden;';
+        layout.className = 'bl-pa-layout';
 
         const sidebar = document.createElement('div');
-        sidebar.className = 'bl-analysis-sidebar';
-        sidebar.style.cssText = 'width:170px;flex-shrink:0;border-right:1px solid var(--ui-black-transparent,rgba(0,0,0,0.12));padding:8px 0;box-sizing:border-box;overflow-y:auto;';
+        sidebar.className = 'bl-ms-sidebar';
+        const items = document.createElement('div');
+        items.className = 'bl-ms-items';
+        const footer = document.createElement('div');
+        footer.className = 'bl-ms-footer';
+        const refreshBtn = document.createElement('button');
+        refreshBtn.type = 'button';
+        refreshBtn.className = 'bl-pa-refresh-button';
+        refreshBtn.innerHTML = bilupIcon('refresh', 15) + `<span>${esc(msg('refresh', 'Refresh'))}</span>`;
+        refreshBtn.onclick = () => renderPage();
+        footer.appendChild(refreshBtn);
 
+        const content = document.createElement('div');
+        content.className = 'bl-pa-content bl-ms-content';
         const page = document.createElement('div');
-        page.className = 'bl-analysis-page';
-        page.style.cssText = 'flex:1;padding:20px 24px;overflow-y:auto;box-sizing:border-box;';
+        page.className = 'bl-pa-page';
+        content.appendChild(page);
 
         const renderPage = () => {
-          if (activeSection === 'overview') {
-            const tiles = [
-              [msg('total-blocks', '总积木数'), m.blockCount],
-              [msg('bilup-total-scripts', '脚本数'), m.scriptCount],
-              [msg('total-sprites', '角色数'), m.spriteCount],
-              [msg('total-costumes', '造型数'), m.costumeCount],
-              [msg('total-sounds', '声音数'), m.soundCount]
-            ];
-            page.innerHTML =
-              `<h2 style="margin:0 0 16px;">${esc(msg('bilup-overview-title', '项目总览'))}</h2>` +
-              `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;">` +
-              tiles.map(([label, value]) =>
-                `<div class="bl-analysis-tile" style="padding:14px 16px;border:1px solid var(--ui-black-transparent,rgba(0,0,0,0.12));border-radius:8px;background:var(--ui-modal-background,rgba(0,0,0,0.03));">` +
-                `<div style="font-size:12px;opacity:0.7;margin-bottom:6px;">${esc(label)}</div>` +
-                `<div style="font-size:26px;font-weight:600;">${esc(value)}</div></div>`).join('') +
-              `</div>`;
-          } else if (activeSection === 'code') {
-            const max = m.categories.length ? m.categories[0][1] : 1;
-            page.innerHTML =
-              `<h2 style="margin:0 0 16px;">${esc(msg('block-types', '代码类型分布'))}</h2>` +
-              (m.categories.length ? m.categories.map(([cat, count]) => {
-                const color = BILUP_CATEGORY_COLORS[cat] || '#6b7280';
-                return `<div style="margin-bottom:12px;">` +
-                  `<div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px;">` +
-                  `<span>${esc(cat)}</span><span>${count}</span></div>` +
-                  `<div style="height:8px;background:var(--ui-black-transparent,rgba(0,0,0,0.1));border-radius:4px;overflow:hidden;">` +
-                  `<div style="height:100%;width:${(count / max * 100).toFixed(1)}%;background:${color};"></div></div></div>`;
-              }).join('') : `<p>${esc(msg('bilup-no-data', '暂无数据'))}</p>`);
-          } else if (activeSection === 'scripts') {
-            page.innerHTML =
-              `<h2 style="margin:0 0 16px;">${esc(msg('bilup-scripts-title', '脚本复杂度'))}</h2>` +
-              (m.scripts.length ?
-                `<table style="width:100%;border-collapse:collapse;font-size:13px;">` +
-                `<thead><tr>` +
-                [msg('bilup-target', '角色'), msg('bilup-opcode', '开头积木'), msg('bilup-blocks-count', '积木数')]
-                  .map(h => `<th style="text-align:left;padding:8px;border-bottom:2px solid var(--ui-black-transparent,rgba(0,0,0,0.15));">${esc(h)}</th>`).join('') +
-                `</tr></thead><tbody>` +
-                m.scripts.slice(0, 100).map(s =>
-                  `<tr><td style="padding:7px 8px;border-bottom:1px solid var(--ui-black-transparent,rgba(0,0,0,0.08));">${esc(s.name)}</td>` +
-                  `<td style="padding:7px 8px;border-bottom:1px solid var(--ui-black-transparent,rgba(0,0,0,0.08));">${esc(s.opcode)}</td>` +
-                  `<td style="padding:7px 8px;border-bottom:1px solid var(--ui-black-transparent,rgba(0,0,0,0.08));">${s.blocks}</td></tr>`).join('') +
-                `</tbody></table>` : `<p>${esc(msg('bilup-no-data', '暂无数据'))}</p>`);
-          } else if (activeSection === 'sprites') {
-            page.innerHTML =
-              `<h2 style="margin:0 0 16px;">${esc(msg('bilup-sprites-title', '角色详情'))}</h2>` +
-              m.targets.map(t =>
-                `<div style="padding:12px 14px;margin-bottom:10px;border:1px solid var(--ui-black-transparent,rgba(0,0,0,0.12));border-radius:8px;">` +
-                `<strong>${esc(t.name)}${t.isStage ? ' (' + esc(msg('stage', '舞台')) + ')' : ''}</strong>` +
-                `<div style="font-size:12px;opacity:0.7;margin-top:6px;">${t.blocks} ${esc(msg('bilup-blocks-count', '积木'))} · ${t.scripts} ${esc(msg('bilup-scripts', '脚本'))}</div>` +
-                `</div>`).join('');
-          }
+          page.innerHTML = renderPageInner();
+          [...items.children].forEach((btn, idx) => {
+            if (sections[idx].id === activeSection) btn.classList.add('bl-ms-itemSelected');
+            else btn.classList.remove('bl-ms-itemSelected');
+          });
+          page.querySelectorAll('.bl-pa-row[data-script-id]').forEach(row => {
+            row.onclick = () => {
+              const targetId = row.getAttribute('data-target-id');
+              const scriptId = row.getAttribute('data-script-id');
+              const target = vm.runtime.targets.find(t => String(t.id) === String(targetId));
+              if (target && target.blocks && target.blocks._blocks[scriptId]) {
+                try { target.blocks._blocks[scriptId].x = 0; } catch (e) {}
+              }
+            };
+          });
         };
 
         sections.forEach(s => {
           const btn = document.createElement('button');
           btn.type = 'button';
-          btn.className = 'bl-analysis-nav';
-          const updateStyle = () => {
-            btn.style.cssText =
-              `display:flex;justify-content:space-between;align-items:center;width:100%;padding:12px 16px;border:none;` +
-              `border-left:3px solid ${activeSection === s.id ? 'var(--motion-primary,#4d97ff)' : 'transparent'};` +
-              `background:${activeSection === s.id ? 'var(--looks-transparent,rgba(0,102,204,0.12))' : 'transparent'};` +
-              `color:var(--ui-modal-foreground,var(--text-primary,#1f2937));cursor:pointer;font-size:14px;text-align:left;`;
-          };
-          btn.innerHTML = `<span>${esc(s.label)}</span>` +
-            (typeof s.count === 'number' ? `<span style="opacity:0.6;font-size:12px;">${s.count}</span>` : '');
-          updateStyle();
-          btn.onclick = () => {
-            activeSection = s.id;
-            [...sidebar.children].forEach(b => {
-              const idx = [...sidebar.children].indexOf(b);
-              b.style.borderLeftColor = sections[idx].id === activeSection ? 'var(--motion-primary,#4d97ff)' : 'transparent';
-              b.style.background = sections[idx].id === activeSection ? 'var(--looks-transparent,rgba(0,102,204,0.12))' : 'transparent';
-            });
-            renderPage();
-          };
-          sidebar.appendChild(btn);
+          btn.className = 'bl-ms-item';
+          btn.innerHTML = bilupIcon(s.icon, 18, 'bl-ms-icon') +
+            `<span class="bl-ms-label">${esc(s.label)}</span>` +
+            (typeof s.count === 'number' ? `<span class="bl-ms-count">${s.count}</span>` : '');
+          btn.onclick = () => { activeSection = s.id; renderPage(); };
+          items.appendChild(btn);
         });
 
-        renderPage();
+        sidebar.appendChild(items);
+        sidebar.appendChild(footer);
         layout.appendChild(sidebar);
-        layout.appendChild(page);
+        layout.appendChild(content);
         mount.appendChild(layout);
+        renderPage();
       };
 
       const buttonContainer = document.createElement('div');
@@ -1514,7 +1692,10 @@ export default async function ({ addon, console, msg }) {
       `;
       
       if (currentMode === 'bilup') {
-        // Bilup 完整版分析（带左侧栏，非精简版）
+        // Bilup 完整版分析（带左侧栏，非精简版）— 外层改为 flex 列布局，让完整分析占满剩余高度
+        content.style.cssText = 'display:flex;flex-direction:column;height:100%;overflow:hidden;box-sizing:border-box;';
+        buttonContainer.style.flexShrink = '0';
+        contentContainer.style.cssText = 'flex:1;min-height:0;overflow:hidden;padding:0;';
         renderBilupAnalysis(contentContainer);
       } else if (currentMode === 'original') {
         // Determine complexity level for styling

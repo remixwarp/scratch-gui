@@ -253,3 +253,792 @@
   opacity: 0.7;
   font-size: 13px;
 }
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   Bilup 完整项目分析窗口样式 (移植自 Bilup/scratch-gui)
+   - project-analysis.css  : bl-pa-* 前缀
+   - modal-sidebar.css     : bl-ms-* 前缀
+   SCSS 变量已展开为 CSS 变量，类名加前缀避免与全局/其它 addon 冲突。
+   ───────────────────────────────────────────────────────────────────────────── */
+
+.bl-pa-layout {
+    position: relative;
+    display: flex;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    background: var(--ui-modal-background);
+    color: var(--text-primary);
+}
+
+.bl-pa-content {
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    flex: 1;
+    flex-direction: column;
+    overflow: auto;
+    overscroll-behavior: contain;
+    background: var(--ui-modal-background);
+}
+
+.bl-pa-page {
+    display: flex;
+    min-height: 100%;
+    /* 旧版由 .bl-pa-addon-window-content 统一设文字色，新版内容自带样式，这里兜住默认色 */
+    color: var(--text-primary);
+    padding: 1.25rem 1.5rem 1.5rem;
+    box-sizing: border-box;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.bl-pa-page-header h1 {
+    margin: 0;
+    color: var(--text-primary);
+    font-size: 1.05rem;
+    font-weight: 700;
+}
+
+.bl-pa-page-header p {
+    margin: 0.2rem 0 0;
+    color: color-mix(in srgb, var(--text-primary) 62%, transparent);
+    font-size: 0.75rem;
+}
+
+.bl-pa-score-card {
+    display: grid;
+    padding: 1rem 1.25rem;
+    border-radius: 12px;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 1rem;
+    background: color-mix(in srgb, var(--text-primary) 6%, var(--ui-modal-background));
+}
+
+.bl-pa-level-low {
+    --score-color: var(--looks-secondary);
+}
+
+.bl-pa-level-medium {
+    --score-color: var(--control-primary);
+}
+
+.bl-pa-level-high {
+    --score-color: var(--error-primary);
+}
+
+.bl-pa-score-ring {
+    position: relative;
+    display: grid;
+    width: 68px;
+    height: 68px;
+    border-radius: 50%;
+    place-items: center;
+    background: conic-gradient(
+        var(--score-color, var(--looks-secondary)) var(--score),
+        color-mix(in srgb, var(--text-primary) 12%, transparent) 0
+    );
+}
+
+.bl-pa-score-ring::before {
+    position: absolute;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--text-primary) 6%, var(--ui-modal-background));
+    content: "";
+    inset: 6px;
+}
+
+.bl-pa-score-center {
+    position: relative;
+    display: flex;
+    align-items: baseline;
+    gap: 0.15rem;
+}
+
+.bl-pa-score-center strong {
+    color: var(--text-primary);
+    font-size: 1.25rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.bl-pa-score-center small {
+    color: color-mix(in srgb, var(--text-primary) 55%, transparent);
+    font-size: 0.625rem;
+    font-weight: 600;
+}
+
+.bl-pa-score-text {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 0.15rem;
+}
+
+.bl-pa-score-label {
+    color: color-mix(in srgb, var(--text-primary) 62%, transparent);
+    font-size: 0.75rem;
+    font-weight: 600;
+}
+
+.bl-pa-score-level {
+    color: var(--text-primary);
+    font-size: 1rem;
+    font-weight: 700;
+}
+
+.bl-pa-metric-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 0.5rem;
+}
+
+.bl-pa-metric-tile {
+    display: flex;
+    min-width: 0;
+    padding: 0.75rem 0.85rem;
+    border-radius: 10px;
+    flex-direction: column;
+    gap: 0.1rem;
+    background: color-mix(in srgb, var(--text-primary) 6%, var(--ui-modal-background));
+}
+
+.bl-pa-metric-icon {
+    margin-bottom: 0.1rem;
+    color: color-mix(in srgb, var(--text-primary) 55%, transparent);
+}
+
+.bl-pa-metric-value {
+    color: var(--text-primary);
+    font-size: 1.35rem;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.1;
+}
+
+.bl-pa-metric-label {
+    overflow: hidden;
+    color: color-mix(in srgb, var(--text-primary) 62%, transparent);
+    font-size: 0.75rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.bl-pa-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+}
+
+.bl-pa-section-heading {
+    display: flex;
+    margin: 0;
+    align-items: center;
+    gap: 0.45rem;
+    color: color-mix(in srgb, var(--text-primary) 65%, transparent);
+    font-size: 0.75rem;
+    font-weight: 700;
+}
+
+.bl-pa-bars {
+    display: flex;
+    padding: 0.9rem 1rem;
+    border-radius: 10px;
+    flex-direction: column;
+    gap: 0.55rem;
+    background: color-mix(in srgb, var(--text-primary) 6%, var(--ui-modal-background));
+}
+
+.bl-pa-bar-row {
+    display: grid;
+    grid-template-columns: minmax(4.5rem, 7rem) minmax(0, 1fr) 2rem;
+    align-items: center;
+    gap: 0.65rem;
+}
+
+.bl-pa-bar-label {
+    overflow: hidden;
+    color: var(--text-primary);
+    font-size: 0.75rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.bl-pa-bar-track {
+    display: block;
+    height: 6px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--text-primary) 10%, transparent);
+}
+
+.bl-pa-bar-fill {
+    display: block;
+    height: 100%;
+    min-width: 3px;
+    border-radius: inherit;
+    background: var(--bar-color, var(--looks-secondary));
+}
+
+.bl-pa-bar-value {
+    color: color-mix(in srgb, var(--text-primary) 70%, transparent);
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+
+.bl-pa-recommendations {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+}
+
+.bl-pa-recommendation {
+    display: flex;
+    padding: 0.75rem 0.85rem;
+    border-radius: 10px;
+    align-items: flex-start;
+    gap: 0.65rem;
+    background: color-mix(in srgb, var(--text-primary) 6%, var(--ui-modal-background));
+}
+
+.bl-pa-recommendation > span {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 0.1rem;
+}
+
+.bl-pa-recommendation strong {
+    color: var(--text-primary);
+    font-size: 0.8125rem;
+    font-weight: 600;
+}
+
+.bl-pa-recommendation small {
+    color: color-mix(in srgb, var(--text-primary) 62%, transparent);
+    font-size: 0.75rem;
+    line-height: 1.4;
+}
+
+.bl-pa-recommendation-icon {
+    margin-top: 1px;
+    flex-shrink: 0;
+    color: var(--control-primary);
+}
+
+.bl-pa-good-note .bl-pa-recommendation-icon {
+    /* 底色是 color-mix(in srgb, var(--text-primary) 6%, var(--ui-modal-background))（跟随主题），accent-foreground 是"压在强调色底上的文字色"，
+       浅色主题下算出来是白色 → 图标看不见。这里要的是强调色本身。 */
+    color: var(--looks-secondary);
+}
+
+.bl-pa-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.bl-pa-row {
+    display: grid;
+    width: 100%;
+    padding: 0.6rem 0.7rem;
+    border: 0;
+    border-radius: 8px;
+    grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+    align-items: center;
+    gap: 0.6rem;
+    background: transparent;
+    color: var(--text-primary);
+    font: inherit;
+    text-align: left;
+}
+
+button.bl-pa-row {
+    cursor: pointer;
+}
+
+.bl-pa-row:hover {
+    background: var(--ui-tertiary);
+}
+
+.bl-pa-row:focus-visible {
+    outline: 2px solid var(--looks-secondary);
+    outline-offset: -2px;
+}
+
+.bl-pa-row-icon {
+    display: grid;
+    width: 1.75rem;
+    height: 1.75rem;
+    border-radius: 6px;
+    place-items: center;
+    background: var(--ui-tertiary);
+    color: color-mix(in srgb, var(--text-primary) 65%, transparent);
+}
+
+.bl-pa-row-main {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+}
+
+.bl-pa-row-main strong,
+.bl-pa-row-main small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.bl-pa-row-main strong {
+    font-size: 0.8125rem;
+    font-weight: 600;
+}
+
+.bl-pa-row-main small {
+    margin-top: 0.1rem;
+    color: color-mix(in srgb, var(--text-primary) 55%, transparent);
+    font-size: 0.6875rem;
+}
+
+.bl-pa-chip {
+    padding: 0.2rem 0.45rem;
+    border-radius: 999px;
+    background: var(--ui-tertiary);
+    color: color-mix(in srgb, var(--text-primary) 70%, transparent);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.bl-pa-row-chevron {
+    color: color-mix(in srgb, var(--text-primary) 40%, transparent);
+}
+
+.bl-pa-row:hover .bl-pa-row-chevron {
+    color: var(--text-primary);
+}
+
+.bl-pa-empty-state {
+    display: flex;
+    padding: 2.5rem 1rem;
+    border-radius: 12px;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 0.5rem;
+    background: color-mix(in srgb, var(--text-primary) 6%, var(--ui-modal-background));
+    text-align: center;
+}
+
+.bl-pa-empty-icon {
+    display: grid;
+    width: 3rem;
+    height: 3rem;
+    border-radius: 12px;
+    place-items: center;
+    background: var(--ui-tertiary);
+    color: color-mix(in srgb, var(--text-primary) 55%, transparent);
+}
+
+.bl-pa-empty-state strong {
+    color: var(--text-primary);
+    font-size: 0.9375rem;
+    font-weight: 600;
+}
+
+.bl-pa-empty-state p {
+    max-width: 22rem;
+    margin: 0;
+    color: color-mix(in srgb, var(--text-primary) 62%, transparent);
+    font-size: 0.8125rem;
+    line-height: 1.4;
+}
+
+.bl-pa-empty-meta {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.4rem;
+}
+
+.bl-pa-empty-meta span {
+    display: inline-flex;
+    padding: 0.35rem 0.6rem;
+    border-radius: 999px;
+    align-items: center;
+    gap: 0.3rem;
+    background: var(--ui-tertiary);
+    color: color-mix(in srgb, var(--text-primary) 70%, transparent);
+    font-size: 0.75rem;
+}
+
+.bl-pa-refresh-button {
+    display: flex;
+    width: 100%;
+    min-height: 2.15rem;
+    padding: 0.45rem 0.75rem;
+    border: 1px solid var(--ui-black-transparent);
+    border-radius: 6px;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    background: var(--ui-primary);
+    color: var(--text-primary);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.bl-pa-refresh-button:hover {
+    background: var(--ui-tertiary);
+}
+
+@media (max-width: 720px) {
+    .bl-pa-page {
+        padding: 1rem;
+    }
+}
+
+/* ---- modal sidebar (分析窗口左侧栏) ---- */
+
+.bl-ms-layout {
+    position: relative;
+    display: flex;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    background: var(--ui-modal-background);
+    color: var(--text-primary);
+}
+
+.bl-ms-sidebar {
+    display: flex;
+    width: 220px;
+    min-width: 220px;
+    max-width: 220px;
+    min-height: 100%;
+    border-right: 1px solid var(--ui-black-transparent);
+    background: var(--ui-modal-background);
+    flex-direction: column;
+    flex-shrink: 0;
+}
+
+.bl-ms-sidebarWide {
+    width: 250px;
+    min-width: 250px;
+    max-width: 250px;
+}
+
+.bl-ms-sidebarNarrow {
+    width: 210px;
+    min-width: 210px;
+    max-width: 210px;
+}
+
+.bl-ms-items {
+    flex: 1;
+    min-height: 0;
+    padding: 0.5rem;
+    overflow-y: auto;
+}
+
+.bl-ms-items::-webkit-scrollbar {
+    width: 6px;
+}
+
+.bl-ms-items::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.bl-ms-items::-webkit-scrollbar-thumb {
+    background: var(--ui-black-transparent);
+    border-radius: 3px;
+}
+
+.bl-ms-items::-webkit-scrollbar-thumb:hover {
+    background: rgba(0, 0, 0, 0.3);
+}
+
+.bl-ms-group {
+    margin-bottom: 0.5rem;
+}
+
+.bl-ms-groupHeader {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    width: 100%;
+    padding: 0.75rem 1rem 0.25rem;
+    border: 0;
+    background: transparent;
+    color: color-mix(in srgb, var(--text-primary) 55%, transparent);
+    font: inherit;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-align: left;
+    text-transform: uppercase;
+    user-select: none;
+}
+
+.bl-ms-groupHeaderButton {
+    cursor: pointer;
+}
+
+.bl-ms-groupHeaderButton:hover {
+    color: color-mix(in srgb, var(--text-primary) 85%, transparent);
+}
+
+.bl-ms-groupChevron {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+    transition: transform 0.2s ease;
+}
+
+.bl-ms-groupChevronCollapsed {
+    transform: rotate(-90deg);
+}
+
+.bl-ms-item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    width: 100%;
+    margin: 0.25rem 0;
+    padding: 0.75rem 1rem;
+    overflow: hidden;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 0.875rem;
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease, transform 0.15s ease;
+}
+
+.bl-ms-item-wrap {
+    position: relative;
+}
+
+.bl-ms-item-with-trailing {
+    padding-right: 2.5rem;
+}
+
+.bl-ms-trailing-action {
+    position: absolute;
+    top: 50%;
+    right: 0.5rem;
+    transform: translateY(-50%);
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+}
+
+.bl-ms-item:hover {
+    background: var(--ui-tertiary);
+}
+
+.bl-ms-itemSelected {
+    background: var(--looks-transparent);
+    color: color-mix(in srgb, var(--looks-secondary) 35%, var(--text-primary));
+    font-weight: 600;
+}
+
+.bl-ms-itemSelected:hover {
+    background: var(--looks-transparent);
+    color: var(--text-primary);
+}
+
+.bl-ms-icon {
+    width: 18px;
+    height: 18px;
+    margin-right: 0.75rem;
+    flex-shrink: 0;
+}
+
+.bl-ms-status-dot {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 12px;
+    height: 12px;
+    margin-right: 0.6rem;
+    flex-shrink: 0;
+}
+
+.bl-ms-label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.bl-ms-badge {
+    min-width: 1.25rem;
+    padding: 0.1rem 0.35rem;
+    border-radius: 999px;
+    background: var(--error-primary);
+    color: white;
+    font-size: 0.625rem;
+    font-weight: 700;
+    text-align: center;
+    flex-shrink: 0;
+}
+
+.bl-ms-count {
+    min-width: 1.25rem;
+    padding: 0.0625rem 0.375rem;
+    border-radius: 999px;
+    background: var(--ui-black-transparent);
+    color: color-mix(in srgb, var(--text-primary) 70%, transparent);
+    font-size: 0.6875rem;
+    font-weight: 700;
+    text-align: center;
+    flex-shrink: 0;
+}
+
+.bl-ms-itemSelected .bl-ms-count {
+    background: color-mix(in srgb, var(--looks-secondary) 22%, transparent);
+    color: var(--looks-secondary);
+}
+
+.bl-ms-footer {
+    padding: 0.5rem;
+    border-top: 1px solid var(--ui-black-transparent);
+    flex-shrink: 0;
+}
+
+.bl-ms-account {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.75rem 1rem;
+    border-top: 1px solid var(--ui-black-transparent);
+    min-width: 0;
+    flex-shrink: 0;
+}
+
+.bl-ms-accountImg {
+    width: 1.75rem;
+    height: 1.75rem;
+    border-radius: 50%;
+    flex-shrink: 0;
+    background: var(--ui-tertiary);
+}
+
+.bl-ms-accountMeta {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+}
+
+.bl-ms-accountMeta strong {
+    overflow: hidden;
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.bl-ms-accountMeta span {
+    overflow: hidden;
+    margin-top: 0.05rem;
+    color: color-mix(in srgb, var(--text-primary) 55%, transparent);
+    font-size: 0.625rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.bl-ms-accountBadge {
+    margin-left: auto;
+    flex-shrink: 0;
+    color: var(--looks-secondary);
+}
+
+.bl-ms-content {
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    flex: 1;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--ui-modal-background);
+}
+
+@media (max-width: 720px) {
+    .bl-ms-sidebar,
+    .bl-ms-sidebarWide,
+    .bl-ms-sidebarNarrow {
+        width: 72px;
+        min-width: 72px;
+        max-width: 72px;
+    }
+
+    .bl-ms-label,
+    .bl-ms-groupHeader,
+    .bl-ms-accountMeta,
+    .bl-ms-accountBadge {
+        display: none;
+    }
+
+    .bl-ms-item {
+        justify-content: center;
+        padding: 0.75rem;
+    }
+
+    .bl-ms-icon {
+        margin: 0;
+    }
+
+    .bl-ms-account {
+        justify-content: center;
+        padding: 0.65rem;
+    }
+
+    .bl-ms-badge,
+    .bl-ms-count {
+        position: absolute;
+        top: 0.2rem;
+        right: 0.2rem;
+        min-width: 0.9rem;
+        padding: 0.05rem 0.25rem;
+        font-size: 0.55rem;
+    }
+}
+
+@media only screen and (max-width: 900px) {
+    .bl-ms-layout {
+        flex-direction: column;
+    }
+
+    .bl-ms-sidebar,
+    .bl-ms-sidebarWide,
+    .bl-ms-sidebarNarrow {
+        width: 100%;
+        min-width: 0;
+        max-width: none;
+        border-right: none;
+        /* Override min-height: 100% from the base style — without this the
+           sidebar fills the entire column height and the content area is
+           pushed out of view (clipped by overflow: hidden on .bl-ms-layout).
+           Limit the sidebar to at most 45% of the modal height so the
+           content area always gets the remaining space. */
+        min-height: auto;
+        max-height: 45%;
+    }
+
+    .bl-ms-layout.bl-ms-mobile-content > .bl-ms-sidebar {
+        display: none;
+    }
+
+    .bl-ms-layout.bl-ms-mobile-list > .bl-ms-content {
+        display: none;
+    }
+}
