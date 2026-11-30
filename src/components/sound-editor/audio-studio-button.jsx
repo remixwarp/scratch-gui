@@ -68,11 +68,12 @@ function arrayBufferToBase64 (ab) {
 }
 
 /**
- * Inject the current Scratch sound + host theme as seeds directly into the Studio srcDoc.
- * The Studio script reads window.__RW_SEED_WAV__ / window.__RW_SEED_THEME__ synchronously at startup.
+ * Inject the current Scratch sound + host theme + host language as seeds directly into
+ * the Studio srcDoc. The Studio script (and each embedded editor iframe) reads
+ * window.__RW_SEED_WAV__ / __RW_SEED_THEME__ / __RW_SEED_LANG__ synchronously at startup.
  */
-function buildSeededDoc (wav, hostTheme) {
-    if (!wav && !hostTheme) return studioHtml;
+function buildSeededDoc (wav, hostTheme, hostLang) {
+    if (!wav && !hostTheme && !hostLang) return studioHtml;
     try {
         var seeds = [];
         if (wav) {
@@ -84,6 +85,9 @@ function buildSeededDoc (wav, hostTheme) {
         if (hostTheme) {
             seeds.push('window.__RW_SEED_THEME__=' + JSON.stringify(hostTheme) + ';');
         }
+        if (hostLang) {
+            seeds.push('window.__RW_SEED_LANG__=' + JSON.stringify(hostLang) + ';');
+        }
         if (!seeds.length) return studioHtml;
         var seed = '<script>' + seeds.join('') + '<\/script>';
         // Place the seed before the first <script> so the Studio bridge sees it.
@@ -91,6 +95,11 @@ function buildSeededDoc (wav, hostTheme) {
     } catch (e) {
         return studioHtml;
     }
+}
+
+// Derive the editor language ('zh' | 'en') from react-intl locale (zh-cn, zh-CN, ...).
+function localeToLang (locale) {
+    return typeof locale === 'string' && locale.toLowerCase().indexOf('zh') === 0 ? 'zh' : 'en';
 }
 
 /**
@@ -157,10 +166,10 @@ class AudioStudioButton extends React.Component {
             const apply = wav => {
                 this.setState(prev => ({
                     keySound: currKey,
-                    seededDoc: buildSeededDoc(wav, this._getHostTheme()),
+                    seededDoc: buildSeededDoc(wav, this._getHostTheme(), this._getLang()),
                     docVersion: prev.docVersion + 1
                 }), () => {
-                    this.postToStudio({type: 'studio:theme', theme: this._getHostTheme()});
+                    this._syncLookAndFeel();
                     this.postToStudio({type: 'studio:mode', mode: this.state.mode});
                 });
             };
@@ -170,6 +179,14 @@ class AudioStudioButton extends React.Component {
                 promise.then(apply).catch(() => apply(null));
             } else {
                 apply(null);
+            }
+        } else {
+            // 语言单独变化：不重建 iframe（避免打断编辑），直接把新语言推给已打开的
+            // Studio / 子编辑器。这样切换宿主语言时两个新编辑器即时跟随。
+            const prevLang = localeToLang(prevProps.intl && prevProps.intl.locale);
+            const currLang = this._getLang();
+            if (prevLang !== currLang && this.state.mode !== 'scratch') {
+                this._syncLookAndFeel();
             }
         }
     }
@@ -184,6 +201,19 @@ class AudioStudioButton extends React.Component {
         if (t && typeof t.isDark === 'function') return t.isDark() ? 'dark' : 'light';
         if (t && typeof t.theme === 'string') return t.theme === 'dark' ? 'dark' : 'light';
         return 'light';
+    }
+
+    // Current editor language, derived from react-intl locale. Drives both the
+    // seed (before iframe scripts run) and the live postMessage sync.
+    _getLang () {
+        return localeToLang(this.props.intl && this.props.intl.locale);
+    }
+
+    // Push theme + language to the shell; the shell relays theme to its child
+    // editors and the child i18n runtimes listen for studio:set-lang directly.
+    _syncLookAndFeel () {
+        this.postToStudio({type: 'studio:theme', theme: this._getHostTheme()});
+        this.postToStudio({type: 'studio:set-lang', lang: this._getLang()});
     }
 
     postToStudio (msg) {
@@ -208,7 +238,7 @@ class AudioStudioButton extends React.Component {
             // the case where the user edited Scratch sound before Studio finished loading.
             this.pushCurrentSound();
             this.postToStudio({type: 'studio:mode', mode: this.state.mode});
-            this.postToStudio({type: 'studio:theme', theme: this._getHostTheme()});
+            this._syncLookAndFeel();
         } else if (d.type === 'studio:mode') {
             if (STUDIO_MODES.indexOf(d.mode) >= 0) {
                 // Internal dropdown changed; keep srcDoc stable so the embedded seed stays valid.
@@ -270,11 +300,11 @@ class AudioStudioButton extends React.Component {
             this.setState(prev => ({
                 mode,
                 keySound: this.props.soundKey || '',
-                seededDoc: buildSeededDoc(wav, this._getHostTheme()),
+                seededDoc: buildSeededDoc(wav, this._getHostTheme(), this._getLang()),
                 docVersion: prev.docVersion + 1
             }), () => {
                 this.postToStudio({type: 'studio:mode', mode});
-                this.postToStudio({type: 'studio:theme', theme: this._getHostTheme()});
+                this._syncLookAndFeel();
             });
         };
         const promise = this.props.getStudioWav ? this.props.getStudioWav() : null;
@@ -294,10 +324,13 @@ class AudioStudioButton extends React.Component {
         // 关键：.embed 是 position:absolute; inset:0; z-index:40，会把普通流里的 select
         // 整个盖住。这里必须让 select 自身抬升到 z-index 41 才能浮在打开的音乐编辑器之上，
         // 保证任何模式下都能切换编辑器。否则一进入 Bilup 等嵌入式编辑器下拉框就消失。
+        // Pulsegrid/Sonora 内部已有一栏编辑器切换（toolSel），外层浮动下拉框在
+        // 这两个模式下隐藏，避免重复；Scratch/Bilup 没有内部切换栏，保留浮动下拉框。
+        const outerSelectVisible = mode === 'scratch' || mode === 'bilup';
         const selectStyle = {
             position: 'relative',
             zIndex: 41,
-            display: 'inline-block',
+            display: outerSelectVisible ? 'inline-block' : 'none',
             flex: '0 0 auto',
             alignSelf: 'center',
             maxWidth: 'none',
@@ -350,7 +383,7 @@ class AudioStudioButton extends React.Component {
                             srcDoc={doc}
                             onLoad={() => {
                                 this.postToStudio({type: 'studio:mode', mode});
-                                this.postToStudio({type: 'studio:theme', theme: this._getHostTheme()});
+                                this._syncLookAndFeel();
                             }}
                         />
                     </div>
