@@ -1,6 +1,13 @@
 @import "../../css/colors.css";
 @import "../../css/units.css";
 
+/* Bilup 声音编辑器专用变量：原仓库 src/css/colors.css 有定义，remixwarp 主题未包含，就地补齐以通过 postcss 编译 */
+$accent-text: var(--accent-text, var(--looks-secondary));
+$status-success: var(--status-success, #4caf50);
+$status-warning: var(--status-warning, #ff9800);
+$status-danger: var(--status-danger, #e53935);
+$status-info: var(--status-info, #2196f3);
+
 .editor {
     container-type: inline-size;
     display: flex;
