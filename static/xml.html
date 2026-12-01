@@ -195,6 +195,34 @@
   .sprite-meta { color: var(--muted); font-size: 12px; margin-top: 2px; }
   .all-card { background: var(--chip); }
   .all-thumb { color: var(--accent-dark); background: transparent; }
+  /* uploaded project chips */
+  .proj-list-title { font-size: 13px; color: var(--muted); margin: 4px 0 8px; font-weight: 600; }
+  .proj-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  .proj-chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: var(--chip); color: var(--chip-text);
+    border: 1px solid var(--border); border-radius: 999px;
+    padding: 4px 6px 4px 12px; font-size: 13px;
+  }
+  .chip-x {
+    border: none; background: rgba(0,0,0,0.08); color: var(--chip-text);
+    width: 18px; height: 18px; line-height: 16px; border-radius: 50%;
+    cursor: pointer; font-size: 14px; padding: 0;
+  }
+  .chip-x:hover { background: rgba(0,0,0,0.18); }
+  /* per-project sprite grouping */
+  .proj-group { grid-column: 1 / -1; margin: 6px 0 4px; }
+  .proj-group:first-of-type { margin-top: 0; }
+  .proj-group-name {
+    font-size: 14px; color: var(--accent-dark); font-weight: 700;
+    padding: 8px 0; border-bottom: 1px dashed var(--border); margin-bottom: 4px;
+  }
+  /* per-project script grouping in “all” view */
+  .proj-script-group { margin: 32px 0 44px; }
+  .proj-script-name {
+    font-size: 20px; color: var(--accent-dark);
+    padding-bottom: 8px; border-bottom: 2px solid var(--accent); margin: 0 0 18px;
+  }
 
   /* script blocks */
   .script-group { margin: 26px 0 34px; }
@@ -275,26 +303,33 @@
     <div class="note">支持 <span class="code-inline">.sb3</span>、<span class="code-inline">.sb2</span>、<span class="code-inline">.rj</span> 格式。<span class="code-inline">.sb</span> 为 Scratch 1.x 二进制格式，浏览器无法直接解析，请先转换为 sb2/sb3。</div>
     <div class="drop-zone" id="drop-zone">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-      <div class="dz-title">点击选择或拖入作品文件</div>
-      <div class="dz-sub">sb3 / sb2 / sb / rj</div>
-      <input type="file" class="file-input" id="file-input" accept=".sb3,.sb2,.sb,.rj">
+      <div class="dz-title">点击选择或拖入作品文件（可多选）</div>
+      <div class="dz-sub">sb3 / sb2 / sb / rj · 支持一次上传多个作品</div>
+      <input type="file" class="file-input" id="file-input" accept=".sb3,.sb2,.sb,.rj" multiple>
     </div>
     <div id="status"></div>
   </section>
 
   <section id="sprites" class="hidden">
-    <h2 class="sec">2. 选择角色</h2>
-    <p class="pill" id="sprite-hint">选择一个角色以查看其积木链。</p>
+    <h2 class="sec">2. 选择作品 / 角色</h2>
+    <div id="project-list"></div>
+    <p class="pill" id="sprite-hint">点“全部角色”一次查看全部作品的所有积木链，或选择单个角色。</p>
+    <div class="toolbar">
+      <button class="btn btn-accent download-all-md" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        下载全部作品 .md
+      </button>
+    </div>
     <div class="sprite-grid" id="sprite-grid"></div>
   </section>
 
   <section id="scripts" class="hidden">
     <h2 class="sec">3. 积木链文本</h2>
-    <p class="pill">每段脚本文本对应一次“右键积木 → 复制”的结果，可一键复制；下方为可视化预览。</p>
+    <p class="pill">每段脚本文本对应一次“右键积木 → 复制”的结果，可一键复制；下方为可视化预览（积木显示为中文）。</p>
     <div class="toolbar">
-      <button class="btn btn-accent" id="download-all-md" type="button">
+      <button class="btn btn-accent download-all-md" type="button">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-        下载全部 .md
+        下载全部作品 .md
       </button>
     </div>
     <div id="script-list"></div>
@@ -766,18 +801,16 @@ window.SB2_SPECMAP = {"forward:":{"opcode":"motion_movesteps","argMap":[{"type":
     })();
 
     var state = {
-        targets: [],       // [{name, blocks, thumb, isStage, scriptCount}]
-        selected: -1,
-        fileName: ''       // 上传文件名，用于导出的 .md 命名
+        projects: [],   // [{name, fileName, targets:[...], zip}]
+        selected: null  // null | 'all' | {p:index, t:index}
     };
 
     function $(id) { return document.getElementById(id); }
-    function statusEl () { return $('status'); }
-    function setStatus (msg, kind) {
-        statusEl().innerHTML = msg ? '<div class="note">' + BlocksToXml.esc(msg) + '</div>' : '';
+    function setStatus (msg) {
+        $('status').innerHTML = msg ? '<div class="note">' + BlocksToXml.esc(msg) + '</div>' : '';
     }
     function showError (msg) {
-        statusEl().innerHTML = '<div class="warn">' + BlocksToXml.esc(msg) + '</div>';
+        $('status').innerHTML = '<div class="warn">' + BlocksToXml.esc(msg) + '</div>';
     }
 
     // ---- file parsing ----
@@ -812,44 +845,39 @@ window.SB2_SPECMAP = {"forward:":{"opcode":"motion_movesteps","argMap":[{"type":
     async function parseSb3 (file) {
         var zip = await JSZip.loadAsync(file);
         var proj = zip.file('project.json');
+        if (!proj) {
+            var found = zip.file(/project\.json$/i);
+            if (found && found.length) proj = found[0];
+        }
         if (!proj) throw new Error('sb3 中缺少 project.json');
-        var text = await proj.async('string');
-        var json = JSON.parse(text);
-        var targets = targetsFromSb3Json(json);
-        return {targets: targets, zip: zip};
+        var json = JSON.parse(await proj.async('string'));
+        return {targets: targetsFromSb3Json(json), zip: zip};
     }
 
     async function parseRj (file) {
         var zip = await JSZip.loadAsync(file);
-        // .rj 容器: 读清单 -> 目标表 -> 各角色的 blocks 分片, 装配成 sb3 风格
         function readJSON (name) {
-            return zip.file(name).async('string').then(function (s) { return JSON.parse(s); });
+            var f = zip.file(name);
+            if (!f) return Promise.resolve(null);
+            return f.async('string').then(function (s) { return JSON.parse(s); });
         }
         var manifest = await readJSON('manifest.json');
         if (!manifest || manifest.magic !== 'rj' || manifest.format == null) {
-            // 容错:有些 rj 直接就是 sb3 project.json
-            var pj = zip.file('project.json');
-            if (pj) return parseSb3(file);
+            if (zip.file('project.json')) return parseSb3(file);
             throw new Error('无法识别的 rj 容器');
         }
-        // 目标表
         var targetsTable = await readJSON('targets.json');
         var targets = [];
-        var list = Array.isArray(targetsTable) ? targetsTable : (targetsTable.targets || []);
+        var list = Array.isArray(targetsTable) ? targetsTable : (targetsTable && targetsTable.targets || []);
         for (var i = 0; i < list.length; i++) {
             var meta = list[i];
             var id = meta.id != null ? meta.id : i;
-            var blockFile = 'blocks/' + id + '.json';
             var blocks = {};
-            if (zip.file(blockFile)) {
-                var bj = await readJSON(blockFile);
-                if (bj && bj.blocks) blocks = bj.blocks;
-                else if (bj && typeof bj === 'object') blocks = bj;
-            }
-            // 二次加载缓存 prebuilt blocks
-            var pre = 'blocks/' + id + '.prebuilt.json';
-            if (!Object.keys(blocks).length && zip.file(pre)) {
-                var pb = await readJSON(pre);
+            var bj = await readJSON('blocks/' + id + '.json');
+            if (bj && bj.blocks) blocks = bj.blocks;
+            else if (bj && typeof bj === 'object') blocks = bj;
+            if (!Object.keys(blocks).length) {
+                var pb = await readJSON('blocks/' + id + '.prebuilt.json');
                 if (pb && pb.blocks) blocks = pb.blocks;
             }
             var scripts = BlocksToXml.targetBlocksToXml(blocks).scripts;
@@ -868,8 +896,6 @@ window.SB2_SPECMAP = {"forward:":{"opcode":"motion_movesteps","argMap":[{"type":
     async function parseSb2 (file) {
         var json;
         var zip = null;
-        // .sb2 有两种形态：传统纯 JSON 文件，或包着 project.json 的 ZIP 容器(PK 头)。
-        // 浏览器里以文件头判断，避免对 ZIP 直接 JSON.parse 抛 Unexpected token 'P'。
         var head = new Uint8Array(await file.slice(0, 2).arrayBuffer());
         var isZip = head[0] === 0x50 && head[1] === 0x4B; // 'PK'
         if (isZip) {
@@ -908,79 +934,148 @@ window.SB2_SPECMAP = {"forward:":{"opcode":"motion_movesteps","argMap":[{"type":
         return {targets: targets, zip: zip};
     }
 
-    async function handleFile (file) {
-        if (!file) return;
+    function parseFile (file) {
         var ext = extOf(file.name);
-        setStatus('正在解析 ' + file.name + ' …');
-        $('sb-warn').hidden = true;
-        try {
-            var result;
-            if (ext === 'sb3') result = await parseSb3(file);
-            else if (ext === 'rj') result = await parseRj(file);
-            else if (ext === 'sb2' || ext === 'json') result = await parseSb2(file);
-            else if (ext === 'sb') {
-                $('sb-warn').hidden = false;
-                setStatus('');
-                showError('.sb 是 Scratch 1.x 二进制格式，浏览器无法直接解析，请转换为 sb2/sb3。');
-                return;
-            } else {
-                showError('不支持的文件格式: .' + ext);
-                return;
+        if (ext === 'sb3') return parseSb3(file);
+        if (ext === 'rj') return parseRj(file);
+        if (ext === 'sb2' || ext === 'json') return parseSb2(file);
+        if (ext === 'sb') throw new Error('.sb 是 Scratch 1.x 二进制格式，浏览器无法直接解析，请转换为 sb2/sb3。');
+        throw new Error('不支持的文件格式: .' + ext);
+    }
+
+    async function handleFiles (files) {
+        var arr = Array.prototype.slice.call(files || []);
+        if (!arr.length) return;
+        setStatus('正在解析 ' + arr.length + ' 个作品…');
+        var added = 0, errors = [];
+        for (var i = 0; i < arr.length; i++) {
+            var file = arr[i];
+            try {
+                var r = await parseFile(file);
+                var targets = r.targets || [];
+                targets.forEach(function (t) { t._zip = r.zip; });
+                state.projects.push({
+                    name: file.name.replace(/\.[^.]+$/, ''),
+                    fileName: file.name,
+                    targets: targets,
+                    zip: r.zip
+                });
+                added++;
+            } catch (e) {
+                errors.push(file.name + '：' + (e && e.message ? e.message : String(e)));
             }
-            state.targets = result.targets;
-            state.zip = result.zip;
-            state.selected = -1;
-            state.fileName = file.name;
-            renderSpriteCards();
-            $('sprites').classList.remove('hidden');
-            $('scripts').classList.add('hidden');
-            $('script-list').innerHTML = '';
-            setStatus('已解析 ' + state.targets.length + ' 个角色/舞台，共 ' +
-                state.targets.reduce(function (s, t) { return s + t.scriptCount; }, 0) + ' 段积木链。');
-        } catch (e) {
-            showError('解析失败: ' + (e && e.message ? e.message : String(e)));
+        }
+        state.selected = null;
+        renderProjectList();
+        renderSpriteCards();
+        $('sprites').classList.remove('hidden');
+        $('scripts').classList.add('hidden');
+        $('script-list').innerHTML = '';
+        if (errors.length) {
+            showError((added ? ('已载入 ' + added + ' 个作品。') : '') +
+                '以下文件解析失败：' + errors.join('；'));
+        } else {
+            setStatus('已载入 ' + state.projects.length + ' 个作品，共 ' + totalTargets() +
+                ' 个角色/舞台，' + totalScripts() + ' 段积木链。可点“全部角色”一次查看，或下载全部 .md。');
         }
     }
 
+    function totalTargets () {
+        return state.projects.reduce(function (s, p) { return s + p.targets.length; }, 0);
+    }
+    function totalScripts () {
+        var n = 0;
+        state.projects.forEach(function (p) {
+            p.targets.forEach(function (t) { n += (t.scripts || []).length; });
+        });
+        return n;
+    }
+
+    // ---- uploaded project chips (with remove) ----
+    function renderProjectList () {
+        var box = $('project-list');
+        if (!box) return;
+        if (!state.projects.length) { box.innerHTML = ''; return; }
+        var html = '<div class="proj-list-title">已载入作品（' + state.projects.length + '）：</div><div class="proj-chips">';
+        state.projects.forEach(function (p, i) {
+            html += '<span class="proj-chip">' + BlocksToXml.esc(p.name) +
+                '<button class="chip-x" data-pi="' + i + '" title="移除该作品" aria-label="移除">×</button></span>';
+        });
+        html += '</div>';
+        box.innerHTML = html;
+        box.querySelectorAll('.chip-x').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                var pi = parseInt(btn.getAttribute('data-pi'), 10);
+                state.projects.splice(pi, 1);
+                state.selected = null;
+                renderProjectList();
+                renderSpriteCards();
+                $('scripts').classList.add('hidden');
+                $('script-list').innerHTML = '';
+                setStatus(state.projects.length ? ('已移除，现有 ' + state.projects.length + ' 个作品。') : '');
+            });
+        });
+    }
+
     // ---- sprite cards ----
+    function placeholder () {
+        return '<div class="sprite-thumb-placeholder"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="9"/><path d="M8 12h.01M16 12h.01M8 16c1.5 1.5 6.5 1.5 8 0"/></svg></div>';
+    }
+    function isSelected (p, t) {
+        var s = state.selected;
+        if (!s || s === 'all') return false;
+        return s.p === p && s.t === t;
+    }
+
     function renderSpriteCards () {
-        var grid = $('sprite-grid');
-        grid.innerHTML = '';
-        // “全部角色”卡片：点击后一次性展示所有角色的所有积木链
+        var wrap = $('sprite-grid');
+        wrap.innerHTML = '';
         var allCard = document.createElement('div');
         allCard.className = 'sprite-card all-card' + (state.selected === 'all' ? ' selected' : '');
-        var totalScripts = state.targets.reduce(function (s, t) { return s + (t.scriptCount || 0); }, 0);
         allCard.innerHTML =
             '<div class="sprite-thumb-placeholder all-thumb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></div>' +
             '<div class="sprite-name">全部角色</div>' +
-            '<div class="sprite-meta">' + state.targets.length + ' 个角色 · ' + totalScripts + ' 段脚本</div>';
-        allCard.addEventListener('click', function () { selectTarget('all'); });
-        grid.appendChild(allCard);
-        state.targets.forEach(function (t, i) {
-            var card = document.createElement('div');
-            card.className = 'sprite-card' + (state.selected === i ? ' selected' : '');
-            var thumbHtml;
-            if (t.thumb && state.zip) {
-                var asset = state.zip.file(t.thumb) || state.zip.file('assets/' + t.thumb);
-                if (asset) {
-                    thumbHtml = '<img class="sprite-thumb" alt="" data-asset="' + BlocksToXml.esc(t.thumb) + '">';
+            '<div class="sprite-meta">' + state.projects.length + ' 个作品 · ' + totalTargets() + ' 角色 · ' + totalScripts() + ' 段脚本</div>';
+        allCard.addEventListener('click', function () { selectAll(); });
+        wrap.appendChild(allCard);
+
+        state.projects.forEach(function (proj, pi) {
+            var group = document.createElement('div');
+            group.className = 'proj-group';
+            var gtitle = document.createElement('div');
+            gtitle.className = 'proj-group-name';
+            gtitle.textContent = '作品 ' + (pi + 1) + '：' + proj.name;
+            group.appendChild(gtitle);
+            var grid = document.createElement('div');
+            grid.className = 'sprite-grid';
+            proj.targets.forEach(function (t, ti) {
+                var card = document.createElement('div');
+                card.className = 'sprite-card' + (isSelected(pi, ti) ? ' selected' : '');
+                var thumbHtml;
+                if (t.thumb && t._zip) {
+                    var asset = t._zip.file(t.thumb) || t._zip.file('assets/' + t.thumb);
+                    thumbHtml = asset
+                        ? '<img class="sprite-thumb" alt="" data-asset="' + BlocksToXml.esc(t.thumb) + '" data-proj="' + pi + '">'
+                        : placeholder();
                 } else {
                     thumbHtml = placeholder();
                 }
-            } else {
-                thumbHtml = placeholder();
-            }
-            card.innerHTML = thumbHtml +
-                '<div class="sprite-name">' + BlocksToXml.esc(t.name) + '</div>' +
-                '<div class="sprite-meta">' + t.scriptCount + ' 段脚本' + (t.isStage ? ' · 舞台' : '') + '</div>';
-            card.addEventListener('click', function () { selectTarget(i); });
-            grid.appendChild(card);
+                card.innerHTML = thumbHtml +
+                    '<div class="sprite-name">' + BlocksToXml.esc(t.name) + '</div>' +
+                    '<div class="sprite-meta">' + (t.scriptCount || 0) + ' 段脚本' + (t.isStage ? ' · 舞台' : '') + '</div>';
+                card.addEventListener('click', function () { selectTarget(pi, ti); });
+                grid.appendChild(card);
+            });
+            group.appendChild(grid);
+            wrap.appendChild(group);
         });
-        // async load thumbnails
-        var imgs = grid.querySelectorAll('img[data-asset]');
-        imgs.forEach(function (img) {
+
+        wrap.querySelectorAll('img[data-asset]').forEach(function (img) {
             var name = img.getAttribute('data-asset');
-            var asset = state.zip.file(name) || state.zip.file('assets/' + name);
+            var pi = parseInt(img.getAttribute('data-proj'), 10);
+            var zip = state.projects[pi] && state.projects[pi].zip;
+            if (!zip) return;
+            var asset = zip.file(name) || zip.file('assets/' + name);
             if (!asset) return;
             asset.async('base64').then(function (b64) {
                 var md = /\.svg$/i.test(name) ? 'image/svg+xml' : 'image/png';
@@ -988,70 +1083,54 @@ window.SB2_SPECMAP = {"forward:":{"opcode":"motion_movesteps","argMap":[{"type":
             }).catch(function () {});
         });
     }
-    function placeholder () {
-        return '<div class="sprite-thumb-placeholder"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="9"/><path d="M8 12h.01M16 12h.01M8 16c1.5 1.5 6.5 1.5 8 0"/></svg></div>';
+
+    function showScriptsSection () {
+        $('scripts').classList.remove('hidden');
     }
 
-    function selectTarget (i) {
-        state.selected = i;
+    function selectTarget (pi, ti) {
+        state.selected = {p: pi, t: ti};
         renderSpriteCards();
-        if (i === 'all') {
-            renderAllScripts();
-        } else {
-            var t = state.targets[i];
-            renderScripts(t);
+        showScriptsSection();
+        try {
+            renderScripts(state.projects[pi].targets[ti]);
+        } catch (e) {
+            $('script-list').innerHTML = '<div class="warn">渲染出错：' + BlocksToXml.esc(e && e.message ? e.message : String(e)) + '</div>';
         }
-        $('scripts').classList.remove('hidden');
         $('scripts').scrollIntoView({behavior: 'smooth', block: 'start'});
     }
 
-    // 一次性渲染所有角色的所有积木链，按角色分组
-    function renderAllScripts () {
-        var list = $('script-list');
-        list.innerHTML = '';
-        var totalScripts = 0;
-        state.targets.forEach(function (t) {
-            totalScripts += (t.scripts || []).length;
-        });
-        if (!totalScripts) {
-            list.innerHTML = '<div class="note">该作品没有积木脚本。</div>';
-            return;
+    function selectAll () {
+        state.selected = 'all';
+        renderSpriteCards();
+        showScriptsSection();
+        try {
+            renderAllScripts();
+        } catch (e) {
+            $('script-list').innerHTML = '<div class="warn">渲染出错：' + BlocksToXml.esc(e && e.message ? e.message : String(e)) + '</div>';
         }
-        state.targets.forEach(function (t) {
-            var scripts = t.scripts || [];
-            var group = document.createElement('div');
-            group.className = 'script-group';
-            var ghead = '<div class="group-head"><span class="group-name">' +
-                BlocksToXml.esc(t.name) + (t.isStage ? ' · 舞台' : '') + '</span>' +
-                '<span class="chip">' + scripts.length + ' 段脚本</span></div>';
-            group.innerHTML = ghead;
-            list.appendChild(group);
-            if (!scripts.length) {
-                group.insertAdjacentHTML('beforeend', '<div class="note">该角色没有积木脚本。</div>');
-                return;
-            }
-            scripts.forEach(function (s, i) {
-                var wrap = document.createElement('div');
-                wrap.className = 'script';
-                var head = '<div class="script-head"><span class="idx">脚本 ' + (i + 1) + '</span>' +
-                    '<span class="chip">' + BlocksToXml.esc(s.opcode || 'block') + '</span></div>';
-                var id = 'code-' + (++copySeq);
-                var codeBlock = '<div class="code-block">' +
-                    '<button class="copy-btn" data-target="' + id + '">复制</button>' +
-                    '<pre><code id="' + id + '">' + BlocksToXml.esc(s.xml) + '</code></pre>' +
-                    '</div>';
-                var previewId = 'preview-' + copySeq;
-                var preview = '<div class="preview-box" id="' + previewId + '"><span class="preview-loading">预览加载中…</span></div>';
-                wrap.innerHTML = head + codeBlock + preview;
-                group.appendChild(wrap);
-                queuePreview(previewId, s.xml);
-            });
-        });
-        bindCopyButtons(list);
+        $('scripts').scrollIntoView({behavior: 'smooth', block: 'start'});
     }
 
     // ---- render script text + preview ----
     var copySeq = 0;
+    function appendScriptBlock (container, s) {
+        var wrap = document.createElement('div');
+        wrap.className = 'script';
+        var head = '<div class="script-head"><span class="idx">脚本</span>' +
+            '<span class="chip">' + BlocksToXml.esc(s.opcode || 'block') + '</span></div>';
+        var id = 'code-' + (++copySeq);
+        var codeBlock = '<div class="code-block">' +
+            '<button class="copy-btn" data-target="' + id + '">复制</button>' +
+            '<pre><code id="' + id + '">' + BlocksToXml.esc(s.xml) + '</code></pre>' +
+            '</div>';
+        var previewId = 'preview-' + copySeq;
+        var preview = '<div class="preview-box" id="' + previewId + '"><span class="preview-loading">预览加载中…</span></div>';
+        wrap.innerHTML = head + codeBlock + preview;
+        container.appendChild(wrap);
+        queuePreview(previewId, s.xml);
+    }
+
     function renderScripts (target) {
         var list = $('script-list');
         list.innerHTML = '';
@@ -1060,21 +1139,40 @@ window.SB2_SPECMAP = {"forward:":{"opcode":"motion_movesteps","argMap":[{"type":
             list.innerHTML = '<div class="note">该角色没有积木脚本。</div>';
             return;
         }
-        scripts.forEach(function (s, i) {
-            var wrap = document.createElement('div');
-            wrap.className = 'script';
-            var head = '<div class="script-head"><span class="idx">脚本 ' + (i + 1) + '</span>' +
-                '<span class="chip">' + BlocksToXml.esc(s.opcode || 'block') + '</span></div>';
-            var id = 'code-' + (++copySeq);
-            var codeBlock = '<div class="code-block">' +
-                '<button class="copy-btn" data-target="' + id + '">复制</button>' +
-                '<pre><code id="' + id + '">' + BlocksToXml.esc(s.xml) + '</code></pre>' +
-                '</div>';
-            var previewId = 'preview-' + copySeq;
-            var preview = '<div class="preview-box" id="' + previewId + '"><span class="preview-loading">预览加载中…</span></div>';
-            wrap.innerHTML = head + codeBlock + preview;
-            list.appendChild(wrap);
-            queuePreview(previewId, s.xml);
+        scripts.forEach(function (s) { appendScriptBlock(list, s); });
+        bindCopyButtons(list);
+    }
+
+    function renderAllScripts () {
+        var list = $('script-list');
+        list.innerHTML = '';
+        if (!totalScripts()) {
+            list.innerHTML = '<div class="note">所有作品都没有积木脚本。</div>';
+            return;
+        }
+        state.projects.forEach(function (proj, pi) {
+            var pgroup = document.createElement('div');
+            pgroup.className = 'proj-script-group';
+            var phead = document.createElement('h3');
+            phead.className = 'proj-script-name';
+            phead.textContent = '作品 ' + (pi + 1) + '：' + proj.name;
+            pgroup.appendChild(phead);
+            proj.targets.forEach(function (t) {
+                var scripts = t.scripts || [];
+                var group = document.createElement('div');
+                group.className = 'script-group';
+                var ghead = '<div class="group-head"><span class="group-name">' +
+                    BlocksToXml.esc(t.name) + (t.isStage ? ' · 舞台' : '') + '</span>' +
+                    '<span class="chip">' + scripts.length + ' 段脚本</span></div>';
+                group.innerHTML = ghead;
+                pgroup.appendChild(group);
+                if (!scripts.length) {
+                    group.insertAdjacentHTML('beforeend', '<div class="note">该角色没有积木脚本。</div>');
+                    return;
+                }
+                scripts.forEach(function (s) { appendScriptBlock(group, s); });
+            });
+            list.appendChild(pgroup);
         });
         bindCopyButtons(list);
     }
@@ -1103,47 +1201,49 @@ window.SB2_SPECMAP = {"forward:":{"opcode":"motion_movesteps","argMap":[{"type":
         });
     }
 
-    // ---- export all scripts as Markdown ----
+    // ---- export ALL projects as Markdown ----
     function buildMarkdown () {
-        var safeName = (state.fileName || 'project').replace(/\.[^.]+$/, '');
         var lines = [];
-        lines.push('# 积木链文本 · ' + safeName);
+        lines.push('# 积木链文本 · 全部作品');
         lines.push('');
-        lines.push('> 从 ' + (state.fileName || '作品') + ' 导出，共 ' + state.targets.length +
-            ' 个角色/舞台，' + state.targets.reduce(function (s, t) { return s + (t.scripts || []).length; }, 0) + ' 段积木链。');
+        lines.push('> 共 ' + state.projects.length + ' 个作品，' + totalTargets() +
+            ' 个角色/舞台，' + totalScripts() + ' 段积木链。');
         lines.push('');
-        state.targets.forEach(function (t) {
-            var scripts = t.scripts || [];
-            lines.push('## ' + t.name + (t.isStage ? '（舞台）' : ''));
+        state.projects.forEach(function (p, pi) {
+            lines.push('# 作品 ' + (pi + 1) + '：' + p.name);
             lines.push('');
-            if (!scripts.length) {
-                lines.push('该角色没有积木脚本。');
+            p.targets.forEach(function (t) {
+                var scripts = t.scripts || [];
+                lines.push('## ' + t.name + (t.isStage ? '（舞台）' : ''));
                 lines.push('');
-                return;
-            }
-            scripts.forEach(function (s, i) {
-                lines.push('### 脚本 ' + (i + 1) + (s.opcode ? ' · ' + s.opcode : ''));
-                lines.push('');
-                lines.push('```xml');
-                lines.push(s.xml);
-                lines.push('```');
-                lines.push('');
+                if (!scripts.length) {
+                    lines.push('该角色没有积木脚本。');
+                    lines.push('');
+                    return;
+                }
+                scripts.forEach(function (s, i) {
+                    lines.push('### 脚本 ' + (i + 1) + (s.opcode ? ' · ' + s.opcode : ''));
+                    lines.push('');
+                    lines.push('```xml');
+                    lines.push(s.xml);
+                    lines.push('```');
+                    lines.push('');
+                });
             });
         });
         return lines.join('\n');
     }
     function downloadAllMarkdown () {
-        if (!state.targets.length) {
+        if (!state.projects.length) {
             showError('请先上传作品，再下载。');
             return;
         }
         var md = buildMarkdown();
-        var safeName = (state.fileName || 'project').replace(/\.[^.]+$/, '');
         var blob = new Blob([md], {type: 'text/markdown;charset=utf-8'});
         var url = URL.createObjectURL(blob);
         var a = document.createElement('a');
         a.href = url;
-        a.download = safeName + '-积木链.md';
+        a.download = '全部积木链.md';
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
@@ -1152,11 +1252,28 @@ window.SB2_SPECMAP = {"forward:":{"opcode":"motion_movesteps","argMap":[{"type":
 
     // ---- Blockly preview (progressive enhancement) ----
     var blocklyReady = false;
+    var blocklyZh = false;
     var blocklyWorkspace = null;
     var previewQueue = [];
+    function ensureZh () {
+        if (blocklyZh) return Promise.resolve(true);
+        return fetch('https://cdn.jsdelivr.net/gh/remixwarp/scratch-blocks@main/msg/json/zh-cn.json')
+            .then(function (r) { return r.json(); })
+            .then(function (obj) {
+                if (window.Blockly && Blockly.setLocale && obj) {
+                    try { Blockly.setLocale(obj); } catch (e) {}
+                }
+                blocklyZh = true;
+                return true;
+            })
+            .catch(function () { blocklyZh = true; return false; });
+    }
     function loadBlockly () {
         return new Promise(function (resolve) {
-            if (window.Blockly && window.Blockly.Xml) { blocklyReady = true; return resolve(true); }
+            if (window.Blockly && window.Blockly.Xml) {
+                ensureZh().then(function () { blocklyReady = true; resolve(true); });
+                return;
+            }
             var urls = [
                 'https://cdn.jsdelivr.net/gh/remixwarp/scratch-blocks@main/blockly_compressed_vertical.js',
                 'https://cdn.jsdelivr.net/gh/remixwarp/scratch-blocks@main/blocks_compressed_vertical.js',
@@ -1166,7 +1283,9 @@ window.SB2_SPECMAP = {"forward:":{"opcode":"motion_movesteps","argMap":[{"type":
             function next () {
                 if (i >= urls.length) {
                     blocklyReady = !!(window.Blockly && window.Blockly.Xml);
-                    return resolve(blocklyReady);
+                    if (blocklyReady) ensureZh().then(function () { resolve(true); });
+                    else resolve(false);
+                    return;
                 }
                 var s = document.createElement('script');
                 s.src = urls[i++];
@@ -1183,7 +1302,7 @@ window.SB2_SPECMAP = {"forward:":{"opcode":"motion_movesteps","argMap":[{"type":
         if (!host) {
             host = document.createElement('div');
             host.id = 'blockly-host';
-            host.style.cssText = 'position:absolute;left:-10000px;top:0;width:600px;height:400px;';
+            host.style.cssText = 'position:absolute;left:-10000px;top:0;width:800px;height:600px;';
             document.body.appendChild(host);
         }
         blocklyWorkspace = Blockly.inject(host, {
@@ -1214,36 +1333,42 @@ window.SB2_SPECMAP = {"forward:":{"opcode":"motion_movesteps","argMap":[{"type":
             var box = document.getElementById(item.boxId);
             if (!box) return;
             try {
-                var dom = Blockly.Xml.textToDom(item.xml);
-                var blocks = dom.getElementsByTagName('block');
-                var svgs = [];
-                for (var i = 0; i < blocks.length; i++) {
-                    var b = Blockly.Xml.domToBlock(blocks[i], blocklyWorkspace);
-                    var root = b.getSvgRoot();
-                    if (!root) continue;
-                    var clone = root.cloneNode(true);
-                    clone.removeAttribute('transform');
-                    clone.setAttribute('transform', 'translate(20, 20)');
-                    svgs.push(clone);
-                }
-                box.innerHTML = '';
-                if (!svgs.length) { box.innerHTML = '<span class="preview-fail">无法预览该脚本。</span>'; return; }
-                var maxW = 0, maxH = 0;
-                svgs.forEach(function (g) {
-                    try {
-                        var bb = g.getBBox ? g.getBBox() : null;
-                        if (bb) { maxW = Math.max(maxW, bb.width + 40); maxH = Math.max(maxH, bb.height + 40); }
-                    } catch (e) {}
+                blocklyWorkspace.clear();
+                var xmlText = /^\s*<xml[\s>]/i.test(item.xml) ? item.xml : ('<xml>' + item.xml + '</xml>');
+                var dom = Blockly.Xml.textToDom(xmlText);
+                Blockly.Xml.domToWorkspace(dom, blocklyWorkspace);
+                var allBlocks = blocklyWorkspace.getAllBlocks(false) || [];
+                var roots = [];
+                allBlocks.forEach(function (b) {
+                    var r = b.getSvgRoot && b.getSvgRoot();
+                    if (r && r.parentNode) roots.push(r);
                 });
-                var W = Math.max(maxW, 120), H = Math.max(maxH, 60);
+                if (!roots.length) { box.innerHTML = '<span class="preview-fail">无法预览该脚本。</span>'; return; }
+                var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+                roots.forEach(function (r) {
+                    var t = r.getAttribute('transform') || '';
+                    var m = /translate\(\s*([-\d.]+)[ ,]+([-\d.]+)/.exec(t);
+                    var tx = m ? parseFloat(m[1]) : 0, ty = m ? parseFloat(m[2]) : 0;
+                    var bb;
+                    try { bb = r.getBBox(); } catch (e) { bb = {x: 0, y: 0, width: 0, height: 0}; }
+                    var x = tx + (bb.x || 0), y = ty + (bb.y || 0);
+                    if (x < minX) minX = x;
+                    if (y < minY) minY = y;
+                    if (x + (bb.width || 0) > maxX) maxX = x + (bb.width || 0);
+                    if (y + (bb.height || 0) > maxY) maxY = y + (bb.height || 0);
+                });
+                var pad = 20;
+                var W = Math.max(Math.ceil(maxX - minX) + pad * 2, 120);
+                var H = Math.max(Math.ceil(maxY - minY) + pad * 2, 60);
                 var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
                 svg.setAttribute('width', W);
                 svg.setAttribute('height', H);
-                svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
-                svgs.forEach(function (g) { svg.appendChild(g); });
+                svg.setAttribute('viewBox', (minX - pad) + ' ' + (minY - pad) + ' ' + W + ' ' + H);
+                var g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+                roots.forEach(function (r) { g.appendChild(r.cloneNode(true)); });
+                svg.appendChild(g);
+                box.innerHTML = '';
                 box.appendChild(svg);
-                // clear workspace for next
-                try { blocklyWorkspace.clear(); } catch (e) {}
             } catch (e) {
                 box.innerHTML = '<span class="preview-fail">预览失败：' + BlocksToXml.esc(e && e.message ? e.message : String(e)) + '</span>';
             }
@@ -1260,7 +1385,7 @@ window.SB2_SPECMAP = {"forward:":{"opcode":"motion_movesteps","argMap":[{"type":
     var fileInput = $('file-input');
     var dz = $('drop-zone');
     dz.addEventListener('click', function () { fileInput.click(); });
-    fileInput.addEventListener('change', function (e) { handleFile(e.target.files[0]); });
+    fileInput.addEventListener('change', function (e) { handleFiles(e.target.files); e.target.value = ''; });
     ['dragenter', 'dragover'].forEach(function (ev) {
         dz.addEventListener(ev, function (e) { e.preventDefault(); dz.classList.add('dragover'); });
     });
@@ -1268,10 +1393,11 @@ window.SB2_SPECMAP = {"forward:":{"opcode":"motion_movesteps","argMap":[{"type":
         dz.addEventListener(ev, function (e) { e.preventDefault(); dz.classList.remove('dragover'); });
     });
     dz.addEventListener('drop', function (e) {
-        if (e.dataTransfer.files && e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+        if (e.dataTransfer.files && e.dataTransfer.files.length) handleFiles(e.dataTransfer.files);
     });
-    var dlBtn = $('download-all-md');
-    if (dlBtn) dlBtn.addEventListener('click', downloadAllMarkdown);
+    document.querySelectorAll('.download-all-md').forEach(function (btn) {
+        btn.addEventListener('click', downloadAllMarkdown);
+    });
 })();
 
 </script>
