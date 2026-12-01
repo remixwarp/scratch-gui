@@ -14,6 +14,23 @@ import styles from './settings-modal.css';
 
 const TOGGLES = [
     {
+        key: 'showTypewriter',
+        label: (
+            <FormattedMessage
+                defaultMessage="Typewriter text"
+                description="Loading screen setting"
+                id="mw.settings.loader.typewriter"
+            />
+        ),
+        help: (
+            <FormattedMessage
+                defaultMessage="The typing text that loops at the top of the loading screen."
+                description="Loading screen setting help"
+                id="mw.settings.loader.typewriterHelp"
+            />
+        )
+    },
+    {
         key: 'showAnimation',
         label: (
             <FormattedMessage
@@ -172,6 +189,14 @@ const LoadingScreenPage = () => {
         }));
     }, []);
 
+    const handleTypewriterChange = useCallback(event => {
+        setSettings(setLoaderSettings({
+            customTypewriter: event.target.value.split('\n')
+                .map(line => line.trim())
+                .filter(Boolean)
+        }));
+    }, []);
+
     const handleReset = useCallback(() => setSettings(resetLoaderSettings()), []);
 
     return (
@@ -195,6 +220,22 @@ const LoadingScreenPage = () => {
                     onToggle={handleToggle}
                 />
             ))}
+
+            <div className={styles.setting}>
+                <div className={styles.detail}>
+                    <FormattedMessage
+                        defaultMessage="Custom typewriter text, one per line. Leave this empty to use the built-in text."
+                        description="Help text for the custom loading screen typewriter"
+                        id="mw.settings.loader.customTypewriterHelp"
+                    />
+                </div>
+                <textarea
+                    disabled={!settings.showTypewriter}
+                    rows={4}
+                    value={settings.customTypewriter.join('\n')}
+                    onChange={handleTypewriterChange}
+                />
+            </div>
 
             <div className={styles.setting}>
                 <div className={styles.detail}>

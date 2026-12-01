@@ -6,7 +6,7 @@ import PropTypes from 'prop-types';
 import bindAll from 'lodash.bindall';
 import styles from './loader.css';
 import {Github} from 'lucide-react';
-import {getLoaderSettings} from '../../lib/mw/loader-settings';
+import {getLoaderSettings, subscribeToLoaderSettings} from '../../lib/mw/loader-settings';
 import {GITHUB_URL} from '../../lib/constants/brand.js';
 import {getIsLoadingWithId} from '../../reducers/project-state';
 import {RJ_ASSET_PHASE_END} from '../../lib/rj/progress.js';
@@ -63,7 +63,7 @@ const randomMessages = [
     'Also try AstraEditor!'
 ];
 
-const TYPE_STRING = "['‐'⟨";
+const DEFAULT_TYPE_STRING = "['‐'⟨";
 
 class LoaderComponent extends React.Component {
     constructor (props) {
@@ -88,12 +88,15 @@ class LoaderComponent extends React.Component {
         // .rj 的 json 分片阶段已经走到的百分比；之后的 VM 资源加载从这里续到 ASSET_PHASE_END
         this.rjBase = 0;
 
+        this.typingTexts = this.getTypingTexts();
+        this.textIndex = 0;
         this.state = {
-            displayText: TYPE_STRING
+            displayText: ''
         };
         this.typingInterval = null;
+        this.unsubscribe = null;
         this.lastUpdateTime = Date.now();
-        this.currentIndex = TYPE_STRING.length;
+        this.currentIndex = 0;
     }
 
     componentDidMount () {
@@ -106,7 +109,10 @@ class LoaderComponent extends React.Component {
             this.props.vm.on('ASSET_PROGRESS', this.handleAssetProgress);
             this.props.vm.runtime.on('PROJECT_LOADED', this.handleProjectLoaded);
         }
-        this.startTyping();
+        this.unsubscribe = subscribeToLoaderSettings(this.handleSettingsChange);
+        if (this.settings.showTypewriter) {
+            this.startTyping();
+        }
         this.applyLoadingProgress(this.props.loadingProgress);
     }
 
@@ -125,18 +131,42 @@ class LoaderComponent extends React.Component {
         if (this.typingInterval) {
             clearInterval(this.typingInterval);
         }
+        if (this.unsubscribe) {
+            this.unsubscribe();
+            this.unsubscribe = null;
+        }
     }
+
+    getTypingTexts () {
+        const custom = this.settings.customTypewriter;
+        return (Array.isArray(custom) && custom.length > 0) ? custom : [DEFAULT_TYPE_STRING];
+    }
+
+    handleSettingsChange = settings => {
+        this.settings = settings;
+        if (!this._mounted) return;
+        if (settings.showTypewriter) {
+            this.startTyping();
+        } else {
+            if (this.typingInterval) {
+                clearInterval(this.typingInterval);
+                this.typingInterval = null;
+            }
+            this.setState({displayText: ''});
+        }
+    };
 
     startTyping = () => {
         if (this.typingInterval) {
             clearInterval(this.typingInterval);
         }
 
+        this.typingTexts = this.getTypingTexts();
+        this.textIndex = 0;
         this.currentIndex = 0;
+        this.lastUpdateTime = Date.now();
         if (this._mounted) {
-            this.setState({
-                displayText: ''
-            });
+            this.setState({displayText: ''});
         }
 
         this.typingInterval = setInterval(() => {
@@ -145,31 +175,26 @@ class LoaderComponent extends React.Component {
                 return;
             }
 
+            const currentText = this.typingTexts[this.textIndex] || '';
             const now = Date.now();
             if (now - this.lastUpdateTime > 3000) {
-                this.setState({
-                    displayText: TYPE_STRING
-                });
-                this.currentIndex = TYPE_STRING.length;
+                this.setState({displayText: currentText});
+                this.currentIndex = currentText.length;
                 return;
             }
 
-            if (this.currentIndex <= TYPE_STRING.length) {
-                this.setState({
-                    displayText: TYPE_STRING.substring(0, this.currentIndex)
-                });
+            if (this.currentIndex <= currentText.length) {
+                this.setState({displayText: currentText.substring(0, this.currentIndex)});
                 this.lastUpdateTime = now;
                 this.currentIndex++;
             } else {
-                this.setState({
-                    displayText: TYPE_STRING
-                });
+                this.setState({displayText: currentText});
                 setTimeout(() => {
                     if (!this._mounted) return;
+                    this.textIndex = (this.textIndex + 1) % this.typingTexts.length;
                     this.currentIndex = 0;
-                    this.setState({
-                        displayText: ''
-                    });
+                    this.lastUpdateTime = Date.now();
+                    this.setState({displayText: ''});
                 }, 1000);
             }
         }, 150);
@@ -239,21 +264,23 @@ class LoaderComponent extends React.Component {
     render () {
         const body = (
             <div className={styles.container}>
-                <div
-                    className={styles.typingText}
-                    style={{
-                        color: '#ffffff',
-                        fontSize: '24px',
-                        fontWeight: 'bold',
-                        minHeight: '30px',
-                        letterSpacing: '2px',
-                        marginBottom: '15px',
-                        display: 'block',
-                        zIndex: 100
-                    }}
-                >
-                    {this.state.displayText}
-                </div>
+                {this.settings.showTypewriter ? (
+                    <div
+                        className={styles.typingText}
+                        style={{
+                            color: '#ffffff',
+                            fontSize: '24px',
+                            fontWeight: 'bold',
+                            minHeight: '30px',
+                            letterSpacing: '2px',
+                            marginBottom: '15px',
+                            display: 'block',
+                            zIndex: 100
+                        }}
+                    >
+                        {this.state.displayText}
+                    </div>
+                ) : null}
 
                 {this.settings.showAnimation ? (
                     <div className={styles.blockAnimation}>

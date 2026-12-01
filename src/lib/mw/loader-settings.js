@@ -8,7 +8,9 @@ const DEFAULTS = {
     showDetail: true,
     showQuotes: true,
     showGithub: false,
-    customQuotes: []
+    showTypewriter: true,
+    customQuotes: [],
+    customTypewriter: []
 };
 
 const listeners = new Set();
@@ -21,7 +23,8 @@ const read = () => {
         return {
             ...DEFAULTS,
             ...stored,
-            customQuotes: Array.isArray(stored.customQuotes) ? stored.customQuotes : []
+            customQuotes: Array.isArray(stored.customQuotes) ? stored.customQuotes : [],
+            customTypewriter: Array.isArray(stored.customTypewriter) ? stored.customTypewriter : []
         };
     } catch (e) {
         return {...DEFAULTS};
