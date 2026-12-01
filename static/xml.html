@@ -165,6 +165,9 @@
   .btn-accent { background: var(--accent); border-color: var(--accent); color: #fff; }
   .btn-accent:hover { background: var(--accent-dark); border-color: var(--accent-dark); color: #fff; }
   .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .toolbar { margin: 14px 0 4px; }
+  .toolbar .btn { display: inline-flex; align-items: center; gap: 8px; }
+  .toolbar .btn svg { width: 18px; height: 18px; }
 
   /* sprite cards */
   .sprite-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; margin-top: 16px; }
@@ -190,8 +193,13 @@
   .sprite-thumb-placeholder svg { width: 36px; height: 36px; }
   .sprite-name { font-weight: 600; font-size: 14px; word-break: break-all; }
   .sprite-meta { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .all-card { background: var(--chip); }
+  .all-thumb { color: var(--accent-dark); background: transparent; }
 
   /* script blocks */
+  .script-group { margin: 26px 0 34px; }
+  .group-head { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; padding: 8px 0 10px; border-bottom: 1px solid var(--border); }
+  .group-name { color: var(--accent-dark); font-weight: 700; font-size: 17px; }
   .script { margin: 18px 0; }
   .script-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
   .script-head .idx { color: var(--accent-dark); font-weight: 600; font-size: 14px; }
@@ -251,7 +259,7 @@
   <div class="wrap">
     <a class="back" href="/">← 返回编辑器</a>
     <h1>积木链查看器</h1>
-    <p>上传作品，选择角色，查看并预览该角色脚本的 Blockly XML 文本。</p>
+    <p>上传作品，选择角色或“全部角色”，查看并预览积木链的 Blockly XML 文本，并可一键下载全部 .md。</p>
   </div>
 </header>
 
@@ -283,6 +291,12 @@
   <section id="scripts" class="hidden">
     <h2 class="sec">3. 积木链文本</h2>
     <p class="pill">每段脚本文本对应一次“右键积木 → 复制”的结果，可一键复制；下方为可视化预览。</p>
+    <div class="toolbar">
+      <button class="btn btn-accent" id="download-all-md" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        下载全部 .md
+      </button>
+    </div>
     <div id="script-list"></div>
   </section>
 
@@ -753,7 +767,8 @@ window.SB2_SPECMAP = {"forward:":{"opcode":"motion_movesteps","argMap":[{"type":
 
     var state = {
         targets: [],       // [{name, blocks, thumb, isStage, scriptCount}]
-        selected: -1
+        selected: -1,
+        fileName: ''       // 上传文件名，用于导出的 .md 命名
     };
 
     function $(id) { return document.getElementById(id); }
@@ -851,8 +866,24 @@ window.SB2_SPECMAP = {"forward:":{"opcode":"motion_movesteps","argMap":[{"type":
     }
 
     async function parseSb2 (file) {
-        var text = await file.text();
-        var json = JSON.parse(text);
+        var json;
+        var zip = null;
+        // .sb2 有两种形态：传统纯 JSON 文件，或包着 project.json 的 ZIP 容器(PK 头)。
+        // 浏览器里以文件头判断，避免对 ZIP 直接 JSON.parse 抛 Unexpected token 'P'。
+        var head = new Uint8Array(await file.slice(0, 2).arrayBuffer());
+        var isZip = head[0] === 0x50 && head[1] === 0x4B; // 'PK'
+        if (isZip) {
+            zip = await JSZip.loadAsync(file);
+            var proj = zip.file('project.json');
+            if (!proj) {
+                var found = zip.file(/project\.json$/i);
+                if (found && found.length) proj = found[0];
+            }
+            if (!proj) throw new Error('sb2 压缩包中缺少 project.json');
+            json = JSON.parse(await proj.async('string'));
+        } else {
+            json = JSON.parse(await file.text());
+        }
         var targets = [];
         function addTarget (obj, isStage) {
             var blocks = Sb2ToSb3.scriptsToBlocks(obj.scripts || []);
@@ -874,7 +905,7 @@ window.SB2_SPECMAP = {"forward:":{"opcode":"motion_movesteps","argMap":[{"type":
         addTarget(json, true);
         var children = json.children || [];
         for (var i = 0; i < children.length; i++) addTarget(children[i], false);
-        return {targets: targets, zip: null};
+        return {targets: targets, zip: zip};
     }
 
     async function handleFile (file) {
@@ -899,6 +930,7 @@ window.SB2_SPECMAP = {"forward:":{"opcode":"motion_movesteps","argMap":[{"type":
             state.targets = result.targets;
             state.zip = result.zip;
             state.selected = -1;
+            state.fileName = file.name;
             renderSpriteCards();
             $('sprites').classList.remove('hidden');
             $('scripts').classList.add('hidden');
@@ -914,6 +946,16 @@ window.SB2_SPECMAP = {"forward:":{"opcode":"motion_movesteps","argMap":[{"type":
     function renderSpriteCards () {
         var grid = $('sprite-grid');
         grid.innerHTML = '';
+        // “全部角色”卡片：点击后一次性展示所有角色的所有积木链
+        var allCard = document.createElement('div');
+        allCard.className = 'sprite-card all-card' + (state.selected === 'all' ? ' selected' : '');
+        var totalScripts = state.targets.reduce(function (s, t) { return s + (t.scriptCount || 0); }, 0);
+        allCard.innerHTML =
+            '<div class="sprite-thumb-placeholder all-thumb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></div>' +
+            '<div class="sprite-name">全部角色</div>' +
+            '<div class="sprite-meta">' + state.targets.length + ' 个角色 · ' + totalScripts + ' 段脚本</div>';
+        allCard.addEventListener('click', function () { selectTarget('all'); });
+        grid.appendChild(allCard);
         state.targets.forEach(function (t, i) {
             var card = document.createElement('div');
             card.className = 'sprite-card' + (state.selected === i ? ' selected' : '');
@@ -953,10 +995,59 @@ window.SB2_SPECMAP = {"forward:":{"opcode":"motion_movesteps","argMap":[{"type":
     function selectTarget (i) {
         state.selected = i;
         renderSpriteCards();
-        var t = state.targets[i];
-        renderScripts(t);
+        if (i === 'all') {
+            renderAllScripts();
+        } else {
+            var t = state.targets[i];
+            renderScripts(t);
+        }
         $('scripts').classList.remove('hidden');
         $('scripts').scrollIntoView({behavior: 'smooth', block: 'start'});
+    }
+
+    // 一次性渲染所有角色的所有积木链，按角色分组
+    function renderAllScripts () {
+        var list = $('script-list');
+        list.innerHTML = '';
+        var totalScripts = 0;
+        state.targets.forEach(function (t) {
+            totalScripts += (t.scripts || []).length;
+        });
+        if (!totalScripts) {
+            list.innerHTML = '<div class="note">该作品没有积木脚本。</div>';
+            return;
+        }
+        state.targets.forEach(function (t) {
+            var scripts = t.scripts || [];
+            var group = document.createElement('div');
+            group.className = 'script-group';
+            var ghead = '<div class="group-head"><span class="group-name">' +
+                BlocksToXml.esc(t.name) + (t.isStage ? ' · 舞台' : '') + '</span>' +
+                '<span class="chip">' + scripts.length + ' 段脚本</span></div>';
+            group.innerHTML = ghead;
+            list.appendChild(group);
+            if (!scripts.length) {
+                group.insertAdjacentHTML('beforeend', '<div class="note">该角色没有积木脚本。</div>');
+                return;
+            }
+            scripts.forEach(function (s, i) {
+                var wrap = document.createElement('div');
+                wrap.className = 'script';
+                var head = '<div class="script-head"><span class="idx">脚本 ' + (i + 1) + '</span>' +
+                    '<span class="chip">' + BlocksToXml.esc(s.opcode || 'block') + '</span></div>';
+                var id = 'code-' + (++copySeq);
+                var codeBlock = '<div class="code-block">' +
+                    '<button class="copy-btn" data-target="' + id + '">复制</button>' +
+                    '<pre><code id="' + id + '">' + BlocksToXml.esc(s.xml) + '</code></pre>' +
+                    '</div>';
+                var previewId = 'preview-' + copySeq;
+                var preview = '<div class="preview-box" id="' + previewId + '"><span class="preview-loading">预览加载中…</span></div>';
+                wrap.innerHTML = head + codeBlock + preview;
+                group.appendChild(wrap);
+                queuePreview(previewId, s.xml);
+            });
+        });
+        bindCopyButtons(list);
     }
 
     // ---- render script text + preview ----
@@ -1010,6 +1101,53 @@ window.SB2_SPECMAP = {"forward:":{"opcode":"motion_movesteps","argMap":[{"type":
             try { document.execCommand('copy'); } catch (e) {}
             document.body.removeChild(ta); resolve();
         });
+    }
+
+    // ---- export all scripts as Markdown ----
+    function buildMarkdown () {
+        var safeName = (state.fileName || 'project').replace(/\.[^.]+$/, '');
+        var lines = [];
+        lines.push('# 积木链文本 · ' + safeName);
+        lines.push('');
+        lines.push('> 从 ' + (state.fileName || '作品') + ' 导出，共 ' + state.targets.length +
+            ' 个角色/舞台，' + state.targets.reduce(function (s, t) { return s + (t.scripts || []).length; }, 0) + ' 段积木链。');
+        lines.push('');
+        state.targets.forEach(function (t) {
+            var scripts = t.scripts || [];
+            lines.push('## ' + t.name + (t.isStage ? '（舞台）' : ''));
+            lines.push('');
+            if (!scripts.length) {
+                lines.push('该角色没有积木脚本。');
+                lines.push('');
+                return;
+            }
+            scripts.forEach(function (s, i) {
+                lines.push('### 脚本 ' + (i + 1) + (s.opcode ? ' · ' + s.opcode : ''));
+                lines.push('');
+                lines.push('```xml');
+                lines.push(s.xml);
+                lines.push('```');
+                lines.push('');
+            });
+        });
+        return lines.join('\n');
+    }
+    function downloadAllMarkdown () {
+        if (!state.targets.length) {
+            showError('请先上传作品，再下载。');
+            return;
+        }
+        var md = buildMarkdown();
+        var safeName = (state.fileName || 'project').replace(/\.[^.]+$/, '');
+        var blob = new Blob([md], {type: 'text/markdown;charset=utf-8'});
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = url;
+        a.download = safeName + '-积木链.md';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
     }
 
     // ---- Blockly preview (progressive enhancement) ----
@@ -1132,6 +1270,8 @@ window.SB2_SPECMAP = {"forward:":{"opcode":"motion_movesteps","argMap":[{"type":
     dz.addEventListener('drop', function (e) {
         if (e.dataTransfer.files && e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
     });
+    var dlBtn = $('download-all-md');
+    if (dlBtn) dlBtn.addEventListener('click', downloadAllMarkdown);
 })();
 
 </script>
