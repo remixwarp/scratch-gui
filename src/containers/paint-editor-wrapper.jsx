@@ -6,6 +6,7 @@ import PaintEditor from '../lib/tw-scratch-paint';
 import {inlineSvgFonts, sanitizeSvg} from '@turbowarp/scratch-svg-renderer';
 import ErrorBoundaryHOC from '../lib/components/error-boundary-hoc.jsx';
 import {openFontsModal} from '../reducers/modals';
+import {activateTab, SOUNDS_TAB_INDEX, COSTUMES_TAB_INDEX} from '../reducers/editor-tab';
 
 import {connect} from 'react-redux';
 import {Theme} from '../lib/themes/index.js';
@@ -76,6 +77,7 @@ class PaintEditorWrapper extends React.Component {
             <div className="paint-studio-wrap" style={{position: 'relative', width: '100%', height: '100%'}}>
                 <PaintEditor
                     {...componentProps}
+                    onRefreshTab={this.props.onRefreshTab}
                     image={this.props.imageFormat === 'svg' ? sanitizeSvg.sanitizeSvgText(costume) : costume}
                     onUpdateImage={this.handleUpdateImage}
                     onUpdateName={this.handleUpdateName}
@@ -96,6 +98,7 @@ PaintEditorWrapper.propTypes = {
         height: PropTypes.number
     }),
     onManageFonts: PropTypes.func.isRequired,
+    onRefreshTab: PropTypes.func,
     imageFormat: PropTypes.string.isRequired,
     imageId: PropTypes.string.isRequired,
     theme: PropTypes.instanceOf(Theme),
@@ -130,7 +133,13 @@ const mapStateToProps = (state, {selectedCostumeIndex}) => {
 };
 
 const mapDispatchToProps = dispatch => ({
-    onManageFonts: () => dispatch(openFontsModal())
+    onManageFonts: () => dispatch(openFontsModal()),
+    // 切换造型编辑器时：先切到声音 tab，再在下一个 tick 瞬间切回造型/背景 tab，
+    // 触发画板完整重新挂载（强制刷新），规避多画板 paper 全局状态残留。
+    onRefreshTab: () => {
+        dispatch(activateTab(SOUNDS_TAB_INDEX));
+        setTimeout(() => dispatch(activateTab(COSTUMES_TAB_INDEX)), 0);
+    }
 });
 
 export default ErrorBoundaryHOC('paint')(connect(
