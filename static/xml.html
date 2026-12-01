@@ -1255,45 +1255,66 @@ window.SB2_SPECMAP = {"forward:":{"opcode":"motion_movesteps","argMap":[{"type":
     var blocklyZh = false;
     var blocklyWorkspace = null;
     var previewQueue = [];
-    function ensureZh () {
-        if (blocklyZh) return Promise.resolve(true);
+    // 缓存中文消息，供块定义加载前注入（scratch-blocks 在加载 blocks 脚本时即把
+    // Blockly.Msg.XXX 固化进块的 message0，因此必须在加载块定义之前设好中文）。
+    var zhMsgCache = null;
+    function fetchZhMsg () {
+        if (zhMsgCache) return Promise.resolve(zhMsgCache);
         return fetch('https://cdn.jsdelivr.net/gh/remixwarp/scratch-blocks@main/msg/json/zh-cn.json')
             .then(function (r) { return r.json(); })
-            .then(function (obj) {
-                if (window.Blockly && Blockly.setLocale && obj) {
-                    try { Blockly.setLocale(obj); } catch (e) {}
-                }
-                blocklyZh = true;
-                return true;
-            })
-            .catch(function () { blocklyZh = true; return false; });
+            .then(function (obj) { zhMsgCache = obj; return obj; })
+            .catch(function () { zhMsgCache = {}; return null; });
+    }
+    function applyZhMsg (obj) {
+        if (!obj || !window.Blockly) return false;
+        try {
+            Object.keys(obj).forEach(function (k) { Blockly.Msg[k] = obj[k]; });
+            if (Blockly.ScratchMsgs) {
+                Blockly.ScratchMsgs.locales['zh-cn'] = obj;
+                try { Blockly.ScratchMsgs.setLocale('zh-cn'); } catch (e) {}
+            }
+            blocklyZh = true;
+            return true;
+        } catch (e) { return false; }
+    }
+    function ensureZh () {
+        if (blocklyZh) return Promise.resolve(true);
+        return fetchZhMsg().then(function (obj) { return applyZhMsg(obj); });
+    }
+    function loadScript (url) {
+        return new Promise(function (resolve) {
+            var s = document.createElement('script');
+            s.src = url;
+            s.onload = function () { resolve(true); };
+            s.onerror = function () { resolve(false); };
+            document.head.appendChild(s);
+        });
     }
     function loadBlockly () {
         return new Promise(function (resolve) {
+            var BASE = 'https://cdn.jsdelivr.net/gh/remixwarp/scratch-blocks@main/';
+            // 若已加载核心，仅补中文即可
             if (window.Blockly && window.Blockly.Xml) {
-                ensureZh().then(function () { blocklyReady = true; resolve(true); });
+                fetchZhMsg().then(function (obj) {
+                    applyZhMsg(obj);
+                    blocklyReady = true; resolve(true);
+                });
                 return;
             }
-            var urls = [
-                'https://cdn.jsdelivr.net/gh/remixwarp/scratch-blocks@main/blockly_compressed_vertical.js',
-                'https://cdn.jsdelivr.net/gh/remixwarp/scratch-blocks@main/blocks_compressed_vertical.js',
-                'https://cdn.jsdelivr.net/gh/remixwarp/scratch-blocks@main/msg/js/en.js'
-            ];
-            var i = 0;
-            function next () {
-                if (i >= urls.length) {
-                    blocklyReady = !!(window.Blockly && window.Blockly.Xml);
-                    if (blocklyReady) ensureZh().then(function () { resolve(true); });
-                    else resolve(false);
-                    return;
-                }
-                var s = document.createElement('script');
-                s.src = urls[i++];
-                s.onload = next;
-                s.onerror = next;
-                document.head.appendChild(s);
-            }
-            next();
+            // 顺序：核心 -> 中文消息(写入 Blockly.Msg) -> 块定义(固化中文)
+            loadScript(BASE + 'blockly_compressed_vertical.js').then(function () {
+                if (!(window.Blockly && window.Blockly.Xml)) { resolve(false); return null; }
+                return fetchZhMsg();
+            }).then(function (obj) {
+                if (obj === null) return false; // 核心加载失败
+                applyZhMsg(obj);
+                return loadScript(BASE + 'blocks_compressed_vertical.js');
+            }).then(function (ok) {
+                blocklyReady = !!(ok && window.Blockly && window.Blockly.Xml);
+                // 块定义已固化中文；再补一次以防部分动态文案
+                if (blocklyReady) { fetchZhMsg().then(function (obj) { applyZhMsg(obj); }); }
+                resolve(blocklyReady);
+            }).catch(function () { resolve(false); });
         });
     }
     function ensureWorkspace () {
@@ -1358,14 +1379,29 @@ window.SB2_SPECMAP = {"forward:":{"opcode":"motion_movesteps","argMap":[{"type":
                     if (y + (bb.height || 0) > maxY) maxY = y + (bb.height || 0);
                 });
                 var pad = 20;
-                var W = Math.max(Math.ceil(maxX - minX) + pad * 2, 120);
-                var H = Math.max(Math.ceil(maxY - minY) + pad * 2, 60);
-                var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-                svg.setAttribute('width', W);
-                svg.setAttribute('height', H);
-                svg.setAttribute('viewBox', (minX - pad) + ' ' + (minY - pad) + ' ' + W + ' ' + H);
+                // RW: 防止多个顶层块上下叠加：保留水平位置，纵坐标按顺序紧凑下排。
+                var minGap = 12;
+                var cursorY = 0;
                 var g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-                roots.forEach(function (r) { g.appendChild(r.cloneNode(true)); });
+                roots.forEach(function (r) {
+                    var clone = r.cloneNode(true);
+                    var t = r.getAttribute('transform') || '';
+                    var mm = /translate\(\s*([-\d.]+)[ ,]+([-\d.]+)/.exec(t);
+                    var tx = mm ? parseFloat(mm[1]) : 0;
+                    var bb2; try { bb2 = r.getBBox(); } catch (e) { bb2 = {x:0,y:0,width:0,height:0}; }
+                    var h = Math.max(bb2.height || 0, 24);
+                    var wantX = tx - (bb2.x || 0);
+                    var wantY = cursorY - (bb2.y || 0);
+                    clone.setAttribute('transform', 'translate(' + wantX + ', ' + wantY + ')');
+                    g.appendChild(clone);
+                    cursorY += h + minGap;
+                });
+                var layoutW = Math.max(Math.ceil(maxX - minX) + pad * 2, 120);
+                var layoutH = Math.max(Math.ceil(cursorY) + pad, 60);
+                var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+                svg.setAttribute('width', layoutW);
+                svg.setAttribute('height', layoutH);
+                svg.setAttribute('viewBox', (minX - pad) + ' 0 ' + layoutW + ' ' + layoutH);
                 svg.appendChild(g);
                 box.innerHTML = '';
                 box.appendChild(svg);
