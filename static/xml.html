@@ -1358,50 +1358,50 @@ window.SB2_SPECMAP = {"forward:":{"opcode":"motion_movesteps","argMap":[{"type":
                 var xmlText = /^\s*<xml[\s>]/i.test(item.xml) ? item.xml : ('<xml>' + item.xml + '</xml>');
                 var dom = Blockly.Xml.textToDom(xmlText);
                 Blockly.Xml.domToWorkspace(dom, blocklyWorkspace);
-                var allBlocks = blocklyWorkspace.getAllBlocks(false) || [];
+                // RW: Scratch Blocks 中每个顶层块的 SVG root 已包含其完整的
+                // next/statement 块链（子块是嵌套的 <g>）。只应 clone 顶层块；
+                // 若用 getAllBlocks 把链中每个块拆开单独重定位，会产生重复/残缺
+                // 块并把画布撑高，导致链显示不全（看起来只剩第一块）。
                 var roots = [];
-                allBlocks.forEach(function (b) {
+                (blocklyWorkspace.getTopBlocks ? blocklyWorkspace.getTopBlocks(false) : []).forEach(function (b) {
                     var r = b.getSvgRoot && b.getSvgRoot();
-                    if (r && r.parentNode) roots.push(r);
+                    // shadow / 未渲染块没有 transform，跳过（它们已在父块链内部）
+                    if (r && r.parentNode && r.getAttribute && r.getAttribute('transform')) roots.push(r);
                 });
+                if (!roots.length) {
+                    // 兜底：直接取画布下带 transform 的块链 <g>
+                    var canvas = blocklyWorkspace.getCanvas && blocklyWorkspace.getCanvas();
+                    if (canvas) {
+                        Array.prototype.forEach.call(canvas.children, function (el) {
+                            if (el.tagName && el.tagName.toLowerCase() === 'g' && el.getAttribute('transform')) roots.push(el);
+                        });
+                    }
+                }
                 if (!roots.length) { box.innerHTML = '<span class="preview-fail">无法预览该脚本。</span>'; return; }
-                var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-                roots.forEach(function (r) {
-                    var t = r.getAttribute('transform') || '';
-                    var m = /translate\(\s*([-\d.]+)[ ,]+([-\d.]+)/.exec(t);
-                    var tx = m ? parseFloat(m[1]) : 0, ty = m ? parseFloat(m[2]) : 0;
-                    var bb;
-                    try { bb = r.getBBox(); } catch (e) { bb = {x: 0, y: 0, width: 0, height: 0}; }
-                    var x = tx + (bb.x || 0), y = ty + (bb.y || 0);
-                    if (x < minX) minX = x;
-                    if (y < minY) minY = y;
-                    if (x + (bb.width || 0) > maxX) maxX = x + (bb.width || 0);
-                    if (y + (bb.height || 0) > maxY) maxY = y + (bb.height || 0);
-                });
                 var pad = 20;
-                // RW: 防止多个顶层块上下叠加：保留水平位置，纵坐标按顺序紧凑下排。
                 var minGap = 12;
                 var cursorY = 0;
+                var totalW = 0;
                 var g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
                 roots.forEach(function (r) {
                     var clone = r.cloneNode(true);
-                    var t = r.getAttribute('transform') || '';
-                    var mm = /translate\(\s*([-\d.]+)[ ,]+([-\d.]+)/.exec(t);
-                    var tx = mm ? parseFloat(mm[1]) : 0;
-                    var bb2; try { bb2 = r.getBBox(); } catch (e) { bb2 = {x:0,y:0,width:0,height:0}; }
-                    var h = Math.max(bb2.height || 0, 24);
-                    var wantX = tx - (bb2.x || 0);
-                    var wantY = cursorY - (bb2.y || 0);
-                    clone.setAttribute('transform', 'translate(' + wantX + ', ' + wantY + ')');
+                    var bb; try { bb = r.getBBox(); } catch (e) { bb = {x:0,y:0,width:0,height:0}; }
+                    var w = Math.max(bb.width || 0, 40);
+                    var h = Math.max(bb.height || 0, 24);
+                    // 归一化：把每个块链 bbox 左上角对齐到 (pad, cursorY + pad)，
+                    // 保留链内子块的相对 transform，故整条链完整呈现。
+                    clone.setAttribute('transform', 'translate(' +
+                        (pad - (bb.x || 0)) + ', ' + (cursorY + pad - (bb.y || 0)) + ')');
                     g.appendChild(clone);
                     cursorY += h + minGap;
+                    if (w > totalW) totalW = w;
                 });
-                var layoutW = Math.max(Math.ceil(maxX - minX) + pad * 2, 120);
+                var layoutW = Math.max(Math.ceil(totalW) + pad * 2, 120);
                 var layoutH = Math.max(Math.ceil(cursorY) + pad, 60);
                 var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
                 svg.setAttribute('width', layoutW);
                 svg.setAttribute('height', layoutH);
-                svg.setAttribute('viewBox', (minX - pad) + ' 0 ' + layoutW + ' ' + layoutH);
+                svg.setAttribute('viewBox', '0 0 ' + layoutW + ' ' + layoutH);
                 svg.appendChild(g);
                 box.innerHTML = '';
                 box.appendChild(svg);
