@@ -1,0 +1,1139 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>积木链查看器</title>
+<style>
+  :root {
+    --bg: #f6f6f6;
+    --panel: #ffffff;
+    --text: #202020;
+    --muted: #6b6b6b;
+    --border: #e0e0e0;
+    --accent: #75c1c4;
+    --accent-dark: #5aa6a9;
+    --code-bg: #1e2430;
+    --code-text: #e6e6e6;
+    --code-border: #2c3442;
+    --chip: #e8f6f6;
+    --chip-text: #3f8f92;
+    --warn-bg: #fff7e6;
+    --warn-border: #ffe0a3;
+    --warn-text: #8a5a00;
+    --header-from: #75c1c4;
+    --header-to: #9fd4d6;
+  }
+  [data-theme="dark"] {
+    --bg: #1c2128;
+    --panel: #2a313a;
+    --text: #e6e8ea;
+    --muted: #a2abb4;
+    --border: #3a434e;
+    --accent: #75c1c4;
+    --accent-dark: #8fd4d7;
+    --code-bg: #14181f;
+    --code-text: #dbe2ea;
+    --code-border: #2c3442;
+    --chip: rgba(117, 193, 196, 0.16);
+    --chip-text: #8fd4d7;
+    --warn-bg: #2e2818;
+    --warn-border: #5a4a20;
+    --warn-text: #e8c876;
+    --header-from: #5aa6a9;
+    --header-to: #75c1c4;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", Roboto, Helvetica, Arial, sans-serif;
+    line-height: 1.65;
+    transition: background 0.25s ease, color 0.25s ease;
+  }
+  header {
+    background: linear-gradient(135deg, var(--header-from) 0%, var(--header-to) 100%);
+    color: #fff;
+    padding: 32px 24px;
+    transition: background 0.25s ease;
+  }
+  header .wrap { max-width: 900px; margin: 0 auto; }
+  header .back {
+    display: inline-block;
+    color: #fff;
+    background: rgba(255,255,255,0.2);
+    border-radius: 6px;
+    padding: 6px 12px;
+    font-size: 13px;
+    text-decoration: none;
+    margin-bottom: 16px;
+    transition: background 0.25s ease;
+  }
+  header .back:hover { background: rgba(255,255,255,0.3); }
+  header h1 { font-size: 26px; margin: 0 0 8px; color: #fff; }
+  header p { font-size: 14px; margin: 0; color: rgba(255,255,255,0.95); }
+  .theme-toggle {
+    position: fixed;
+    top: 16px;
+    right: 16px;
+    z-index: 50;
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    border: 1px solid rgba(255,255,255,0.35);
+    background: rgba(255,255,255,0.18);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    color: #fff;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.25s ease, transform 0.25s ease;
+  }
+  .theme-toggle:hover { background: rgba(255,255,255,0.32); transform: scale(1.05); }
+  .theme-toggle svg { width: 18px; height: 18px; }
+  .theme-toggle .icon-sun { display: none; }
+  .theme-toggle .icon-moon { display: block; }
+  [data-theme="dark"] .theme-toggle { border-color: rgba(255,255,255,0.5); }
+  [data-theme="dark"] .theme-toggle .icon-sun { display: block; }
+  [data-theme="dark"] .theme-toggle .icon-moon { display: none; }
+  .wrap { max-width: 900px; margin: 0 auto; padding: 24px; }
+  section { margin: 40px 0; }
+  h2.sec {
+    font-size: 21px;
+    display: inline-block;
+    margin: 0 0 6px;
+    padding-bottom: 8px;
+    border-bottom: 2px solid var(--accent);
+    transition: border-color 0.25s ease;
+  }
+  p { margin: 10px 0; }
+  h3 { font-size: 16px; margin: 26px 0 8px; color: var(--accent-dark); }
+  .note {
+    background: var(--panel);
+    border-left: 4px solid var(--accent);
+    padding: 12px 16px;
+    border-radius: 6px;
+    margin: 14px 0;
+    transition: background 0.25s ease, border-color 0.25s ease;
+  }
+  .warn {
+    background: var(--warn-bg);
+    border: 1px solid var(--warn-border);
+    border-left: 4px solid #ffb84d;
+    color: var(--warn-text);
+    padding: 12px 16px;
+    border-radius: 6px;
+    margin: 14px 0;
+    transition: background 0.25s ease, border-color 0.25s ease;
+  }
+  .code-inline { background: var(--chip); color: var(--chip-text); border-radius: 4px; padding: 2px 6px; font-size: 0.9em; }
+  .chip { display: inline-block; background: var(--chip); color: var(--chip-text); border-radius: 20px; padding: 2px 10px; font-size: 12px; margin: 0 4px 4px 0; }
+  .pill { color: var(--muted); font-size: 12px; }
+
+  /* upload drop zone */
+  .drop-zone {
+    background: var(--panel);
+    border: 2px dashed var(--border);
+    border-radius: 10px;
+    padding: 36px 24px;
+    text-align: center;
+    cursor: pointer;
+    transition: background 0.25s ease, border-color 0.25s ease;
+  }
+  .drop-zone:hover, .drop-zone.dragover { border-color: var(--accent); background: var(--chip); }
+  .drop-zone svg { width: 40px; height: 40px; color: var(--accent); }
+  .drop-zone .dz-title { font-size: 16px; margin-top: 12px; }
+  .drop-zone .dz-sub { color: var(--muted); font-size: 13px; margin-top: 4px; }
+  .file-input { display: none; }
+
+  /* buttons */
+  .btn {
+    padding: 8px 16px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 14px;
+    background: var(--panel);
+    color: var(--text);
+    transition: background 0.25s ease, border-color 0.25s ease, color 0.25s ease;
+  }
+  .btn:hover { border-color: var(--accent); }
+  .btn-accent { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn-accent:hover { background: var(--accent-dark); border-color: var(--accent-dark); color: #fff; }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  /* sprite cards */
+  .sprite-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; margin-top: 16px; }
+  .sprite-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px;
+    text-align: center;
+    cursor: pointer;
+    transition: background 0.25s ease, border-color 0.25s ease;
+  }
+  .sprite-card:hover { border-color: var(--accent); }
+  .sprite-card.selected { border-color: var(--accent); background: var(--chip); }
+  .sprite-thumb {
+    width: 72px; height: 72px; border-radius: 8px; object-fit: contain;
+    background: var(--bg); margin: 0 auto 10px; display: block;
+  }
+  .sprite-thumb-placeholder {
+    width: 72px; height: 72px; border-radius: 8px; background: var(--bg);
+    margin: 0 auto 10px; display: flex; align-items: center; justify-content: center; color: var(--muted);
+  }
+  .sprite-thumb-placeholder svg { width: 36px; height: 36px; }
+  .sprite-name { font-weight: 600; font-size: 14px; word-break: break-all; }
+  .sprite-meta { color: var(--muted); font-size: 12px; margin-top: 2px; }
+
+  /* script blocks */
+  .script { margin: 18px 0; }
+  .script-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .script-head .idx { color: var(--accent-dark); font-weight: 600; font-size: 14px; }
+  .code-block { position: relative; margin: 10px 0; }
+  .code-block pre {
+    background: var(--code-bg);
+    color: var(--code-text);
+    border: 1px solid var(--code-border);
+    border-radius: 8px;
+    padding: 16px;
+    overflow-x: auto;
+    font-size: 13px;
+    line-height: 1.55;
+    font-family: "SF Mono", Consolas, "Courier New", monospace;
+    margin: 0;
+    transition: background 0.25s ease, border-color 0.25s ease;
+  }
+  .copy-btn {
+    position: absolute;
+    top: 10px; right: 10px;
+    background: rgba(255,255,255,0.12);
+    border: 1px solid rgba(255,255,255,0.28);
+    color: #fff;
+    font-size: 12px;
+    border-radius: 6px;
+    padding: 4px 10px;
+    cursor: pointer;
+    transition: background 0.25s ease, border-color 0.25s ease;
+  }
+  .copy-btn:hover { background: rgba(255,255,255,0.22); }
+  .copy-btn.copied { background: #4caf50; border-color: #4caf50; }
+  .preview-box {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px;
+    margin-top: 8px;
+    overflow: auto;
+    min-height: 40px;
+    transition: background 0.25s ease, border-color 0.25s ease;
+  }
+  .preview-box svg { display: block; }
+  .preview-loading { color: var(--muted); font-size: 13px; }
+  .preview-fail { color: var(--muted); font-size: 13px; }
+  .hidden { display: none !important; }
+
+  footer { text-align: center; color: var(--muted); font-size: 13px; padding: 30px 16px 40px; }
+  #status { min-height: 24px; }
+  @media (max-width: 640px) {
+    header h1 { font-size: 22px; }
+    h2.sec { font-size: 19px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <a class="back" href="/">← 返回编辑器</a>
+    <h1>积木链查看器</h1>
+    <p>上传作品，选择角色，查看并预览该角色脚本的 Blockly XML 文本。</p>
+  </div>
+</header>
+
+<button class="theme-toggle" id="theme-toggle" aria-label="切换深色/浅色主题" title="切换深色/浅色主题">
+  <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+  <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+</button>
+
+<div class="wrap">
+
+  <section id="upload">
+    <h2 class="sec">1. 上传作品</h2>
+    <div class="note">支持 <span class="code-inline">.sb3</span>、<span class="code-inline">.sb2</span>、<span class="code-inline">.rj</span> 格式。<span class="code-inline">.sb</span> 为 Scratch 1.x 二进制格式，浏览器无法直接解析，请先转换为 sb2/sb3。</div>
+    <div class="drop-zone" id="drop-zone">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+      <div class="dz-title">点击选择或拖入作品文件</div>
+      <div class="dz-sub">sb3 / sb2 / sb / rj</div>
+      <input type="file" class="file-input" id="file-input" accept=".sb3,.sb2,.sb,.rj">
+    </div>
+    <div id="status"></div>
+  </section>
+
+  <section id="sprites" class="hidden">
+    <h2 class="sec">2. 选择角色</h2>
+    <p class="pill" id="sprite-hint">选择一个角色以查看其积木链。</p>
+    <div class="sprite-grid" id="sprite-grid"></div>
+  </section>
+
+  <section id="scripts" class="hidden">
+    <h2 class="sec">3. 积木链文本</h2>
+    <p class="pill">每段脚本文本对应一次“右键积木 → 复制”的结果，可一键复制；下方为可视化预览。</p>
+    <div id="script-list"></div>
+  </section>
+
+  <div class="warn" id="sb-warn" hidden>检测到 <span class="code-inline">.sb</span> 文件：这是 Scratch 1.x 的二进制格式，浏览器无法直接读取其中的积木数据。请用 Scratch 2/3 打开并另存为 sb2 或 sb3 后再上传。</div>
+
+</div>
+
+<footer>RemixWarp 编辑器 · 积木链查看器</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<script>
+window.SB2_SPECMAP = {"forward:":{"opcode":"motion_movesteps","argMap":[{"type":"input","inputOp":"math_number","inputName":"STEPS"}]},"turnRight:":{"opcode":"motion_turnright","argMap":[{"type":"input","inputOp":"math_number","inputName":"DEGREES"}]},"turnLeft:":{"opcode":"motion_turnleft","argMap":[{"type":"input","inputOp":"math_number","inputName":"DEGREES"}]},"heading:":{"opcode":"motion_pointindirection","argMap":[{"type":"input","inputOp":"math_angle","inputName":"DIRECTION"}]},"pointTowards:":{"opcode":"motion_pointtowards","argMap":[{"type":"input","inputOp":"motion_pointtowards_menu","inputName":"TOWARDS"}]},"gotoX:y:":{"opcode":"motion_gotoxy","argMap":[{"type":"input","inputOp":"math_number","inputName":"X"},{"type":"input","inputOp":"math_number","inputName":"Y"}]},"gotoSpriteOrMouse:":{"opcode":"motion_goto","argMap":[{"type":"input","inputOp":"motion_goto_menu","inputName":"TO"}]},"glideSecs:toX:y:elapsed:from:":{"opcode":"motion_glidesecstoxy","argMap":[{"type":"input","inputOp":"math_number","inputName":"SECS"},{"type":"input","inputOp":"math_number","inputName":"X"},{"type":"input","inputOp":"math_number","inputName":"Y"}]},"changeXposBy:":{"opcode":"motion_changexby","argMap":[{"type":"input","inputOp":"math_number","inputName":"DX"}]},"xpos:":{"opcode":"motion_setx","argMap":[{"type":"input","inputOp":"math_number","inputName":"X"}]},"changeYposBy:":{"opcode":"motion_changeyby","argMap":[{"type":"input","inputOp":"math_number","inputName":"DY"}]},"ypos:":{"opcode":"motion_sety","argMap":[{"type":"input","inputOp":"math_number","inputName":"Y"}]},"bounceOffEdge":{"opcode":"motion_ifonedgebounce","argMap":[]},"setRotationStyle":{"opcode":"motion_setrotationstyle","argMap":[{"type":"field","fieldName":"STYLE"}]},"xpos":{"opcode":"motion_xposition","argMap":[]},"ypos":{"opcode":"motion_yposition","argMap":[]},"heading":{"opcode":"motion_direction","argMap":[]},"scrollRight":{"opcode":"motion_scroll_right","argMap":[{"type":"input","inputOp":"math_number","inputName":"DISTANCE"}]},"scrollUp":{"opcode":"motion_scroll_up","argMap":[{"type":"input","inputOp":"math_number","inputName":"DISTANCE"}]},"scrollAlign":{"opcode":"motion_align_scene","argMap":[{"type":"field","fieldName":"ALIGNMENT"}]},"xScroll":{"opcode":"motion_xscroll","argMap":[]},"yScroll":{"opcode":"motion_yscroll","argMap":[]},"say:duration:elapsed:from:":{"opcode":"looks_sayforsecs","argMap":[{"type":"input","inputOp":"text","inputName":"MESSAGE"},{"type":"input","inputOp":"math_number","inputName":"SECS"}]},"say:":{"opcode":"looks_say","argMap":[{"type":"input","inputOp":"text","inputName":"MESSAGE"}]},"think:duration:elapsed:from:":{"opcode":"looks_thinkforsecs","argMap":[{"type":"input","inputOp":"text","inputName":"MESSAGE"},{"type":"input","inputOp":"math_number","inputName":"SECS"}]},"think:":{"opcode":"looks_think","argMap":[{"type":"input","inputOp":"text","inputName":"MESSAGE"}]},"show":{"opcode":"looks_show","argMap":[]},"hide":{"opcode":"looks_hide","argMap":[]},"hideAll":{"opcode":"looks_hideallsprites","argMap":[]},"lookLike:":{"opcode":"looks_switchcostumeto","argMap":[{"type":"input","inputOp":"looks_costume","inputName":"COSTUME"}]},"nextCostume":{"opcode":"looks_nextcostume","argMap":[]},"startScene":{"opcode":"looks_switchbackdropto","argMap":[{"type":"input","inputOp":"looks_backdrops","inputName":"BACKDROP"}]},"changeGraphicEffect:by:":{"opcode":"looks_changeeffectby","argMap":[{"type":"field","fieldName":"EFFECT"},{"type":"input","inputOp":"math_number","inputName":"CHANGE"}]},"setGraphicEffect:to:":{"opcode":"looks_seteffectto","argMap":[{"type":"field","fieldName":"EFFECT"},{"type":"input","inputOp":"math_number","inputName":"VALUE"}]},"filterReset":{"opcode":"looks_cleargraphiceffects","argMap":[]},"changeSizeBy:":{"opcode":"looks_changesizeby","argMap":[{"type":"input","inputOp":"math_number","inputName":"CHANGE"}]},"setSizeTo:":{"opcode":"looks_setsizeto","argMap":[{"type":"input","inputOp":"math_number","inputName":"SIZE"}]},"changeStretchBy:":{"opcode":"looks_changestretchby","argMap":[{"type":"input","inputOp":"math_number","inputName":"CHANGE"}]},"setStretchTo:":{"opcode":"looks_setstretchto","argMap":[{"type":"input","inputOp":"math_number","inputName":"STRETCH"}]},"comeToFront":{"opcode":"looks_gotofrontback","argMap":[]},"goBackByLayers:":{"opcode":"looks_goforwardbackwardlayers","argMap":[{"type":"input","inputOp":"math_integer","inputName":"NUM"}]},"costumeIndex":{"opcode":"looks_costumenumbername","argMap":[]},"costumeName":{"opcode":"looks_costumenumbername","argMap":[]},"sceneName":{"opcode":"looks_backdropnumbername","argMap":[]},"scale":{"opcode":"looks_size","argMap":[]},"startSceneAndWait":{"opcode":"looks_switchbackdroptoandwait","argMap":[{"type":"input","inputOp":"looks_backdrops","inputName":"BACKDROP"}]},"nextScene":{"opcode":"looks_nextbackdrop","argMap":[]},"backgroundIndex":{"opcode":"looks_backdropnumbername","argMap":[]},"playSound:":{"opcode":"sound_play","argMap":[{"type":"input","inputOp":"sound_sounds_menu","inputName":"SOUND_MENU"}]},"doPlaySoundAndWait":{"opcode":"sound_playuntildone","argMap":[{"type":"input","inputOp":"sound_sounds_menu","inputName":"SOUND_MENU"}]},"stopAllSounds":{"opcode":"sound_stopallsounds","argMap":[]},"playDrum":{"opcode":"music_playDrumForBeats","argMap":[{"type":"input","inputOp":"music_menu_DRUM","inputName":"DRUM"},{"type":"input","inputOp":"math_number","inputName":"BEATS"}]},"drum:duration:elapsed:from:":{"opcode":"music_midiPlayDrumForBeats","argMap":[{"type":"input","inputOp":"math_number","inputName":"DRUM"},{"type":"input","inputOp":"math_number","inputName":"BEATS"}]},"rest:elapsed:from:":{"opcode":"music_restForBeats","argMap":[{"type":"input","inputOp":"math_number","inputName":"BEATS"}]},"noteOn:duration:elapsed:from:":{"opcode":"music_playNoteForBeats","argMap":[{"type":"input","inputOp":"note","inputName":"NOTE"},{"type":"input","inputOp":"math_number","inputName":"BEATS"}]},"instrument:":{"opcode":"music_setInstrument","argMap":[{"type":"input","inputOp":"music_menu_INSTRUMENT","inputName":"INSTRUMENT"}]},"midiInstrument:":{"opcode":"music_midiSetInstrument","argMap":[{"type":"input","inputOp":"math_number","inputName":"INSTRUMENT"}]},"changeVolumeBy:":{"opcode":"sound_changevolumeby","argMap":[{"type":"input","inputOp":"math_number","inputName":"VOLUME"}]},"setVolumeTo:":{"opcode":"sound_setvolumeto","argMap":[{"type":"input","inputOp":"math_number","inputName":"VOLUME"}]},"volume":{"opcode":"sound_volume","argMap":[]},"changeTempoBy:":{"opcode":"music_changeTempo","argMap":[{"type":"input","inputOp":"math_number","inputName":"TEMPO"}]},"setTempoTo:":{"opcode":"music_setTempo","argMap":[{"type":"input","inputOp":"math_number","inputName":"TEMPO"}]},"tempo":{"opcode":"music_getTempo","argMap":[]},"clearPenTrails":{"opcode":"pen_clear","argMap":[]},"stampCostume":{"opcode":"pen_stamp","argMap":[]},"putPenDown":{"opcode":"pen_penDown","argMap":[]},"putPenUp":{"opcode":"pen_penUp","argMap":[]},"penColor:":{"opcode":"pen_setPenColorToColor","argMap":[{"type":"input","inputOp":"colour_picker","inputName":"COLOR"}]},"changePenHueBy:":{"opcode":"pen_changePenHueBy","argMap":[{"type":"input","inputOp":"math_number","inputName":"HUE"}]},"setPenHueTo:":{"opcode":"pen_setPenHueToNumber","argMap":[{"type":"input","inputOp":"math_number","inputName":"HUE"}]},"changePenShadeBy:":{"opcode":"pen_changePenShadeBy","argMap":[{"type":"input","inputOp":"math_number","inputName":"SHADE"}]},"setPenShadeTo:":{"opcode":"pen_setPenShadeToNumber","argMap":[{"type":"input","inputOp":"math_number","inputName":"SHADE"}]},"changePenSizeBy:":{"opcode":"pen_changePenSizeBy","argMap":[{"type":"input","inputOp":"math_number","inputName":"SIZE"}]},"penSize:":{"opcode":"pen_setPenSizeTo","argMap":[{"type":"input","inputOp":"math_number","inputName":"SIZE"}]},"senseVideoMotion":{"opcode":"videoSensing_videoOn","argMap":[{"type":"input","inputOp":"videoSensing_menu_ATTRIBUTE","inputName":"ATTRIBUTE"},{"type":"input","inputOp":"videoSensing_menu_SUBJECT","inputName":"SUBJECT"}]},"whenGreenFlag":{"opcode":"event_whenflagclicked","argMap":[]},"whenKeyPressed":{"opcode":"event_whenkeypressed","argMap":[{"type":"field","fieldName":"KEY_OPTION"}]},"whenClicked":{"opcode":"event_whenthisspriteclicked","argMap":[]},"whenSceneStarts":{"opcode":"event_whenbackdropswitchesto","argMap":[{"type":"field","fieldName":"BACKDROP"}]},"whenIReceive":{"opcode":"event_whenbroadcastreceived","argMap":[{"type":"field","fieldName":"BROADCAST_OPTION","variableType":""}]},"broadcast:":{"opcode":"event_broadcast","argMap":[{"type":"input","inputOp":"event_broadcast_menu","inputName":"BROADCAST_INPUT","variableType":""}]},"doBroadcastAndWait":{"opcode":"event_broadcastandwait","argMap":[{"type":"input","inputOp":"event_broadcast_menu","inputName":"BROADCAST_INPUT","variableType":""}]},"wait:elapsed:from:":{"opcode":"control_wait","argMap":[{"type":"input","inputOp":"math_positive_number","inputName":"DURATION"}]},"doRepeat":{"opcode":"control_repeat","argMap":[{"type":"input","inputOp":"math_whole_number","inputName":"TIMES"},{"type":"input","inputOp":"substack","inputName":"SUBSTACK"}]},"doForever":{"opcode":"control_forever","argMap":[{"type":"input","inputOp":"substack","inputName":"SUBSTACK"}]},"doIf":{"opcode":"control_if","argMap":[{"type":"input","inputOp":"boolean","inputName":"CONDITION"},{"type":"input","inputOp":"substack","inputName":"SUBSTACK"}]},"doIfElse":{"opcode":"control_if_else","argMap":[{"type":"input","inputOp":"boolean","inputName":"CONDITION"},{"type":"input","inputOp":"substack","inputName":"SUBSTACK"},{"type":"input","inputOp":"substack","inputName":"SUBSTACK2"}]},"doWaitUntil":{"opcode":"control_wait_until","argMap":[{"type":"input","inputOp":"boolean","inputName":"CONDITION"}]},"doUntil":{"opcode":"control_repeat_until","argMap":[{"type":"input","inputOp":"boolean","inputName":"CONDITION"},{"type":"input","inputOp":"substack","inputName":"SUBSTACK"}]},"doWhile":{"opcode":"control_while","argMap":[{"type":"input","inputOp":"boolean","inputName":"CONDITION"},{"type":"input","inputOp":"substack","inputName":"SUBSTACK"}]},"doForLoop":{"opcode":"control_for_each","argMap":[{"type":"field","fieldName":"VARIABLE"},{"type":"input","inputOp":"text","inputName":"VALUE"},{"type":"input","inputOp":"substack","inputName":"SUBSTACK"}]},"stopScripts":{"opcode":"control_stop","argMap":[{"type":"field","fieldName":"STOP_OPTION"}]},"whenCloned":{"opcode":"control_start_as_clone","argMap":[]},"createCloneOf":{"opcode":"control_create_clone_of","argMap":[{"type":"input","inputOp":"control_create_clone_of_menu","inputName":"CLONE_OPTION"}]},"deleteClone":{"opcode":"control_delete_this_clone","argMap":[]},"COUNT":{"opcode":"control_get_counter","argMap":[]},"INCR_COUNT":{"opcode":"control_incr_counter","argMap":[]},"CLR_COUNT":{"opcode":"control_clear_counter","argMap":[]},"warpSpeed":{"opcode":"control_all_at_once","argMap":[{"type":"input","inputOp":"substack","inputName":"SUBSTACK"}]},"touching:":{"opcode":"sensing_touchingobject","argMap":[{"type":"input","inputOp":"sensing_touchingobjectmenu","inputName":"TOUCHINGOBJECTMENU"}]},"touchingColor:":{"opcode":"sensing_touchingcolor","argMap":[{"type":"input","inputOp":"colour_picker","inputName":"COLOR"}]},"color:sees:":{"opcode":"sensing_coloristouchingcolor","argMap":[{"type":"input","inputOp":"colour_picker","inputName":"COLOR"},{"type":"input","inputOp":"colour_picker","inputName":"COLOR2"}]},"distanceTo:":{"opcode":"sensing_distanceto","argMap":[{"type":"input","inputOp":"sensing_distancetomenu","inputName":"DISTANCETOMENU"}]},"doAsk":{"opcode":"sensing_askandwait","argMap":[{"type":"input","inputOp":"text","inputName":"QUESTION"}]},"answer":{"opcode":"sensing_answer","argMap":[]},"keyPressed:":{"opcode":"sensing_keypressed","argMap":[{"type":"input","inputOp":"sensing_keyoptions","inputName":"KEY_OPTION"}]},"mousePressed":{"opcode":"sensing_mousedown","argMap":[]},"mouseX":{"opcode":"sensing_mousex","argMap":[]},"mouseY":{"opcode":"sensing_mousey","argMap":[]},"soundLevel":{"opcode":"sensing_loudness","argMap":[]},"isLoud":{"opcode":"sensing_loud","argMap":[]},"setVideoState":{"opcode":"videoSensing_videoToggle","argMap":[{"type":"input","inputOp":"videoSensing_menu_VIDEO_STATE","inputName":"VIDEO_STATE"}]},"setVideoTransparency":{"opcode":"videoSensing_setVideoTransparency","argMap":[{"type":"input","inputOp":"math_number","inputName":"TRANSPARENCY"}]},"timer":{"opcode":"sensing_timer","argMap":[]},"timerReset":{"opcode":"sensing_resettimer","argMap":[]},"getAttribute:of:":{"opcode":"sensing_of","argMap":[{"type":"field","fieldName":"PROPERTY"},{"type":"input","inputOp":"sensing_of_object_menu","inputName":"OBJECT"}]},"timeAndDate":{"opcode":"sensing_current","argMap":[{"type":"field","fieldName":"CURRENTMENU"}]},"timestamp":{"opcode":"sensing_dayssince2000","argMap":[]},"getUserName":{"opcode":"sensing_username","argMap":[]},"getUserId":{"opcode":"sensing_userid","argMap":[]},"+":{"opcode":"operator_add","argMap":[{"type":"input","inputOp":"math_number","inputName":"NUM1"},{"type":"input","inputOp":"math_number","inputName":"NUM2"}]},"-":{"opcode":"operator_subtract","argMap":[{"type":"input","inputOp":"math_number","inputName":"NUM1"},{"type":"input","inputOp":"math_number","inputName":"NUM2"}]},"*":{"opcode":"operator_multiply","argMap":[{"type":"input","inputOp":"math_number","inputName":"NUM1"},{"type":"input","inputOp":"math_number","inputName":"NUM2"}]},"/":{"opcode":"operator_divide","argMap":[{"type":"input","inputOp":"math_number","inputName":"NUM1"},{"type":"input","inputOp":"math_number","inputName":"NUM2"}]},"randomFrom:to:":{"opcode":"operator_random","argMap":[{"type":"input","inputOp":"math_number","inputName":"FROM"},{"type":"input","inputOp":"math_number","inputName":"TO"}]},"<":{"opcode":"operator_lt","argMap":[{"type":"input","inputOp":"text","inputName":"OPERAND1"},{"type":"input","inputOp":"text","inputName":"OPERAND2"}]},"=":{"opcode":"operator_equals","argMap":[{"type":"input","inputOp":"text","inputName":"OPERAND1"},{"type":"input","inputOp":"text","inputName":"OPERAND2"}]},">":{"opcode":"operator_gt","argMap":[{"type":"input","inputOp":"text","inputName":"OPERAND1"},{"type":"input","inputOp":"text","inputName":"OPERAND2"}]},"&":{"opcode":"operator_and","argMap":[{"type":"input","inputOp":"boolean","inputName":"OPERAND1"},{"type":"input","inputOp":"boolean","inputName":"OPERAND2"}]},"|":{"opcode":"operator_or","argMap":[{"type":"input","inputOp":"boolean","inputName":"OPERAND1"},{"type":"input","inputOp":"boolean","inputName":"OPERAND2"}]},"not":{"opcode":"operator_not","argMap":[{"type":"input","inputOp":"boolean","inputName":"OPERAND"}]},"concatenate:with:":{"opcode":"operator_join","argMap":[{"type":"input","inputOp":"text","inputName":"STRING1"},{"type":"input","inputOp":"text","inputName":"STRING2"}]},"letter:of:":{"opcode":"operator_letter_of","argMap":[{"type":"input","inputOp":"math_whole_number","inputName":"LETTER"},{"type":"input","inputOp":"text","inputName":"STRING"}]},"stringLength:":{"opcode":"operator_length","argMap":[{"type":"input","inputOp":"text","inputName":"STRING"}]},"%":{"opcode":"operator_mod","argMap":[{"type":"input","inputOp":"math_number","inputName":"NUM1"},{"type":"input","inputOp":"math_number","inputName":"NUM2"}]},"rounded":{"opcode":"operator_round","argMap":[{"type":"input","inputOp":"math_number","inputName":"NUM"}]},"computeFunction:of:":{"opcode":"operator_mathop","argMap":[{"type":"field","fieldName":"OPERATOR"},{"type":"input","inputOp":"math_number","inputName":"NUM"}]},"readVariable":{"opcode":"data_variable","argMap":[{"type":"field","fieldName":"VARIABLE","variableType":""}]},"getVar:":{"opcode":"data_variable","argMap":[{"type":"field","fieldName":"VARIABLE","variableType":""}]},"setVar:to:":{"opcode":"data_setvariableto","argMap":[{"type":"field","fieldName":"VARIABLE","variableType":""},{"type":"input","inputOp":"text","inputName":"VALUE"}]},"changeVar:by:":{"opcode":"data_changevariableby","argMap":[{"type":"field","fieldName":"VARIABLE","variableType":""},{"type":"input","inputOp":"math_number","inputName":"VALUE"}]},"showVariable:":{"opcode":"data_showvariable","argMap":[{"type":"field","fieldName":"VARIABLE","variableType":""}]},"hideVariable:":{"opcode":"data_hidevariable","argMap":[{"type":"field","fieldName":"VARIABLE","variableType":""}]},"contentsOfList:":{"opcode":"data_listcontents","argMap":[{"type":"field","fieldName":"LIST","variableType":""}]},"append:toList:":{"opcode":"data_addtolist","argMap":[{"type":"input","inputOp":"text","inputName":"ITEM"},{"type":"field","fieldName":"LIST","variableType":""}]},"deleteLine:ofList:":{"opcode":"data_deleteoflist","argMap":[{"type":"input","inputOp":"math_integer","inputName":"INDEX"},{"type":"field","fieldName":"LIST","variableType":""}]},"insert:at:ofList:":{"opcode":"data_insertatlist","argMap":[{"type":"input","inputOp":"text","inputName":"ITEM"},{"type":"input","inputOp":"math_integer","inputName":"INDEX"},{"type":"field","fieldName":"LIST","variableType":""}]},"setLine:ofList:to:":{"opcode":"data_replaceitemoflist","argMap":[{"type":"input","inputOp":"math_integer","inputName":"INDEX"},{"type":"field","fieldName":"LIST","variableType":""},{"type":"input","inputOp":"text","inputName":"ITEM"}]},"getLine:ofList:":{"opcode":"data_itemoflist","argMap":[{"type":"input","inputOp":"math_integer","inputName":"INDEX"},{"type":"field","fieldName":"LIST","variableType":""}]},"lineCountOfList:":{"opcode":"data_lengthoflist","argMap":[{"type":"field","fieldName":"LIST","variableType":""}]},"list:contains:":{"opcode":"data_listcontainsitem","argMap":[{"type":"field","fieldName":"LIST","variableType":""},{"type":"input","inputOp":"text","inputName":"ITEM"}]},"showList:":{"opcode":"data_showlist","argMap":[{"type":"field","fieldName":"LIST","variableType":""}]},"hideList:":{"opcode":"data_hidelist","argMap":[{"type":"field","fieldName":"LIST","variableType":""}]},"procDef":{"opcode":"procedures_definition","argMap":[]},"getParam":{"opcode":"argument_reporter_string_number","argMap":[{"type":"field","fieldName":"VALUE"}]},"call":{"opcode":"procedures_call","argMap":[]},"LEGO WeDo 2.0\u001fmotorOnFor":{"opcode":"wedo2_motorOnFor","argMap":[{"type":"input","inputOp":"wedo2_menu_MOTOR_ID","inputName":"MOTOR_ID"},{"type":"input","inputOp":"math_number","inputName":"DURATION"}]},"LEGO WeDo 2.0.motorOnFor":{"opcode":"wedo2_motorOnFor","argMap":[{"type":"input","inputOp":"wedo2_menu_MOTOR_ID","inputName":"MOTOR_ID"},{"type":"input","inputOp":"math_number","inputName":"DURATION"}]},"LEGO WeDo 2.0\u001fmotorOn":{"opcode":"wedo2_motorOn","argMap":[{"type":"input","inputOp":"wedo2_menu_MOTOR_ID","inputName":"MOTOR_ID"}]},"LEGO WeDo 2.0.motorOn":{"opcode":"wedo2_motorOn","argMap":[{"type":"input","inputOp":"wedo2_menu_MOTOR_ID","inputName":"MOTOR_ID"}]},"LEGO WeDo 2.0\u001fmotorOff":{"opcode":"wedo2_motorOff","argMap":[{"type":"input","inputOp":"wedo2_menu_MOTOR_ID","inputName":"MOTOR_ID"}]},"LEGO WeDo 2.0.motorOff":{"opcode":"wedo2_motorOff","argMap":[{"type":"input","inputOp":"wedo2_menu_MOTOR_ID","inputName":"MOTOR_ID"}]},"LEGO WeDo 2.0\u001fstartMotorPower":{"opcode":"wedo2_startMotorPower","argMap":[{"type":"input","inputOp":"wedo2_menu_MOTOR_ID","inputName":"MOTOR_ID"},{"type":"input","inputOp":"math_number","inputName":"POWER"}]},"LEGO WeDo 2.0.startMotorPower":{"opcode":"wedo2_startMotorPower","argMap":[{"type":"input","inputOp":"wedo2_menu_MOTOR_ID","inputName":"MOTOR_ID"},{"type":"input","inputOp":"math_number","inputName":"POWER"}]},"LEGO WeDo 2.0\u001fsetMotorDirection":{"opcode":"wedo2_setMotorDirection","argMap":[{"type":"input","inputOp":"wedo2_menu_MOTOR_ID","inputName":"MOTOR_ID"},{"type":"input","inputOp":"wedo2_menu_MOTOR_DIRECTION","inputName":"MOTOR_DIRECTION"}]},"LEGO WeDo 2.0.setMotorDirection":{"opcode":"wedo2_setMotorDirection","argMap":[{"type":"input","inputOp":"wedo2_menu_MOTOR_ID","inputName":"MOTOR_ID"},{"type":"input","inputOp":"wedo2_menu_MOTOR_DIRECTION","inputName":"MOTOR_DIRECTION"}]},"LEGO WeDo 2.0\u001fsetLED":{"opcode":"wedo2_setLightHue","argMap":[{"type":"input","inputOp":"math_number","inputName":"HUE"}]},"LEGO WeDo 2.0.setLED":{"opcode":"wedo2_setLightHue","argMap":[{"type":"input","inputOp":"math_number","inputName":"HUE"}]},"LEGO WeDo 2.0\u001fplayNote":{"opcode":"wedo2_playNoteFor","argMap":[{"type":"input","inputOp":"math_number","inputName":"NOTE"},{"type":"input","inputOp":"math_number","inputName":"DURATION"}]},"LEGO WeDo 2.0.playNote":{"opcode":"wedo2_playNoteFor","argMap":[{"type":"input","inputOp":"math_number","inputName":"NOTE"},{"type":"input","inputOp":"math_number","inputName":"DURATION"}]},"LEGO WeDo 2.0\u001fwhenDistance":{"opcode":"wedo2_whenDistance","argMap":[{"type":"input","inputOp":"wedo2_menu_OP","inputName":"OP"},{"type":"input","inputOp":"math_number","inputName":"REFERENCE"}]},"LEGO WeDo 2.0.whenDistance":{"opcode":"wedo2_whenDistance","argMap":[{"type":"input","inputOp":"wedo2_menu_OP","inputName":"OP"},{"type":"input","inputOp":"math_number","inputName":"REFERENCE"}]},"LEGO WeDo 2.0\u001fwhenTilted":{"opcode":"wedo2_whenTilted","argMap":[{"type":"input","inputOp":"wedo2_menu_TILT_DIRECTION_ANY","inputName":"TILT_DIRECTION_ANY"}]},"LEGO WeDo 2.0.whenTilted":{"opcode":"wedo2_whenTilted","argMap":[{"type":"input","inputOp":"wedo2_menu_TILT_DIRECTION_ANY","inputName":"TILT_DIRECTION_ANY"}]},"LEGO WeDo 2.0\u001fgetDistance":{"opcode":"wedo2_getDistance","argMap":[]},"LEGO WeDo 2.0.getDistance":{"opcode":"wedo2_getDistance","argMap":[]},"LEGO WeDo 2.0\u001fisTilted":{"opcode":"wedo2_isTilted","argMap":[{"type":"input","inputOp":"wedo2_menu_TILT_DIRECTION_ANY","inputName":"TILT_DIRECTION_ANY"}]},"LEGO WeDo 2.0.isTilted":{"opcode":"wedo2_isTilted","argMap":[{"type":"input","inputOp":"wedo2_menu_TILT_DIRECTION_ANY","inputName":"TILT_DIRECTION_ANY"}]},"LEGO WeDo 2.0\u001fgetTilt":{"opcode":"wedo2_getTiltAngle","argMap":[{"type":"input","inputOp":"wedo2_menu_TILT_DIRECTION","inputName":"TILT_DIRECTION"}]},"LEGO WeDo 2.0.getTilt":{"opcode":"wedo2_getTiltAngle","argMap":[{"type":"input","inputOp":"wedo2_menu_TILT_DIRECTION","inputName":"TILT_DIRECTION"}]}};
+/* blocks-json -> Blockly XML (right-click "copy" format) */
+(function (root) {
+    'use strict';
+
+    // sb3 primitive compression constants (from scratch-vm src/serialization/sb3.js)
+    var PRIM = {
+        4: {opcode: 'math_number', field: 'NUM'},
+        5: {opcode: 'math_positive_number', field: 'NUM'},
+        6: {opcode: 'math_whole_number', field: 'NUM'},
+        7: {opcode: 'math_integer', field: 'NUM'},
+        8: {opcode: 'math_angle', field: 'NUM'},
+        9: {opcode: 'colour_picker', field: 'COLOUR'},
+        10: {opcode: 'text', field: 'TEXT'},
+        11: {opcode: 'event_broadcast_menu', field: 'BROADCAST_OPTION'},
+        12: {opcode: 'data_variable', field: 'VARIABLE'},
+        13: {opcode: 'data_listcontents', field: 'LIST'}
+    };
+    // input compression constants
+    var INPUT_SAME_BLOCK_SHADOW = 1;
+    var INPUT_BLOCK_NO_SHADOW = 2;
+    var INPUT_DIFF_BLOCK_SHADOW = 3;
+
+    function esc (s) {
+        return String(s == null ? '' : s)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&apos;');
+    }
+
+    function attrs (obj) {
+        var out = '';
+        for (var k in obj) {
+            if (Object.prototype.hasOwnProperty.call(obj, k) && obj[k] != null) {
+                out += ' ' + k + '="' + esc(obj[k]) + '"';
+            }
+        }
+        return out;
+    }
+
+    // A primitive descriptor array like [4, "10"] -> a fake block object.
+    function primToBlock (desc, isShadow) {
+        var info = PRIM[desc[0]];
+        if (!info) return null;
+        var block = {
+            opcode: info.opcode,
+            fields: {},
+            inputs: {},
+            next: null,
+            shadow: !!isShadow,
+            mutation: null
+        };
+        var fieldObj = {name: info.field, value: desc[1]};
+        if (desc.length > 2) fieldObj.id = desc[2];
+        block.fields[info.field] = fieldObj;
+        return block;
+    }
+
+    // Resolve an input descriptor payload (which may be an id or a primitive array)
+    // into a concrete block object from the blocks map.
+    function resolveBlock (desc, blocks, isShadow) {
+        if (Array.isArray(desc)) return primToBlock(desc, isShadow);
+        if (desc && blocks[desc]) {
+            var b = blocks[desc];
+            // clone shallowly but keep shadow flag override
+            var copy = {};
+            for (var k in b) if (Object.prototype.hasOwnProperty.call(b, k)) copy[k] = b[k];
+            copy.shadow = isShadow;
+            return copy;
+        }
+        return null;
+    }
+
+    // Turn a block object into XML string. `withNs` adds xmlns on the outermost block.
+    // `asShadow` emits a <shadow> tag instead of <block> (used for unobscured primitives).
+    function blockToXml (block, blocks, visited, withNs, asShadow) {
+        if (!block) return '';
+        var tag = asShadow ? 'shadow' : 'block';
+        var open = '<' + tag + (withNs ? ' xmlns="http://www.w3.org/1999/xhtml"' : '') + ' type="' + esc(block.opcode) + '"';
+
+        // mutation (procedures / controls etc.)
+        var mutationXml = '';
+        if (block.mutation) {
+            mutationXml = mutationToXml(block.mutation);
+        }
+        var head = open + mutationXml + '>';
+
+        var body = '';
+
+        // fields
+        if (block.fields) {
+            for (var fname in block.fields) {
+                if (!Object.prototype.hasOwnProperty.call(block.fields, fname)) continue;
+                var f = block.fields[fname];
+                var fVal, fId;
+                if (Array.isArray(f)) {
+                    // compact sb3 form: [value, id?]
+                    fVal = f[0];
+                    fId = f.length > 1 ? f[1] : null;
+                } else if (f && typeof f === 'object') {
+                    // hydrated form: {name, value, id?}
+                    fVal = f.value;
+                    fId = f.id;
+                } else {
+                    fVal = f;
+                    fId = null;
+                }
+                var fAttrs = ' name="' + esc(fname) + '"';
+                if (fId != null) fAttrs += ' id="' + esc(fId) + '"';
+                body += '<field' + fAttrs + '>' + esc(fVal) + '</field>';
+            }
+        }
+
+        // inputs
+        if (block.inputs) {
+            for (var iname in block.inputs) {
+                if (!Object.prototype.hasOwnProperty.call(block.inputs, iname)) continue;
+                var desc = block.inputs[iname];
+                if (!Array.isArray(desc)) continue;
+                var type = desc[0];
+                var blockXml = '';
+                var shadowXml = '';
+                if (type === INPUT_SAME_BLOCK_SHADOW) {
+                    // unobscured shadow: emit a single <shadow> element
+                    var b1 = resolveBlock(desc[1], blocks, true);
+                    if (b1) shadowXml = blockToXml(b1, blocks, visited, false, true);
+                } else if (type === INPUT_BLOCK_NO_SHADOW) {
+                    var b2 = resolveBlock(desc[1], blocks, false);
+                    if (b2) blockXml = blockToXml(b2, blocks, visited, false, false);
+                } else if (type === INPUT_DIFF_BLOCK_SHADOW) {
+                    // obscured shadow: <shadow> (default value) followed by <block> (plugged in)
+                    var b3 = resolveBlock(desc[1], blocks, false);
+                    var s3 = resolveBlock(desc[2], blocks, true);
+                    if (b3) blockXml = blockToXml(b3, blocks, visited, false, false);
+                    if (s3) shadowXml = blockToXml(s3, blocks, visited, false, true);
+                }
+                if (shadowXml || blockXml) {
+                    // C-block substacks use <statement> in Scratch's copy format
+                    var wrapTag = (iname === 'SUBSTACK' || iname === 'SUBSTACK2') ? 'statement' : 'value';
+                    body += '<' + wrapTag + ' name="' + esc(iname) + '">' + (shadowXml || '') + (blockXml || '') + '</' + wrapTag + '>';
+                }
+            }
+        }
+
+        // next
+        if (block.next != null) {
+            var nextBlock = resolveBlock(block.next, blocks, false);
+            if (nextBlock) {
+                body += '<next>' + blockToXml(nextBlock, blocks, visited, false) + '</next>';
+            }
+        }
+
+        // comment
+        if (block.comment) {
+            var c = block.comment;
+            if (c && typeof c === 'object') {
+                var pinned = c.pinned ? ' pinned="true"' : '';
+                body += '<comment' + pinned + '>' + esc(c.text) + '</comment>';
+            }
+        }
+
+        return head + body + '</' + tag + '>';
+    }
+
+    function mutationToXml (m) {
+        if (!m || typeof m !== 'object') return '';
+        var tag = m.tagName;
+        if (!tag) {
+            // some projects store lowercase
+            tag = m.tagName || m.mutationName;
+        }
+        if (!tag) return '';
+        var attrsStr = attrs(m);
+        // remove non-attribute keys
+        var a = '';
+        for (var k in m) {
+            if (!Object.prototype.hasOwnProperty.call(m, k)) continue;
+            if (k === 'tagName') continue;
+            if (typeof m[k] === 'object' && m[k] !== null) continue;
+            a += ' ' + k + '="' + esc(m[k]) + '"';
+        }
+        var inner = '';
+        if (m.inputs && Array.isArray(m.inputs)) {
+            // procedures_call: <arg name=".."/>
+            for (var i = 0; i < m.inputs.length; i++) {
+                var name = m.inputs[i];
+                if (name && typeof name === 'object') name = name.name;
+                inner += '<arg name="' + esc(name) + '"/>';
+            }
+        }
+        if (m.children) {
+            var kids = m.children;
+            if (!Array.isArray(kids)) kids = [kids];
+            for (var j = 0; j < kids.length; j++) {
+                var c = kids[j];
+                if (c && c.tagName) inner += mutationToXml(c);
+                else if (c && c.name != null) inner += '<arg name="' + esc(c.name) + '"' + (c.id != null ? ' id="' + esc(c.id) + '"' : '') + '/>';
+            }
+        }
+        if (inner) return '<' + tag + a + '>' + inner + '</' + tag + '>';
+        return '<' + tag + a + '/>';
+    }
+
+    // Convert a target's `blocks` object to an array of XML strings, one per top-level script.
+    // Returns [{xml, blockId, opcode}] and also a single combined <xml> doc string.
+    function targetBlocksToXml (blocks) {
+        var results = [];
+        if (!blocks || typeof blocks !== 'object') return {scripts: [], doc: '<xml></xml>'};
+        var seen = {};
+        for (var id in blocks) {
+            if (!Object.prototype.hasOwnProperty.call(blocks, id)) continue;
+            var b = blocks[id];
+            if (!b || typeof b !== 'object') continue;
+            if (Array.isArray(b)) continue; // primitive stored top-level array (rare)
+            if (!b.topLevel) continue;
+            // avoid duplicates if a topLevel flag is inconsistent with parent
+            if (b.parent != null) continue;
+            seen[id] = true;
+            var xml = blockToXml(b, blocks, {}, true);
+            results.push({xml: xml, blockId: id, opcode: b.opcode || ''});
+        }
+        var doc = '<xml>\n' + results.map(function (r) {
+            return '  ' + r.xml;
+        }).join('\n') + '\n</xml>';
+        return {scripts: results, doc: doc};
+    }
+
+    var api = {
+        targetBlocksToXml: targetBlocksToXml,
+        blockToXml: blockToXml,
+        esc: esc
+    };
+
+    if (typeof module !== 'undefined' && module.exports) module.exports = api;
+    root.BlocksToXml = api;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+/* Convert Scratch 2.0 `scripts` tuple arrays into sb3-style blocks objects. */
+(function (root) {
+    'use strict';
+
+    var SPEC = root.SB2_SPECMAP || (typeof require !== 'undefined' ? require('./specmap.json') : {});
+    var uidCounter = 0;
+    function uid () { uidCounter++; return 'b' + uidCounter.toString(36) + Math.random().toString(36).slice(2, 6); }
+
+    // field value -> shadow field name
+    function shadowField (op, obscured) {
+        switch (op) {
+            case 'math_number': case 'math_whole_number': case 'math_positive_number':
+            case 'math_integer': case 'math_angle':
+                return {name: 'NUM', value: obscured ? 10 : 0};
+            case 'text': return {name: 'TEXT', value: ''};
+            case 'colour_picker': return {name: 'COLOUR', value: obscured ? '#990000' : '#000000'};
+            case 'event_broadcast_menu': return {name: 'BROADCAST_OPTION', value: ''};
+            case 'sensing_of_object_menu': return {name: 'OBJECT', value: obscured ? '_stage_' : '_stage_'};
+            case 'note': return {name: 'NOTE', value: obscured ? 60 : 60};
+            default: return {name: null, value: ''};
+        }
+    }
+
+    // Determine if a provided arg is a nested block tuple (array whose [0] is a string opcode)
+    function isBlockTuple (v) {
+        return Array.isArray(v) && v.length > 0 && typeof v[0] === 'string';
+    }
+    // Determine if a provided arg is a block list (array of block tuples)
+    function isBlockList (v) {
+        return Array.isArray(v) && v.length > 0 && Array.isArray(v[0]);
+    }
+
+    function parseBlock (tuple, out) {
+        if (!isBlockTuple(tuple)) return null;
+        var oldOp = tuple[0];
+        var meta = SPEC[oldOp];
+        if (!meta) {
+            // Unknown opcode: emit a generic block with opcode as-is so the text is still visible.
+            meta = {opcode: oldOp, argMap: []};
+        }
+        var id = uid();
+        var block = {
+            id: id,
+            opcode: meta.opcode,
+            next: null,
+            parent: null,
+            inputs: {},
+            fields: {},
+            shadow: false,
+            topLevel: false
+        };
+        out[id] = block;
+
+        var argMap = meta.argMap || [];
+        // procedure call arg map is dynamic; skip complex handling here
+        for (var i = 0; i < argMap.length; i++) {
+            var expected = argMap[i];
+            var provided = tuple[i + 1];
+
+            if (expected.type === 'field') {
+                // Field: value may be [value, id] in some specs
+                var fVal = provided, fId;
+                if (Array.isArray(provided)) { fVal = provided[0]; fId = provided[1]; }
+                var fname = expected.fieldName || expected.inputName;
+                if (!fname) fname = expected.inputName;
+                var fieldObj = {name: fname, value: fVal};
+                if (fId != null) fieldObj.id = fId;
+                block.fields[fname] = fieldObj;
+                continue;
+            }
+
+            // input
+            var name = expected.inputName;
+            var op = expected.inputOp;
+            var obscured = false;
+            var blockId = null;
+            var shadowId = null;
+
+            // substack / boolean without shadow
+            if (op === 'substack' || op === 'boolean') {
+                if (isBlockList(provided)) {
+                    var ids = parseBlockList(provided, out, id);
+                    if (ids.length) blockId = ids[0];
+                } else if (isBlockTuple(provided)) {
+                    var b = parseBlock(provided, out);
+                    if (b) blockId = b.id;
+                }
+                if (blockId) {
+                    // substack/boolean: a real block, no shadow
+                    block.inputs[name] = [2, blockId];
+                }
+                continue;
+            }
+
+            // Nested block occupying the input?
+            if (isBlockList(provided) || isBlockTuple(provided)) {
+                var innerIds;
+                if (isBlockList(provided)) innerIds = parseBlockList(provided, out, id);
+                else { var nb = parseBlock(provided, out); innerIds = nb ? [nb.id] : []; }
+                if (innerIds.length) {
+                    blockId = innerIds[0];
+                    obscured = true;
+                }
+            }
+
+            // Create shadow block (default value)
+            var sf = shadowField(op, obscured);
+            var fieldName = sf.name || name;
+            var sv = sf.value;
+            if (!obscured) {
+                sv = (provided != null && !isBlockTuple(provided) && !isBlockList(provided)) ? provided : sv;
+            }
+            var sfield = {name: fieldName, value: sv};
+            // menu fields with id
+            if (typeof provided === 'string' && (op === 'event_broadcast_menu' || op === 'data_variable' || op === 'data_listcontents')) {
+                sfield.id = provided;
+            }
+            shadowId = uid();
+            out[shadowId] = {
+                opcode: op,
+                next: null,
+                parent: id,
+                inputs: {},
+                fields: function () { var o = {}; o[fieldName] = sfield; return o; }(),
+                shadow: true,
+                topLevel: false
+            };
+
+            if (blockId && shadowId) {
+                // distinct block + shadow -> type 3
+                block.inputs[name] = [3, blockId, shadowId];
+            } else if (blockId) {
+                block.inputs[name] = [2, blockId];
+            } else if (shadowId) {
+                // primitive descriptor form: [TYPE_CODE, value] so it renders as <shadow>
+                var code = primitiveCode(op);
+                if (code != null) block.inputs[name] = [1, [code, sv]];
+                else block.inputs[name] = [1, shadowId];
+            }
+        }
+        return block;
+    }
+
+    // op -> primitive code used by our blocks-to-xml converter
+    function primitiveCode (op) {
+        switch (op) {
+            case 'math_number': return 4;
+            case 'math_positive_number': return 5;
+            case 'math_whole_number': return 6;
+            case 'math_integer': return 7;
+            case 'math_angle': return 8;
+            case 'colour_picker': return 9;
+            case 'text': return 10;
+            case 'event_broadcast_menu': return 11;
+            case 'data_variable': return 12;
+            case 'data_listcontents': return 13;
+            default: return null;
+        }
+    }
+
+    function parseBlockList (list, out, parentId) {
+        var ids = [];
+        var prev = null;
+        for (var i = 0; i < list.length; i++) {
+            var b = parseBlock(list[i], out);
+            if (!b) continue;
+            if (prev) { out[prev].next = b.id; b.parent = prev; }
+            else { b.parent = parentId || null; }
+            prev = b.id;
+            ids.push(b.id);
+        }
+        return ids;
+    }
+
+    // Convert an sb2 target's `scripts` array into an sb3 blocks object.
+    function scriptsToBlocks (scripts) {
+        var out = {};
+        if (!Array.isArray(scripts)) return out;
+        for (var i = 0; i < scripts.length; i++) {
+            var script = scripts[i];
+            if (!Array.isArray(script) || !Array.isArray(script[2])) continue;
+            var x = script[0], y = script[1], blockList = script[2];
+            var ids = parseBlockList(blockList, out, null);
+            if (ids.length) {
+                out[ids[0]].topLevel = true;
+                out[ids[0]].parent = null;
+                out[ids[0]].x = x;
+                out[ids[0]].y = y;
+            }
+        }
+        return out;
+    }
+
+    var api = {scriptsToBlocks: scriptsToBlocks, uid: uid};
+    if (typeof module !== 'undefined' && module.exports) module.exports = api;
+    root.Sb2ToSb3 = api;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+/* main logic */
+(function () {
+    'use strict';
+
+    // ---- theme toggle (localStorage key unique to this page) ----
+    (function () {
+        var KEY = 'blocks-viewer-theme';
+        var root = document.documentElement;
+        var saved = null;
+        try { saved = localStorage.getItem(KEY); } catch (e) {}
+        var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var current = saved === 'dark' || (saved !== 'light' && prefersDark) ? 'dark' : 'light';
+        root.setAttribute('data-theme', current);
+        document.getElementById('theme-toggle').addEventListener('click', function () {
+            current = current === 'dark' ? 'light' : 'dark';
+            root.setAttribute('data-theme', current);
+            try { localStorage.setItem(KEY, current); } catch (e) {}
+        });
+    })();
+
+    var state = {
+        targets: [],       // [{name, blocks, thumb, isStage, scriptCount}]
+        selected: -1
+    };
+
+    function $(id) { return document.getElementById(id); }
+    function statusEl () { return $('status'); }
+    function setStatus (msg, kind) {
+        statusEl().innerHTML = msg ? '<div class="note">' + BlocksToXml.esc(msg) + '</div>' : '';
+    }
+    function showError (msg) {
+        statusEl().innerHTML = '<div class="warn">' + BlocksToXml.esc(msg) + '</div>';
+    }
+
+    // ---- file parsing ----
+    function extOf (name) {
+        var m = /\.([^.]+)$/.exec(name || '');
+        return m ? m[1].toLowerCase() : '';
+    }
+
+    function targetsFromSb3Json (json) {
+        var targets = [];
+        var list = (json && Array.isArray(json.targets)) ? json.targets : [];
+        for (var i = 0; i < list.length; i++) {
+            var t = list[i];
+            var scripts = BlocksToXml.targetBlocksToXml(t.blocks).scripts;
+            var thumb = null;
+            if (t.costumes && t.costumes.length) {
+                var c = t.costumes[t.currentCostume || 0] || t.costumes[0];
+                thumb = c && (c.md5ext || c.baseLayerMD5 || null);
+            }
+            targets.push({
+                name: t.name || (t.isStage ? '舞台' : '角色'),
+                isStage: !!t.isStage,
+                blocks: t.blocks,
+                scripts: scripts,
+                scriptCount: scripts.length,
+                thumb: thumb
+            });
+        }
+        return targets;
+    }
+
+    async function parseSb3 (file) {
+        var zip = await JSZip.loadAsync(file);
+        var proj = zip.file('project.json');
+        if (!proj) throw new Error('sb3 中缺少 project.json');
+        var text = await proj.async('string');
+        var json = JSON.parse(text);
+        var targets = targetsFromSb3Json(json);
+        return {targets: targets, zip: zip};
+    }
+
+    async function parseRj (file) {
+        var zip = await JSZip.loadAsync(file);
+        // .rj 容器: 读清单 -> 目标表 -> 各角色的 blocks 分片, 装配成 sb3 风格
+        function readJSON (name) {
+            return zip.file(name).async('string').then(function (s) { return JSON.parse(s); });
+        }
+        var manifest = await readJSON('manifest.json');
+        if (!manifest || manifest.magic !== 'rj' || manifest.format == null) {
+            // 容错:有些 rj 直接就是 sb3 project.json
+            var pj = zip.file('project.json');
+            if (pj) return parseSb3(file);
+            throw new Error('无法识别的 rj 容器');
+        }
+        // 目标表
+        var targetsTable = await readJSON('targets.json');
+        var targets = [];
+        var list = Array.isArray(targetsTable) ? targetsTable : (targetsTable.targets || []);
+        for (var i = 0; i < list.length; i++) {
+            var meta = list[i];
+            var id = meta.id != null ? meta.id : i;
+            var blockFile = 'blocks/' + id + '.json';
+            var blocks = {};
+            if (zip.file(blockFile)) {
+                var bj = await readJSON(blockFile);
+                if (bj && bj.blocks) blocks = bj.blocks;
+                else if (bj && typeof bj === 'object') blocks = bj;
+            }
+            // 二次加载缓存 prebuilt blocks
+            var pre = 'blocks/' + id + '.prebuilt.json';
+            if (!Object.keys(blocks).length && zip.file(pre)) {
+                var pb = await readJSON(pre);
+                if (pb && pb.blocks) blocks = pb.blocks;
+            }
+            var scripts = BlocksToXml.targetBlocksToXml(blocks).scripts;
+            targets.push({
+                name: meta.name || meta.objName || ('角色' + (i + 1)),
+                isStage: !!meta.isStage,
+                blocks: blocks,
+                scripts: scripts,
+                scriptCount: scripts.length,
+                thumb: meta.md5ext || meta.thumb || null
+            });
+        }
+        return {targets: targets, zip: zip};
+    }
+
+    async function parseSb2 (file) {
+        var text = await file.text();
+        var json = JSON.parse(text);
+        var targets = [];
+        function addTarget (obj, isStage) {
+            var blocks = Sb2ToSb3.scriptsToBlocks(obj.scripts || []);
+            var scripts = BlocksToXml.targetBlocksToXml(blocks).scripts;
+            var thumb = null;
+            if (obj.costumes && obj.costumes.length) {
+                var c = obj.costumes[obj.currentCostumeIndex || 0] || obj.costumes[0];
+                thumb = c && (c.baseLayerMD5 || c.md5);
+            }
+            targets.push({
+                name: obj.objName || (isStage ? '舞台' : '角色'),
+                isStage: !!isStage,
+                blocks: blocks,
+                scripts: scripts,
+                scriptCount: scripts.length,
+                thumb: thumb
+            });
+        }
+        addTarget(json, true);
+        var children = json.children || [];
+        for (var i = 0; i < children.length; i++) addTarget(children[i], false);
+        return {targets: targets, zip: null};
+    }
+
+    async function handleFile (file) {
+        if (!file) return;
+        var ext = extOf(file.name);
+        setStatus('正在解析 ' + file.name + ' …');
+        $('sb-warn').hidden = true;
+        try {
+            var result;
+            if (ext === 'sb3') result = await parseSb3(file);
+            else if (ext === 'rj') result = await parseRj(file);
+            else if (ext === 'sb2' || ext === 'json') result = await parseSb2(file);
+            else if (ext === 'sb') {
+                $('sb-warn').hidden = false;
+                setStatus('');
+                showError('.sb 是 Scratch 1.x 二进制格式，浏览器无法直接解析，请转换为 sb2/sb3。');
+                return;
+            } else {
+                showError('不支持的文件格式: .' + ext);
+                return;
+            }
+            state.targets = result.targets;
+            state.zip = result.zip;
+            state.selected = -1;
+            renderSpriteCards();
+            $('sprites').classList.remove('hidden');
+            $('scripts').classList.add('hidden');
+            $('script-list').innerHTML = '';
+            setStatus('已解析 ' + state.targets.length + ' 个角色/舞台，共 ' +
+                state.targets.reduce(function (s, t) { return s + t.scriptCount; }, 0) + ' 段积木链。');
+        } catch (e) {
+            showError('解析失败: ' + (e && e.message ? e.message : String(e)));
+        }
+    }
+
+    // ---- sprite cards ----
+    function renderSpriteCards () {
+        var grid = $('sprite-grid');
+        grid.innerHTML = '';
+        state.targets.forEach(function (t, i) {
+            var card = document.createElement('div');
+            card.className = 'sprite-card' + (state.selected === i ? ' selected' : '');
+            var thumbHtml;
+            if (t.thumb && state.zip) {
+                var asset = state.zip.file(t.thumb) || state.zip.file('assets/' + t.thumb);
+                if (asset) {
+                    thumbHtml = '<img class="sprite-thumb" alt="" data-asset="' + BlocksToXml.esc(t.thumb) + '">';
+                } else {
+                    thumbHtml = placeholder();
+                }
+            } else {
+                thumbHtml = placeholder();
+            }
+            card.innerHTML = thumbHtml +
+                '<div class="sprite-name">' + BlocksToXml.esc(t.name) + '</div>' +
+                '<div class="sprite-meta">' + t.scriptCount + ' 段脚本' + (t.isStage ? ' · 舞台' : '') + '</div>';
+            card.addEventListener('click', function () { selectTarget(i); });
+            grid.appendChild(card);
+        });
+        // async load thumbnails
+        var imgs = grid.querySelectorAll('img[data-asset]');
+        imgs.forEach(function (img) {
+            var name = img.getAttribute('data-asset');
+            var asset = state.zip.file(name) || state.zip.file('assets/' + name);
+            if (!asset) return;
+            asset.async('base64').then(function (b64) {
+                var md = /\.svg$/i.test(name) ? 'image/svg+xml' : 'image/png';
+                img.src = 'data:' + md + ';base64,' + b64;
+            }).catch(function () {});
+        });
+    }
+    function placeholder () {
+        return '<div class="sprite-thumb-placeholder"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="9"/><path d="M8 12h.01M16 12h.01M8 16c1.5 1.5 6.5 1.5 8 0"/></svg></div>';
+    }
+
+    function selectTarget (i) {
+        state.selected = i;
+        renderSpriteCards();
+        var t = state.targets[i];
+        renderScripts(t);
+        $('scripts').classList.remove('hidden');
+        $('scripts').scrollIntoView({behavior: 'smooth', block: 'start'});
+    }
+
+    // ---- render script text + preview ----
+    var copySeq = 0;
+    function renderScripts (target) {
+        var list = $('script-list');
+        list.innerHTML = '';
+        var scripts = target.scripts || [];
+        if (!scripts.length) {
+            list.innerHTML = '<div class="note">该角色没有积木脚本。</div>';
+            return;
+        }
+        scripts.forEach(function (s, i) {
+            var wrap = document.createElement('div');
+            wrap.className = 'script';
+            var head = '<div class="script-head"><span class="idx">脚本 ' + (i + 1) + '</span>' +
+                '<span class="chip">' + BlocksToXml.esc(s.opcode || 'block') + '</span></div>';
+            var id = 'code-' + (++copySeq);
+            var codeBlock = '<div class="code-block">' +
+                '<button class="copy-btn" data-target="' + id + '">复制</button>' +
+                '<pre><code id="' + id + '">' + BlocksToXml.esc(s.xml) + '</code></pre>' +
+                '</div>';
+            var previewId = 'preview-' + copySeq;
+            var preview = '<div class="preview-box" id="' + previewId + '"><span class="preview-loading">预览加载中…</span></div>';
+            wrap.innerHTML = head + codeBlock + preview;
+            list.appendChild(wrap);
+            queuePreview(previewId, s.xml);
+        });
+        bindCopyButtons(list);
+    }
+
+    function bindCopyButtons (scope) {
+        scope.querySelectorAll('.copy-btn').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                var target = document.getElementById(btn.getAttribute('data-target'));
+                if (!target) return;
+                copyText(target.textContent).then(function () {
+                    btn.textContent = '已复制 ✓';
+                    btn.classList.add('copied');
+                    setTimeout(function () { btn.textContent = '复制'; btn.classList.remove('copied'); }, 1500);
+                });
+            });
+        });
+    }
+    function copyText (text) {
+        if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text);
+        return new Promise(function (resolve) {
+            var ta = document.createElement('textarea');
+            ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+            document.body.appendChild(ta); ta.select();
+            try { document.execCommand('copy'); } catch (e) {}
+            document.body.removeChild(ta); resolve();
+        });
+    }
+
+    // ---- Blockly preview (progressive enhancement) ----
+    var blocklyReady = false;
+    var blocklyWorkspace = null;
+    var previewQueue = [];
+    function loadBlockly () {
+        return new Promise(function (resolve) {
+            if (window.Blockly && window.Blockly.Xml) { blocklyReady = true; return resolve(true); }
+            var urls = [
+                'https://cdn.jsdelivr.net/gh/remixwarp/scratch-blocks@main/blockly_compressed_vertical.js',
+                'https://cdn.jsdelivr.net/gh/remixwarp/scratch-blocks@main/blocks_compressed_vertical.js',
+                'https://cdn.jsdelivr.net/gh/remixwarp/scratch-blocks@main/msg/js/en.js'
+            ];
+            var i = 0;
+            function next () {
+                if (i >= urls.length) {
+                    blocklyReady = !!(window.Blockly && window.Blockly.Xml);
+                    return resolve(blocklyReady);
+                }
+                var s = document.createElement('script');
+                s.src = urls[i++];
+                s.onload = next;
+                s.onerror = next;
+                document.head.appendChild(s);
+            }
+            next();
+        });
+    }
+    function ensureWorkspace () {
+        if (blocklyWorkspace) return blocklyWorkspace;
+        var host = document.getElementById('blockly-host');
+        if (!host) {
+            host = document.createElement('div');
+            host.id = 'blockly-host';
+            host.style.cssText = 'position:absolute;left:-10000px;top:0;width:600px;height:400px;';
+            document.body.appendChild(host);
+        }
+        blocklyWorkspace = Blockly.inject(host, {
+            readOnly: true,
+            grid: {spacing: 20, length: 0, colour: '#ccc', snap: false},
+            trashcan: false,
+            scrollbars: false,
+            sounds: false,
+            toolbox: '<xml></xml>'
+        });
+        return blocklyWorkspace;
+    }
+    function queuePreview (boxId, xmlText) {
+        previewQueue.push({boxId: boxId, xml: xmlText});
+        if (!blocklyReady) {
+            loadBlockly().then(function (ok) {
+                if (!ok) { failPreviews(); return; }
+                try { ensureWorkspace(); } catch (e) { failPreviews(); return; }
+                flushPreviews();
+            });
+        } else {
+            flushPreviews();
+        }
+    }
+    function flushPreviews () {
+        var items = previewQueue.splice(0);
+        items.forEach(function (item) {
+            var box = document.getElementById(item.boxId);
+            if (!box) return;
+            try {
+                var dom = Blockly.Xml.textToDom(item.xml);
+                var blocks = dom.getElementsByTagName('block');
+                var svgs = [];
+                for (var i = 0; i < blocks.length; i++) {
+                    var b = Blockly.Xml.domToBlock(blocks[i], blocklyWorkspace);
+                    var root = b.getSvgRoot();
+                    if (!root) continue;
+                    var clone = root.cloneNode(true);
+                    clone.removeAttribute('transform');
+                    clone.setAttribute('transform', 'translate(20, 20)');
+                    svgs.push(clone);
+                }
+                box.innerHTML = '';
+                if (!svgs.length) { box.innerHTML = '<span class="preview-fail">无法预览该脚本。</span>'; return; }
+                var maxW = 0, maxH = 0;
+                svgs.forEach(function (g) {
+                    try {
+                        var bb = g.getBBox ? g.getBBox() : null;
+                        if (bb) { maxW = Math.max(maxW, bb.width + 40); maxH = Math.max(maxH, bb.height + 40); }
+                    } catch (e) {}
+                });
+                var W = Math.max(maxW, 120), H = Math.max(maxH, 60);
+                var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+                svg.setAttribute('width', W);
+                svg.setAttribute('height', H);
+                svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+                svgs.forEach(function (g) { svg.appendChild(g); });
+                box.appendChild(svg);
+                // clear workspace for next
+                try { blocklyWorkspace.clear(); } catch (e) {}
+            } catch (e) {
+                box.innerHTML = '<span class="preview-fail">预览失败：' + BlocksToXml.esc(e && e.message ? e.message : String(e)) + '</span>';
+            }
+        });
+    }
+    function failPreviews () {
+        previewQueue.splice(0).forEach(function (item) {
+            var box = document.getElementById(item.boxId);
+            if (box) box.innerHTML = '<span class="preview-fail">积木预览组件加载失败，文本仍可正常查看与复制。</span>';
+        });
+    }
+
+    // ---- wire up file input / drop zone ----
+    var fileInput = $('file-input');
+    var dz = $('drop-zone');
+    dz.addEventListener('click', function () { fileInput.click(); });
+    fileInput.addEventListener('change', function (e) { handleFile(e.target.files[0]); });
+    ['dragenter', 'dragover'].forEach(function (ev) {
+        dz.addEventListener(ev, function (e) { e.preventDefault(); dz.classList.add('dragover'); });
+    });
+    ['dragleave', 'drop'].forEach(function (ev) {
+        dz.addEventListener(ev, function (e) { e.preventDefault(); dz.classList.remove('dragover'); });
+    });
+    dz.addEventListener('drop', function (e) {
+        if (e.dataTransfer.files && e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+    });
+})();
+
+</script>
+</body>
+</html>
