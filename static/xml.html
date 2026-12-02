@@ -454,6 +454,15 @@ window.SB2_SPECMAP = {"forward:":{"opcode":"motion_movesteps","argMap":[{"type":
                 }
                 var fAttrs = ' name="' + esc(fname) + '"';
                 if (fId != null) fAttrs += ' id="' + esc(fId) + '"';
+                // RW: scratch-blocks 在 domToFieldVariable_ 里用 variabletype 属性
+                // 决定变量类型，缺省为 ''（标量）。LIST / BROADCAST_OPTION 字段分别
+                // 要求 'list' / 'broadcast_msg' 类型；若不声明，变量会被建成 ''，
+                // 随后 FieldVariable.setValue 校验失败，抛
+                // "Variable type doesn't match this field! Type was"（预览失败）。
+                var fVarType = '';
+                if (fname === 'LIST') fVarType = 'list';
+                else if (fname === 'BROADCAST_OPTION') fVarType = 'broadcast_msg';
+                if (fVarType) fAttrs += ' variabletype="' + esc(fVarType) + '"';
                 body += '<field' + fAttrs + '>' + esc(fVal) + '</field>';
             }
         }
