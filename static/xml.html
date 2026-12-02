@@ -862,22 +862,31 @@ window.SB2_SPECMAP = {"forward:":{"opcode":"motion_movesteps","argMap":[{"type":
             return f.async('string').then(function (s) { return JSON.parse(s); });
         }
         var manifest = await readJSON('manifest.json');
-        if (!manifest || manifest.magic !== 'rj' || manifest.format == null) {
+        // RJ_FILE_FORMAT: magic = 'RemixWarp-RJ-Project', format = 'rj'
+        var magicOk = manifest && (manifest.magic === 'RemixWarp-RJ-Project' ||
+            (typeof manifest.magic === 'string' && manifest.magic.indexOf('RJ') >= 0));
+        var fmtOk = manifest && (manifest.format === 'rj' || manifest.format === 'rj-project');
+        if (!magicOk && fmtOk) magicOk = true; // 兼容只写 format 的版本
+        if (!magicOk || !fmtOk) {
             if (zip.file('project.json')) return parseSb3(file);
             throw new Error('无法识别的 rj 容器');
         }
-        var targetsTable = await readJSON('targets.json');
+        // 名称表位于 tables/ 目录，角色表结构为 {count, items:[...]}
+        var targetsTable = await readJSON('tables/targets.json');
+        if (!targetsTable) targetsTable = await readJSON('targets.json'); // 兼容旧布局
+        var list = targetsTable && (Array.isArray(targetsTable) ? targetsTable :
+            (targetsTable.items || targetsTable.targets || [])) || [];
         var targets = [];
-        var list = Array.isArray(targetsTable) ? targetsTable : (targetsTable && targetsTable.targets || []);
         for (var i = 0; i < list.length; i++) {
             var meta = list[i];
-            var id = meta.id != null ? meta.id : i;
+            var id = meta.index != null ? meta.index : (meta.id != null ? meta.id : i);
             var blocks = {};
             var bj = await readJSON('blocks/' + id + '.json');
             if (bj && bj.blocks) blocks = bj.blocks;
             else if (bj && typeof bj === 'object') blocks = bj;
             if (!Object.keys(blocks).length) {
-                var pb = await readJSON('blocks/' + id + '.prebuilt.json');
+                var pb = await readJSON('blocks/prebuilt/' + id + '.json');
+                if (!pb) pb = await readJSON('blocks/' + id + '.prebuilt.json'); // 兼容旧布局
                 if (pb && pb.blocks) blocks = pb.blocks;
             }
             var scripts = BlocksToXml.targetBlocksToXml(blocks).scripts;
@@ -1297,6 +1306,12 @@ window.SB2_SPECMAP = {"forward:":{"opcode":"motion_movesteps","argMap":[{"type":
             if (window.Blockly && window.Blockly.Xml) {
                 fetchZhMsg().then(function (obj) {
                     applyZhMsg(obj);
+                    // 确保基础块定义存在（幂等，通过探测 math_number）
+                    if (!Blockly.Blocks.math_number) {
+                        return loadScript(BASE + 'blocks_compressed.js');
+                    }
+                    return null;
+                }).then(function () {
                     blocklyReady = true; resolve(true);
                 });
                 return;
@@ -1308,6 +1323,10 @@ window.SB2_SPECMAP = {"forward:":{"opcode":"motion_movesteps","argMap":[{"type":
             }).then(function (obj) {
                 if (obj === null) return false; // 核心加载失败
                 applyZhMsg(obj);
+                // 先加载基础块定义(math_number/text/operator 等 shadow 值块)，
+                // 它们不在 blocks_compressed_vertical.js 中；缺失会导致字段红块/文字错位。
+                return loadScript(BASE + 'blocks_compressed.js');
+            }).then(function () {
                 return loadScript(BASE + 'blocks_compressed_vertical.js');
             }).then(function (ok) {
                 blocklyReady = !!(ok && window.Blockly && window.Blockly.Xml);
