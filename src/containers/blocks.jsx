@@ -343,6 +343,11 @@ class Blocks extends React.Component {
         // Monkey-patch ScratchBlockComment for hat reminder features
         const ScratchBlockComment = this.ScratchBlocks.ScratchBlockComment;
         const ScratchBubble = this.ScratchBlocks.ScratchBubble;
+        // Fix: 下面的 monkey-patch 里 `this` 是 ScratchBlockComment 实例（scratch-blocks
+        // 对象），没有 React 的 props。原先在 createEditor_ 内访问 this.props.intl 会抛
+        // TypeError，导致右键“添加注释”时气泡 DOM 创建失败（注释对象已建但气泡不显示）。
+        // 这里在 React 组件作用域捕获 intl，供闭包使用。
+        const hatCommentIntl = this.props.intl;
         if (ScratchBlockComment && !ScratchBlockComment.prototype._hatReminderPatched) {
             ScratchBlockComment.prototype._hatReminderPatched = true;
 
@@ -368,7 +373,7 @@ class Blocks extends React.Component {
                         buttonDiv.style.cssText = 'margin: 4px 12px 8px; text-align: right;';
                         const clearBtn = document.createElementNS(HTML_NS, 'button');
                         clearBtn.className = 'sc-clear-btn';
-                        clearBtn.textContent = this.props.intl ? this.props.intl.formatMessage(messages.commentClearBtn) : 'Clear';
+                        clearBtn.textContent = hatCommentIntl ? hatCommentIntl.formatMessage(messages.commentClearBtn) : 'Clear';
                         clearBtn.style.cssText = 'padding: 2px 10px; font-size: 12px; cursor: pointer; border: none; background: #ff8c1a; color: white; border-radius: 4px;';
                         const statusSpan = document.createElementNS(HTML_NS, 'span');
                         statusSpan.className = 'sc-clear-status';
@@ -399,7 +404,7 @@ class Blocks extends React.Component {
                                 // Show status notification in the bottom-right area
                                 // (same area used for real-time collaboration info)
                                 if (this.clearStatusSpan_) {
-                                    this.clearStatusSpan_.textContent = this.props.intl ? this.props.intl.formatMessage(messages.commentCleared) : 'Cleared';
+                                    this.clearStatusSpan_.textContent = hatCommentIntl ? hatCommentIntl.formatMessage(messages.commentCleared) : 'Cleared';
                                     this.clearStatusSpan_.style.display = 'inline';
                                     if (this._clearStatusTimer) {
                                         clearTimeout(this._clearStatusTimer);
