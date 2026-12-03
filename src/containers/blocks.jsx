@@ -40,6 +40,7 @@ import {updateMetrics} from '../reducers/workspace-metrics';
 import {isTimeTravel2020} from '../reducers/time-travel';
 
 import installSystemClipboardForBlocks from '../lib/mw/system-clipboard.js';
+import {AESettings} from '../lib/settings.js';
 
 import {
     activateTab,
@@ -488,7 +489,11 @@ class Blocks extends React.Component {
                 },
                 oneBasedIndex: true,
                 comments: true,
-                sounds: SettingsStore.getAddonEnabled('editor-sounds')
+                sounds: SettingsStore.getAddonEnabled('editor-sounds'),
+                // RW: 幽灵积木代码补全配置（开关默认开启，读自高级设置）
+                ghostCompletion: {
+                    enabled: AESettings.get('EnableGhostCompletion') !== false
+                }
             },
             Blocks.defaultOptions
         );
@@ -496,6 +501,12 @@ class Blocks extends React.Component {
         const startTime = performance.now();
         try {
             this.workspace = this.ScratchBlocks.inject(this.blocks, workspaceConfig);
+            // RW: 初始化幽灵积木补全系统（Blockly.GhostCompletion 由 scratch-blocks 提供）
+            try {
+                if (this.ScratchBlocks.GhostCompletion && this.ScratchBlocks.GhostCompletion.install) {
+                    this.ScratchBlocks.GhostCompletion.install();
+                }
+            } catch (gcErr) { /* 补全系统不可用时静默降级 */ }
         } catch (injectError) {
             // ScratchBlocks.inject() can fail if the DOM container is in an
             // unexpected state (e.g. resized to 0x0 while the tab was hidden,
