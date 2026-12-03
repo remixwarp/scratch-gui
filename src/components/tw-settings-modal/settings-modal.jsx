@@ -403,6 +403,16 @@ const messages = defineMessages({
         description: 'EnableCommandPalette help',
         id: 'tw.settingsModal.enablecommandpalettehelp'
     },
+    enableghostcompletion: {
+        defaultMessage: '积木代码补全（实验性）',
+        description: 'EnableGhostCompletion label',
+        id: 'tw.settingsModal.enableghostcompletion'
+    },
+    enableghostcompletionhelp: {
+        defaultMessage: '在积木链下方以幽灵积木形式智能补全后续脚本。按 Tab/Enter 接受并还原插入，← → 或 A D 切换多个候选，Esc 取消。补全框使用当前编辑器主题主色。默认开启。',
+        description: 'EnableGhostCompletion help',
+        id: 'tw.settingsModal.enableghostcompletionhelp'
+    },
     customdefaultsprite: {
         defaultMessage: '自定义默认角色（需刷新）',
         description: 'Custom default sprite label',
@@ -1015,6 +1025,21 @@ const EnableCommandPalette = props => (
         help={
             <FormattedMessage
                 {...messages.enablecommandpalettehelp}
+            />
+        }
+    />
+);
+const EnableGhostCompletion = props => (
+    <BooleanSetting
+        {...props}
+        label={
+            <FormattedMessage
+                {...messages.enableghostcompletion}
+            />
+        }
+        help={
+            <FormattedMessage
+                {...messages.enableghostcompletionhelp}
             />
         }
     />
@@ -2529,6 +2554,13 @@ const pageConfigurations = {
                         props: props => ({
                             value: AEsettings.get('enableCommandPalette') !== false,
                             onChange: (e) => { AEsettings.set("enableCommandPalette", e.target.checked); notifySettingsChange(); location.reload(); }
+                        })
+                    },
+                    {
+                        component: EnableGhostCompletion,
+                        props: props => ({
+                            value: AEsettings.get('EnableGhostCompletion') !== false,
+                            onChange: (e) => { AEsettings.set("EnableGhostCompletion", e.target.checked); notifySettingsChange(); location.reload(); }
                         })
                     },
                     {
