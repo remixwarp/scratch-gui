@@ -362,6 +362,11 @@ const installSystemClipboardForBlocks = (ScratchBlocks, vm) => {
             if (!option || typeof option.callback !== 'function' || !block || block.isComment === true) {
                 return option;
             }
+            // 「复制」→「复制并粘贴」：duplicate 会把积木复制到旁边并写系统剪贴板，
+            // 语义就是复制并粘贴。打标记以便右键菜单追加纯「复制」项。
+            option.text = getFormattedMessage('mw.clipboard.copyAndPaste', '复制并粘贴');
+            option.__rwDuplicateForBlock = true;
+            option.__rwBlock = block;
             const originalCallback = option.callback;
             option.callback = function (...args) {
                 try {
@@ -519,6 +524,29 @@ const installSystemClipboardForBlocks = (ScratchBlocks, vm) => {
         const originalContextMenuShow = ContextMenu.show;
         ContextMenu.show = function (e, menuOptions, rtl, opt_workspace) {
             const target = resolveWorkspaceMenuTarget(e);
+            // 积木右键：duplicate 项之后追加「复制」——只把该积木 XML 写入系统剪贴板，
+            // 不拖动、不新建，配合右键「粘贴」实现跨编辑器粘贴。
+            if (menuOptions && Array.isArray(menuOptions)) {
+                const dupIdx = menuOptions.findIndex(o => o && o.__rwDuplicateForBlock);
+                if (dupIdx >= 0) {
+                    const dupOption = menuOptions[dupIdx];
+                    // 通过 prototype 上的 block 引用拿不到时，改用 currentBlock
+                    menuOptions.splice(dupIdx + 1, 0, {
+                        text: getFormattedMessage('mw.clipboard.copy', '复制'),
+                        enabled: true,
+                        callback: () => {
+                            const blk = (ScratchBlocks.ContextMenu && ScratchBlocks.ContextMenu.currentBlock) ||
+                                (dupOption && dupOption.__rwBlock);
+                            if (!blk || !ScratchBlocks.Xml) return;
+                            try {
+                                writeBlocksToSystemClipboard(
+                                    rememberBlockPayload(ScratchBlocks.Xml.blockToDom(blk, true))
+                                );
+                            } catch (err) { /* ignore */ }
+                        }
+                    });
+                }
+            }
             if (target && menuOptions && hasBlockClipboard()) {
                 menuOptions.push({
                     text: getFormattedMessage('mw.clipboard.paste', '粘贴'),
@@ -551,6 +579,36 @@ const installSystemClipboardForBlocks = (ScratchBlocks, vm) => {
                 })
                 .catch(() => {});
         });
+    }
+
+    /* ---------------- 新开编辑器：系统剪贴板有合法 XML 即可还原 ---------------- */
+    if (typeof window !== 'undefined') {
+        const restoreFromSystemClipboard = () => {
+            if (!canReadText()) return;
+            navigator.clipboard.readText()
+                .then(text => {
+                    if (!text) return;
+                    const parsed = parseClipboardTextToBlockXml(text);
+                    if (!parsed || !parsed.xml) return;
+                    // 同步本地记录，使右键「粘贴」也可用
+                    copiedBlockText = text;
+                    copiedBlockMeta = parsed.meta;
+                    saveBlockClipboard(text);
+                    // 还原到主工作区（按载荷坐标/补装扩展）
+                    const ws = ScratchBlocks.mainWorkspace;
+                    if (!ws || ws.options && ws.options.readOnly) return;
+                    ensureExtensionsLoaded(vm, parsed.meta).then(() => {
+                        try {
+                            ScratchBlocks.Events.setGroup(true);
+                            ws.paste(parsed.xml);
+                        } catch (err) { /* ignore */ }
+                        finally { ScratchBlocks.Events.setGroup(false); }
+                    });
+                })
+                .catch(() => {});
+        };
+        // 延时等主工作区注入完成后检测一次
+        setTimeout(restoreFromSystemClipboard, 1500);
     }
 
     /* ---------------- 拖拽：跨窗口落板（不写系统剪贴板） ---------------- */
