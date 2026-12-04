@@ -74,7 +74,6 @@ import { openReadme } from '../../reducers/modals.js';
 // load. Lazy-loading them removes their code (and transitive dependencies)
 // from the main bundle, shrinking the first-paint JavaScript payload.
 const TWSettingsModal = React.lazy(() => import('../../containers/tw-settings-modal.jsx'));
-const CompletionTab = React.lazy(() => import('../../components/completion-tab/completion-tab.jsx'));
 const TWCustomExtensionModal = React.lazy(() => import('../../containers/tw-custom-extension-modal.jsx'));
 const TWFontsModal = React.lazy(() => import('../../containers/tw-fonts-modal.jsx'));
 const MWAssetsModal = React.lazy(() => import('../../containers/mw-assets-modal.jsx'));
@@ -317,8 +316,7 @@ import {
     Blocks as BlocksIcon,
     PaintbrushVertical as CostumesIcon,
     Volume2 as SoundsIcon,
-    PackagePlus as ExtensionIcon,
-    WandSparkles as CompletionIcon
+    PackagePlus as ExtensionIcon
 } from 'lucide-react';
 
 const getFullscreenBackgroundColor = () => {
@@ -1529,7 +1527,6 @@ const GUIComponent = props => {
     };
     
     const [canShowReadme, setCanShowReadme] = useState(false);
-    const [ghostCompletionEnabled, setGhostCompletionEnabled] = useState(() => AESettings.get('EnableGhostCompletion') !== false);
     if (children) {
         return <Box {...componentProps}>{children}</Box>;
     }
@@ -2172,17 +2169,6 @@ const GUIComponent = props => {
                                             />
                                         )}
                                     </Tab>
-                                    {ghostCompletionEnabled &&
-                                        <Tab className={tabClassNames.tab} title={intl.formatMessage({defaultMessage: '代码补全', id: 'mw.completion.tab'})}>
-                                            <CompletionIcon size={20} />
-                                            {!vscodeLayout && (
-                                                <FormattedMessage
-                                                    defaultMessage="代码补全"
-                                                    description="Code completion rules tab"
-                                                    id="mw.completion.tab"
-                                                />
-                                            )}
-                                        </Tab>}
                                     {canShowReadme &&
                                         <button
                                             className={styles.readmeButton}
@@ -2285,12 +2271,6 @@ const GUIComponent = props => {
                                 <TabPanel className={tabClassNames.tabPanel}>
                                     {soundsTabVisible ? <SoundTab vm={vm} /> : null}
                                 </TabPanel>
-                                {ghostCompletionEnabled &&
-                                    <TabPanel className={tabClassNames.tabPanel}>
-                                        <React.Suspense fallback={null}>
-                                            <CompletionTab />
-                                        </React.Suspense>
-                                    </TabPanel>}
                             </Tabs>
                             {backpackVisible ? (
                                 <Backpack host={backpackHost} />

@@ -32,6 +32,7 @@ import StylePreview from './style-preview.jsx';
 import FrostedGlassPage from './frosted-glass-page.jsx';
 import LoadingScreenPage from './loading-screen-page.jsx';
 import PixelThemePage from './pixel-theme-page.jsx';
+import CompletionTab from '../completion-tab/completion-tab.jsx';
 import SettingsStore from '../../addons/settings-store-singleton.js';
 import MenuBarLayoutSetting from './menu-bar-layout.jsx';
 import ActivityBarLayoutSetting from './activity-bar-layout.jsx';
@@ -45,7 +46,7 @@ import {
     getDefaultBranch, setDefaultBranch, getAutoCommit, setAutoCommit
 } from '../../lib/git/config.js';
 
-import {Settings, Zap, Code, RotateCcw, ChevronDown, Blocks, Palette, PanelTop, PanelLeft, PanelBottom, Bug, GitBranch, Variable, Upload, Search, PanelsTopLeft, Droplets, Hourglass, Plus, X} from 'lucide-react';
+import {Settings, Zap, Code, RotateCcw, ChevronDown, Blocks, Palette, PanelTop, PanelLeft, PanelBottom, Bug, GitBranch, Variable, Upload, Search, PanelsTopLeft, Droplets, Hourglass, Plus, X, WandSparkles as CompletionIcon} from 'lucide-react';
 
 const BufferedInput = BufferedInputHOC(Input);
 
@@ -3225,6 +3226,8 @@ const SettingsRouter = ({view, ...handlers}) => {
         return <ExperimentalPage {...handlers} />;
     case 'ae':
         return <AEPAGE {...handlers} />;
+    case 'completion':
+        return <CompletionTab />;
     default:
         return null;
     }
@@ -3560,7 +3563,12 @@ class SettingsModalComponent extends React.Component {
                         id: 'ae',
                         label: intl.formatMessage({id: 'tw.settingsModal.ae', defaultMessage: 'AE 设置'}),
                         icon: Code
-                    }
+                    },
+                    ...(AESettings.get('EnableGhostCompletion') !== false ? [{
+                        id: 'completion',
+                        label: intl.formatMessage({id: 'mw.completion.tab', defaultMessage: '代码补全'}),
+                        icon: CompletionIcon
+                    }] : [])
                 ]
             }
         ];
