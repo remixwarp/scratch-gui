@@ -1,12 +1,15 @@
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import PropTypes from 'prop-types';
 import {makeT} from '../../lib/mw/mw-l10n.js';
 import ScratchBlocks from '@remixwarp/scratch-blocks';
+import JSZip from 'jszip';
 import Modal from '../../containers/windowed-modal.jsx';
 import {
     Search as SearchIcon, Plus as PlusIcon, Pencil as EditIcon,
     Trash2 as DeleteIcon, Check as CheckIcon, X as CloseIcon,
-    Power as PowerIcon, RotateCcw as ResetIcon
+    Power as PowerIcon, RotateCcw as ResetIcon,
+    Download as ExportIcon, Upload as ImportIcon,
+    ChevronLeft as PrevIcon, ChevronRight as NextIcon
 } from 'lucide-react';
 
 const T = makeT({
@@ -24,21 +27,32 @@ const T = makeT({
     dlgTitle: {en: 'Completion Rule', 'zh-cn': '补全规则编辑', geng: '改补全规则嗷', wenyan: '訂補全之則'},
     addTitle: {en: 'Add Rule', 'zh-cn': '添加补全规则', geng: '加补全规则嗷', wenyan: '增補全之則'},
     detectXml: {en: 'Detected blocks XML (paste)', 'zh-cn': '检测到的积木 XML（粘贴）', geng: '贴检测到的积木 XML 嗷', wenyan: '所測之積木'},
-    applyXml: {en: 'Completed blocks XML (paste)', 'zh-cn': '补全后的积木 XML（粘贴）', geng: '贴补全后的积木 XML 嗷', wenyan: '既補之積木'},
+    applyXml: {en: 'Completion XML (paste, multiple allowed)', 'zh-cn': '补全后的积木 XML（可粘贴多个）', geng: '贴补全后的积木 XML 嗷，可多个', wenyan: '既補之積木'},
     titleField: {en: 'Title', 'zh-cn': '名称', geng: '叫啥嗷', wenyan: '名'},
     preview: {en: 'Completion preview', 'zh-cn': '补全预览', geng: '预览嗷', wenyan: '預覽'},
-    mode: {en: 'Mode', 'zh-cn': '方式', geng: '咋整嗷', wenyan: '法'},
     autoMode: {en: 'Auto-detected', 'zh-cn': '自动识别', geng: '自动认出来嗷', wenyan: '自動識'},
     save: {en: 'Save', 'zh-cn': '保存', geng: '存了嗷', wenyan: '存'},
     cancel: {en: 'Cancel', 'zh-cn': '取消', geng: '算了嗷', wenyan: '罷'},
     empty: {en: 'No matching rules', 'zh-cn': '没有匹配的规则', geng: '木有嗷', wenyan: '無'},
     confirmDel: {en: 'Delete this rule?', 'zh-cn': '确定删除这条规则？', geng: '真删嗷？', wenyan: '確刪？'},
     badXml: {en: 'Invalid XML, please check', 'zh-cn': 'XML 无法解析，请检查', geng: 'XML 坏掉了嗷', wenyan: 'XML 不正'},
-    hint: {en: 'Paste both snippets; mode auto-detected (same first block = apply on block, otherwise insert).',
-        'zh-cn': '粘贴两段积木 XML；自动识别方式（首块相同=在原积木上套用，否则=插入）。',
-        geng: '贴两段 XML 嗷，首块一样就贴上去，不然就插进去', wenyan: '貼二XML，首塊同則易，異則補入。'},
+    hint: {en: 'Paste detected XML and one or more completion XML snippets; mode auto-detected.',
+        'zh-cn': '粘贴检测到的积木与一个或多个补全 XML；自动识别补全方式。',
+        geng: '贴检测积木与一堆补全 XML 嗷，方式自动认', wenyan: '貼所測與數補全之XML。'},
     restore: {en: 'Restore defaults', 'zh-cn': '恢复内置规则', geng: '还原嗷', wenyan: '復舊'},
-    confirmRestore: {en: 'Restore all built-in rules? Custom rules are kept.', 'zh-cn': '恢复所有内置规则？自定义规则会保留。', geng: '还原内置规则嗷？自定义的留着', wenyan: '復舊則，自定者存。'}
+    confirmRestore: {en: 'Restore all built-in rules? Custom rules are kept.', 'zh-cn': '恢复所有内置规则？自定义规则会保留。', geng: '还原内置规则嗷？自定义的留着', wenyan: '復舊則，自定者存。'},
+    addVariant: {en: 'Add another completion', 'zh-cn': '再加一个补全', geng: '再加一个补全嗷', wenyan: '增一補全'},
+    removeVariant: {en: 'Remove this completion', 'zh-cn': '移除这个补全', geng: '去掉这个补全嗷', wenyan: '去一補全'},
+    export: {en: 'Export all (.rjx)', 'zh-cn': '导出全部（.rjx）', geng: '全导出嗷', wenyan: '盡出'},
+    import: {en: 'Import (.rjx)', 'zh-cn': '导入（.rjx）', geng: '导入嗷', wenyan: '盡入'},
+    confirmImport: {en: 'Replace all rules with imported ones?', 'zh-cn': '用导入的规则替换现有全部规则？', geng: '用导入的替换全部嗷？', wenyan: '以所入盡替之？'},
+    importOk: {en: 'Imported {n} rules', 'zh-cn': '已导入 {n} 条规则', geng: '导入了 {n} 条嗷', wenyan: '入 {n} 則'},
+    importFail: {en: 'Import failed: invalid .rjx', 'zh-cn': '导入失败：不是有效的 .rjx', geng: '导入失败嗷，不是有效的 rjx', wenyan: '入敗，非正 rjx'},
+    exportOk: {en: 'Exported', 'zh-cn': '已导出', geng: '导出了嗷', wenyan: '已出'},
+    completion: {en: 'completion', 'zh-cn': '补全', geng: '补全嗷', wenyan: '補全'},
+    variants: {en: ' variants', 'zh-cn': ' 个补全', geng: ' 个补全嗷', wenyan: ' 補全'},
+    prev: {en: 'Previous', 'zh-cn': '上一个', geng: '上一个嗷', wenyan: '前'},
+    next: {en: 'Next', 'zh-cn': '下一个', geng: '下一个嗷', wenyan: '後'}
 });
 
 const KEY = 'rw:completion-rules';
@@ -47,12 +61,25 @@ const DISABLED_KEY = 'rw:completion-rules-disabled';
 function gc () {
     return ScratchBlocks && ScratchBlocks.GhostCompletion;
 }
-// 首次进入若本地无规则，主动触发补全系统写入内置规则（getRules 内部会 loadRules 初始化）
+function normalizeRule (r) {
+    if (!r) return r;
+    if (!Array.isArray(r.applyXmls) || !r.applyXmls.length) {
+        r.applyXmls = r.applyXml ? [r.applyXml] : [];
+    }
+    if (!r.applyXml && r.applyXmls.length) r.applyXml = r.applyXmls[0];
+    return r;
+}
+function isObsolete (r) {
+    return !!r && (r.libid === 'LIB-016' || /花纹绘制循环/.test(r.title || ''));
+}
+// 首次进入若本地无规则，主动触发补全系统写入内置规则并做迁移
 function ensureSeeded () {
     let raw = null;
     try { raw = localStorage.getItem(KEY); } catch (e) {}
-    if (!raw && gc() && typeof gc().getRules === 'function') {
+    if (gc() && typeof gc().getRules === 'function') {
         try { gc().getRules(); } catch (e) {}
+    } else if (!raw) {
+        // 补全系统尚未 install，等待其初始化
     }
 }
 function loadRules () {
@@ -62,10 +89,21 @@ function loadRules () {
         const raw = localStorage.getItem(KEY);
         if (raw) rules = JSON.parse(raw) || [];
     } catch (e) { /* ignore */ }
+    let cleaned = [], changed = false;
+    for (const r of rules) {
+        if (isObsolete(r)) { changed = true; continue; }
+        const before = Array.isArray(r.applyXmls) ? r.applyXmls.length : -1;
+        normalizeRule(r);
+        if (before !== r.applyXmls.length) changed = true;
+        cleaned.push(r);
+    }
+    if (changed) {
+        try { localStorage.setItem(KEY, JSON.stringify(cleaned)); } catch (e) {}
+    }
     let disabled = {};
     try { disabled = JSON.parse(localStorage.getItem(DISABLED_KEY) || '{}') || {}; } catch (e) {}
-    rules.forEach(r => { r.enabled = !disabled[r.id]; });
-    return rules;
+    cleaned.forEach(r => { r.enabled = !disabled[r.id]; });
+    return cleaned;
 }
 function persist (rules) {
     const disabled = {};
@@ -83,20 +121,27 @@ function firstOpcode (xml) {
     const m = String(xml).match(/<block[^>]*\btype="([^"]+)"/);
     return m ? m[1] : '';
 }
-function opcodesOf (xml) {
+function opcodesOf (xmlList) {
     const out = [];
+    const list = Array.isArray(xmlList) ? xmlList : [xmlList];
     const re = /<block[^>]*\btype="([^"]+)"/g;
-    let m;
-    while ((m = re.exec(String(xml || ''))) && out.length < 14) out.push(m[1]);
+    for (const xml of list) {
+        let m;
+        while ((m = re.exec(String(xml || ''))) && out.length < 20) {
+            if (out.indexOf(m[1]) < 0) out.push(m[1]);
+        }
+    }
     return out;
 }
 function detectMode (detectXml, applyXml) {
     const a = firstOpcode(detectXml), b = firstOpcode(applyXml);
     return (a && b && a === b) ? 'replace' : 'insert';
 }
-function getPreviewDataUrl (xml, ghost) {
+function getPreviewDataUrl (detectXml, applyXml) {
     try {
-        if (gc() && typeof gc().previewDataUrl === 'function') return gc().previewDataUrl(xml, ghost);
+        if (gc() && typeof gc().previewDataUrl === 'function') {
+            return gc().previewDataUrl(detectXml, applyXml, true);
+        }
     } catch (e) { /* ignore */ }
     return '';
 }
@@ -139,16 +184,37 @@ IconBtn.propTypes = {
 function RuleDialog ({initial, onSave, onClose}) {
     const [title, setTitle] = useState(initial ? initial.title : '');
     const [detectXml, setDetectXml] = useState(initial ? (initial.detectXml || '') : '');
-    const [applyXml, setApplyXml] = useState(initial ? (initial.applyXml || '') : '');
+    const [applyXmls, setApplyXmls] = useState(
+        initial ? (Array.isArray(initial.applyXmls) && initial.applyXmls.length
+            ? initial.applyXmls.slice() : [initial.applyXml || '']) : ['']);
+    const [variant, setVariant] = useState(0);
     const [auto, setAuto] = useState(true);
     const [err, setErr] = useState('');
-    const mode = auto ? detectMode(detectXml, applyXml) : (initial ? initial.mode : 'replace');
 
-    const preview = useMemo(() => getPreviewDataUrl(applyXml, mode === 'replace'), [applyXml, mode]);
+    const variants = applyXmls.length ? applyXmls : [''];
+    const safeVariant = Math.min(variant, variants.length - 1);
+    const mode = auto ? detectMode(detectXml, variants[safeVariant] || '') : (initial ? initial.mode : 'replace');
+
+    // 预览：实心原积木 + 虚线补全积木；每个补全变体一张，可在预览下方左右切换
+    const previews = useMemo(() => variants.map(x => getPreviewDataUrl(detectXml, x)),
+        [detectXml, variants.join('\u0000')]);
+
+    const setVariantXml = (i, value) => {
+        const next = variants.slice(); next[i] = value; setApplyXmls(next);
+    };
+    const addVariant = () => { setApplyXmls(variants.concat([''])); setVariant(variants.length); };
+    const removeVariant = (i) => {
+        if (variants.length <= 1) { setApplyXmls(['']); setVariant(0); return; }
+        const next = variants.slice(); next.splice(i, 1);
+        setApplyXmls(next); setVariant(Math.max(0, Math.min(safeVariant, next.length - 1)));
+    };
 
     const save = () => {
-        if (!applyXml.trim() || !firstOpcode(applyXml)) { setErr(T('badXml', 'Invalid XML')); return; }
-        const a = firstOpcode(applyXml);
+        const cleaned = variants.map(x => String(x || '').trim()).filter(Boolean);
+        if (!cleaned.length || cleaned.some(x => !firstOpcode(x))) {
+            setErr(T('badXml', 'Invalid XML')); return;
+        }
+        const a = firstOpcode(cleaned[0]);
         onSave({
             id: initial ? initial.id : ('custom-' + Date.now().toString(36)),
             libid: initial ? initial.libid : 'CUSTOM',
@@ -156,23 +222,27 @@ function RuleDialog ({initial, onSave, onClose}) {
             label: initial ? initial.label : '自定义',
             opcode: firstOpcode(detectXml) || a,
             mode: mode,
-            ops: opcodesOf(applyXml),
+            ops: opcodesOf(cleaned),
             detectXml: detectXml.trim() || ('<block xmlns="http://www.w3.org/1999/xhtml" type="' + a + '"></block>'),
-            applyXml: applyXml.trim(),
+            applyXml: cleaned[0],
+            applyXmls: cleaned,
             builtin: initial ? initial.builtin : false,
             enabled: true
         });
     };
+
+    const previewSrc = previews[safeVariant];
+    const hasSwitch = variants.length > 1;
 
     return (
         <Modal
             id="completionRuleDialog"
             contentLabel={initial ? T('dlgTitle', 'Completion Rule') : T('addTitle', 'Add Rule')}
             onRequestClose={onClose}
-            width={620}
-            height={560}
-            minWidth={420}
-            minHeight={360}
+            width={640}
+            height={620}
+            minWidth={440}
+            minHeight={420}
         >
             <div style={{display: 'flex', flexDirection: 'column', height: '100%', boxSizing: 'border-box', color: C.fg}}>
                 <div style={{flex: 1, overflow: 'auto', padding: 12}}>
@@ -183,9 +253,19 @@ function RuleDialog ({initial, onSave, onClose}) {
                     <textarea style={S.textarea} value={detectXml} onChange={e => setDetectXml(e.target.value)}
                         placeholder='<block type="event_whenflagclicked">…</block>' />
 
-                    <label style={S.label}>{T('applyXml', 'Completed blocks XML')}</label>
-                    <textarea style={{...S.textarea, minHeight: 110}} value={applyXml} onChange={e => setApplyXml(e.target.value)}
-                        placeholder='<block type="event_whenflagclicked">…</block>' />
+                    <label style={S.label}>{T('applyXml', 'Completion XML')}</label>
+                    {variants.map((x, i) => (
+                        <div key={i} style={{display: 'flex', gap: 6, alignItems: 'flex-start', marginBottom: 6}}>
+                            <span style={{...S.variantTag, background: C.accent}}>{i + 1}</span>
+                            <textarea style={{...S.textarea, minHeight: 72, marginTop: 0}}
+                                value={x} onChange={e => setVariantXml(i, e.target.value)}
+                                placeholder='<block type="event_whenflagclicked">…</block>' />
+                            <IconBtn title={T('removeVariant', 'Remove')} onClick={() => removeVariant(i)}>
+                                <CloseIcon size={14} />
+                            </IconBtn>
+                        </div>
+                    ))}
+                    <button style={S.linkBtn} onClick={addVariant}><PlusIcon size={13} /> {T('addVariant', 'Add another completion')}</button>
 
                     <div style={S.modeRow}>
                         <label style={S.radio}>
@@ -193,13 +273,22 @@ function RuleDialog ({initial, onSave, onClose}) {
                             <span style={{...S.modeTag, background: C.accent}}>{mode === 'insert' ? T('insert', 'Insert') : T('replace', 'Apply on block')}</span>
                         </label>
                     </div>
-                    <div style={S.note}>{T('hint', 'Paste both snippets; mode auto-detected.')}</div>
+                    <div style={S.note}>{T('hint', 'Paste detected XML and completions.')}</div>
 
                     <label style={S.label}>{T('preview', 'Completion preview')}</label>
                     <div style={S.previewBox}>
-                        {preview ? <img src={preview} alt="preview" style={{maxWidth: '100%', maxHeight: 200}} /> :
-                            <span style={{opacity: .6}}>{applyXml ? T('badXml', 'Invalid XML') : '—'}</span>}
+                        {previewSrc ? <img src={previewSrc} alt="preview" style={{maxWidth: '100%', maxHeight: 200}} /> :
+                            <span style={{opacity: .6}}>{variants[safeVariant] ? T('badXml', 'Invalid XML') : '—'}</span>}
                     </div>
+                    {hasSwitch && (
+                        <div style={S.switcher}>
+                            <IconBtn title={T('prev', 'Previous')} disabled={safeVariant <= 0}
+                                onClick={() => setVariant(Math.max(0, safeVariant - 1))}><PrevIcon size={14} /></IconBtn>
+                            <span style={S.switchCount}>{safeVariant + 1} / {variants.length} {T('variants', ' variants')}</span>
+                            <IconBtn title={T('next', 'Next')} disabled={safeVariant >= variants.length - 1}
+                                onClick={() => setVariant(Math.min(variants.length - 1, safeVariant + 1))}><NextIcon size={14} /></IconBtn>
+                        </div>
+                    )}
                     {err && <div style={S.err}>{err}</div>}
                 </div>
                 <div style={S.dlgFoot}>
@@ -218,21 +307,27 @@ RuleDialog.propTypes = {
 export default function CompletionTab () {
     const [rules, setRules] = useState(loadRules());
     const [query, setQuery] = useState('');
-    const [editing, setEditing] = useState(null); // null=closed, {rule|null}
+    const [editing, setEditing] = useState(null);
+    const [toast, setToast] = useState('');
+    const fileRef = useRef(null);
 
     const refresh = useCallback(() => setRules(loadRules()), []);
 
     useEffect(() => {
         const h = () => refresh();
         window.addEventListener('rw:completion-rules-changed', h);
-        // 补全系统的 install 走 setTimeout(0)；首次打开页面时可能尚未就绪，
-        // 稍后主动触发一次写入内置规则并刷新，确保列表非空。
         const t = setTimeout(() => { ensureSeeded(); refresh(); }, 120);
         return () => {
             clearTimeout(t);
             window.removeEventListener('rw:completion-rules-changed', h);
         };
     }, [refresh]);
+
+    useEffect(() => {
+        if (!toast) return undefined;
+        const t = setTimeout(() => setToast(''), 2600);
+        return () => clearTimeout(t);
+    }, [toast]);
 
     const filtered = useMemo(() => {
         const q = query.trim().toLowerCase();
@@ -261,10 +356,55 @@ export default function CompletionTab () {
         if (!window.confirm(T('confirmRestore', 'Restore defaults'))) return;
         let builtin = [];
         try {
-            if (gc()) builtin = gc().getRules().filter(r => r.builtin);
+            if (gc()) builtin = gc().getRules().filter(r => r.builtin).map(normalizeRule);
         } catch (e) {}
         const customs = rules.filter(r => !r.builtin);
         commit([...builtin, ...customs]);
+    };
+
+    const exportRjx = async () => {
+        try {
+            const zip = new JSZip();
+            const payload = {
+                format: 'rw-completion-rules',
+                version: 1,
+                exportedAt: new Date().toISOString(),
+                rules: rules.map(r => {
+                    const c = {...r}; delete c.enabled; return c;
+                })
+            };
+            zip.file('rules.json', JSON.stringify(payload, null, 2));
+            const blob = await zip.generateAsync({type: 'blob', compression: 'DEFLATE', compressionOptions: {level: 6}});
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'completion-rules-' + Date.now() + '.rjx';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1500);
+            setToast(T('exportOk', 'Exported'));
+        } catch (e) { setToast(String(e && e.message || e)); }
+    };
+
+    const importRjx = async (file) => {
+        if (!file) return;
+        try {
+            const zip = await JSZip.loadAsync(file);
+            const entry = zip.file('rules.json') || Object.values(zip.files).find(f => !f.dir && /\.json$/i.test(f.name));
+            if (!entry) throw new Error('no rules.json');
+            const text = await entry.async('string');
+            const data = JSON.parse(text);
+            if (!Array.isArray(data) && (!data || data.format !== 'rw-completion-rules')) {
+                throw new Error('bad format');
+            }
+            const incoming = (Array.isArray(data) ? data : data.rules);
+            if (!Array.isArray(incoming)) throw new Error('bad format');
+            if (!window.confirm(T('confirmImport', 'Replace all rules?'))) return;
+            const normalized = incoming.filter(r => !isObsolete(r)).map(r => normalizeRule({...r, enabled: true}));
+            commit(normalized);
+            setToast(T('importOk', 'Imported {n} rules').replace('{n}', String(normalized.length)));
+        } catch (e) { setToast(T('importFail', 'Import failed')); }
     };
 
     return (
@@ -272,6 +412,10 @@ export default function CompletionTab () {
             <div style={S.head}>
                 <strong style={S.hTitle}>{T('title', 'Code Completion Rules')} <span style={S.count}>{rules.length}</span></strong>
                 <div style={{display: 'flex', gap: 6}}>
+                    <IconBtn title={T('export', 'Export .rjx')} onClick={exportRjx}><ExportIcon size={15} /></IconBtn>
+                    <IconBtn title={T('import', 'Import .rjx')} onClick={() => fileRef.current && fileRef.current.click()}><ImportIcon size={15} /></IconBtn>
+                    <input ref={fileRef} type="file" accept=".rjx,application/zip"
+                        style={{display: 'none'}} onChange={e => { importRjx(e.target.files && e.target.files[0]); e.target.value = ''; }} />
                     <IconBtn title={T('restore', 'Restore defaults')} onClick={restore}><ResetIcon size={15} /></IconBtn>
                     <IconBtn title={T('add', 'Add')} tone="primary" onClick={() => setEditing({rule: null})}><PlusIcon size={16} /></IconBtn>
                 </div>
@@ -293,6 +437,9 @@ export default function CompletionTab () {
                         <div style={S.meta}>
                             <span style={S.opcode}>{r.opcode}</span>
                             <span style={S.metaSmall}>{r.libid} · {r.label}</span>
+                            {Array.isArray(r.applyXmls) && r.applyXmls.length > 1 && (
+                                <span style={S.variantCountTag}>×{r.applyXmls.length}</span>
+                            )}
                         </div>
                         <div style={S.cardActions}>
                             <IconBtn title={r.enabled === false ? T('off', 'Disabled') : T('on', 'Enabled')}
@@ -305,6 +452,7 @@ export default function CompletionTab () {
                     </div>
                 ))}
             </div>
+            {toast && <div style={S.toast}>{toast}</div>}
             {editing && <RuleDialog initial={editing.rule} onSave={saveRule} onClose={() => setEditing(null)} />}
         </div>
     );
@@ -312,7 +460,7 @@ export default function CompletionTab () {
 CompletionTab.propTypes = {};
 
 const S = {
-    root: {display: 'flex', flexDirection: 'column', height: '100%', boxSizing: 'border-box', padding: 10, font: '13px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif', color: C.fg},
+    root: {display: 'flex', flexDirection: 'column', height: '100%', boxSizing: 'border-box', padding: 10, font: '13px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif', color: C.fg, position: 'relative'},
     head: {display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8},
     hTitle: {fontSize: 14},
     count: {fontWeight: 400, opacity: .6, marginLeft: 4},
@@ -327,17 +475,25 @@ const S = {
     meta: {display: 'flex', alignItems: 'center', gap: 6, marginTop: 5, flexWrap: 'wrap'},
     opcode: {fontFamily: 'monospace', fontSize: 11, color: C.accent},
     metaSmall: {fontSize: 11, opacity: .65, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap'},
+    variantCountTag: {fontSize: 11, padding: '0 6px', borderRadius: 10, border: `1px solid ${C.tertiary}`, color: C.accent},
     cardActions: {display: 'flex', gap: 6, marginTop: 7},
     label: {display: 'block', margin: '10px 0 4px', fontWeight: 600, fontSize: 12},
     input: {width: '100%', boxSizing: 'border-box', padding: '7px 9px', borderRadius: 6, border: `1px solid ${C.tertiary}`, background: C.secondary, color: 'inherit'},
-    textarea: {width: '100%', boxSizing: 'border-box', padding: 8, borderRadius: 6, border: `1px solid ${C.tertiary}`, background: C.secondary, color: 'inherit', fontFamily: 'monospace', fontSize: 12, minHeight: 66, resize: 'vertical'},
+    textarea: {flex: 1, boxSizing: 'border-box', padding: 8, borderRadius: 6, border: `1px solid ${C.tertiary}`, background: C.secondary, color: 'inherit', fontFamily: 'monospace', fontSize: 12, minHeight: 66, resize: 'vertical', width: '100%'},
+    variantTag: {flex: '0 0 auto', minWidth: 20, height: 20, borderRadius: 10, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, color: 'var(--ui-modal-header-foreground, #fff)', marginTop: 8},
+    linkBtn: {display: 'inline-flex', alignItems: 'center', gap: 4, marginTop: 4, padding: '4px 2px', border: 'none', background: 'transparent', color: C.accent, fontSize: 12, cursor: 'pointer'},
     modeRow: {display: 'flex', alignItems: 'center', gap: 10, marginTop: 10, flexWrap: 'wrap'},
     radio: {fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 4},
     modeTag: {fontSize: 11, padding: '1px 6px', borderRadius: 10, color: 'var(--ui-modal-header-foreground, #fff)'},
     note: {fontSize: 11, opacity: .7, marginTop: 8},
     previewBox: {border: `1px dashed ${C.tertiary}`, borderRadius: 8, minHeight: 56, padding: 8, background: C.preview, display: 'flex', alignItems: 'center', justifyContent: 'center'},
+    switcher: {display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 6},
+    switchCount: {fontSize: 11, opacity: .8, minWidth: 70, textAlign: 'center'},
     err: {color: '#e53935', fontSize: 12, marginTop: 8},
     dlgFoot: {display: 'flex', gap: 8, justifyContent: 'flex-end', padding: '10px 12px', borderTop: `1px solid ${C.tertiary}`},
     btn: {display: 'inline-flex', alignItems: 'center', gap: 5, border: 'none', background: C.accent, color: 'var(--ui-modal-header-foreground, #fff)', borderRadius: 6, padding: '7px 14px', cursor: 'pointer', fontWeight: 600},
-    btnGhost: {display: 'inline-flex', alignItems: 'center', gap: 5, background: 'transparent', color: C.fg, border: `1px solid ${C.tertiary}`, borderRadius: 6, padding: '7px 14px', cursor: 'pointer'}
+    btnGhost: {display: 'inline-flex', alignItems: 'center', gap: 5, background: 'transparent', color: C.fg, border: `1px solid ${C.tertiary}`, borderRadius: 6, padding: '7px 14px', cursor: 'pointer'},
+    toast: {position: 'absolute', bottom: 8, left: 10, right: 10, padding: '6px 10px', borderRadius: 6, background: C.accent, color: 'var(--ui-modal-header-foreground, #fff)', fontSize: 12, textAlign: 'center'}
 };
+
+export {T};
