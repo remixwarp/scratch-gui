@@ -52,7 +52,11 @@ const T = makeT({
     completion: {en: 'completion', 'zh-cn': '补全', geng: '补全嗷', wenyan: '補全'},
     variants: {en: ' variants', 'zh-cn': ' 个补全', geng: ' 个补全嗷', wenyan: ' 補全'},
     prev: {en: 'Previous', 'zh-cn': '上一个', geng: '上一个嗷', wenyan: '前'},
-    next: {en: 'Next', 'zh-cn': '下一个', geng: '下一个嗷', wenyan: '後'}
+    next: {en: 'Next', 'zh-cn': '下一个', geng: '下一个嗷', wenyan: '後'},
+    matchMode: {en: 'Detection match', 'zh-cn': '补全检测方式', geng: '咋检测嗷', wenyan: '測法'},
+    matchExact: {en: 'Exact (XML incl. parameters)', 'zh-cn': '完全一致（XML 含参数全匹配）', geng: '一模一样嗷', wenyan: '全同'},
+    matchLoose: {en: 'Same block type (parameters may differ)', 'zh-cn': '参数不同（只要积木类型相同）', geng: '积木一样就行嗷', wenyan: '同類即可'},
+    groups: {en: ' groups', 'zh-cn': ' 组', geng: ' 组嗷', wenyan: ' 組'}
 });
 
 const KEY = 'rw:completion-rules';
@@ -67,10 +71,44 @@ function normalizeRule (r) {
         r.applyXmls = r.applyXml ? [r.applyXml] : [];
     }
     if (!r.applyXml && r.applyXmls.length) r.applyXml = r.applyXmls[0];
+    if (r.matchMode !== 'exact') r.matchMode = 'loose';
     return r;
 }
 function isObsolete (r) {
-    return !!r && (r.libid === 'LIB-016' || /花纹绘制循环/.test(r.title || ''));
+    if (!r) return false;
+    if (r.libid === 'LIB-016' || /花纹绘制循环/.test(r.title || '')) return true;
+    if (r.opcode === 'event_whenbroadcastreceived' || r.libid === 'LIB-006' || r.libid === 'LIB-007') return true;
+    return false;
+}
+// 同「检测到的前置积木」的规则合并为一张卡片；成员规则保留在 members 中
+function groupKey (r) {
+    return (r.libid || 'CUSTOM') + '|' + (r.title || r.id);
+}
+function groupRules (list) {
+    const map = new Map();
+    const order = [];
+    for (const r of list) {
+        const key = groupKey(r);
+        let g = map.get(key);
+        if (!g) {
+            g = {
+                key, id: key, title: r.title, label: r.label, libid: r.libid,
+                opcode: r.opcode, mode: r.mode, matchMode: r.matchMode || 'loose',
+                builtin: !!r.builtin, enabled: true, members: [], applyXmls: [],
+                detectXml: r.detectXml || ''
+            };
+            map.set(key, g); order.push(key);
+        }
+        g.members.push(r);
+        const xmls = (Array.isArray(r.applyXmls) && r.applyXmls.length) ? r.applyXmls : [r.applyXml];
+        for (const x of xmls) if (x && g.applyXmls.indexOf(x) < 0) g.applyXmls.push(x);
+    }
+    for (const key of order) {
+        const g = map.get(key);
+        g.enabled = g.members.some(m => m.enabled !== false);
+        g.applyXml = g.applyXmls[0] || '';
+    }
+    return order.map(key => map.get(key));
 }
 // 首次进入若本地无规则，主动触发补全系统写入内置规则并做迁移
 function ensureSeeded () {
@@ -93,8 +131,9 @@ function loadRules () {
     for (const r of rules) {
         if (isObsolete(r)) { changed = true; continue; }
         const before = Array.isArray(r.applyXmls) ? r.applyXmls.length : -1;
+        const modeBefore = r.matchMode;
         normalizeRule(r);
-        if (before !== r.applyXmls.length) changed = true;
+        if (before !== r.applyXmls.length || modeBefore !== r.matchMode) changed = true;
         cleaned.push(r);
     }
     if (changed) {
@@ -148,7 +187,7 @@ function getPreviewDataUrl (detectXml, applyXml) {
 
 /* 自由窗口：主题全部走 CSS 变量，自动适配明暗主题与 --ui-primary 主色 */
 const C = {
-    accent: 'var(--ui-primary, #75c1c4)',
+    accent: 'var(--ui-primary, #4c97ff)',
     fg: 'var(--ui-modal-foreground, #575e75)',
     panel: 'var(--ui-modal-background, #fff)',
     secondary: 'var(--ui-secondary, rgba(127,127,127,.12))',
@@ -189,6 +228,7 @@ function RuleDialog ({initial, onSave, onClose}) {
             ? initial.applyXmls.slice() : [initial.applyXml || '']) : ['']);
     const [variant, setVariant] = useState(0);
     const [auto, setAuto] = useState(true);
+    const [matchMode, setMatchMode] = useState(initial ? (initial.matchMode || 'loose') : 'loose');
     const [err, setErr] = useState('');
 
     const variants = applyXmls.length ? applyXmls : [''];
@@ -222,6 +262,7 @@ function RuleDialog ({initial, onSave, onClose}) {
             label: initial ? initial.label : '自定义',
             opcode: firstOpcode(detectXml) || a,
             mode: mode,
+            matchMode: matchMode,
             ops: opcodesOf(cleaned),
             detectXml: detectXml.trim() || ('<block xmlns="http://www.w3.org/1999/xhtml" type="' + a + '"></block>'),
             applyXml: cleaned[0],
@@ -267,6 +308,12 @@ function RuleDialog ({initial, onSave, onClose}) {
                     ))}
                     <button style={S.linkBtn} onClick={addVariant}><PlusIcon size={13} /> {T('addVariant', 'Add another completion')}</button>
 
+                    <label style={S.label}>{T('matchMode', 'Detection match')}</label>
+                    <select style={S.input} value={matchMode} onChange={e => setMatchMode(e.target.value)}>
+                        <option value="loose">{T('matchLoose', 'Same block type')}</option>
+                        <option value="exact">{T('matchExact', 'Exact')}</option>
+                    </select>
+
                     <div style={S.modeRow}>
                         <label style={S.radio}>
                             <input type="checkbox" checked={auto} onChange={e => setAuto(e.target.checked)} /> {T('autoMode', 'Auto-detected')}
@@ -277,7 +324,7 @@ function RuleDialog ({initial, onSave, onClose}) {
 
                     <label style={S.label}>{T('preview', 'Completion preview')}</label>
                     <div style={S.previewBox}>
-                        {previewSrc ? <img src={previewSrc} alt="preview" style={{maxWidth: '100%', maxHeight: 200}} /> :
+                        {previewSrc ? <img src={previewSrc} alt="preview" style={{maxWidth: '100%', maxHeight: 200, objectFit: 'contain'}} /> :
                             <span style={{opacity: .6}}>{variants[safeVariant] ? T('badXml', 'Invalid XML') : '—'}</span>}
                     </div>
                     {hasSwitch && (
@@ -329,27 +376,52 @@ export default function CompletionTab () {
         return () => clearTimeout(t);
     }, [toast]);
 
+    const grouped = useMemo(() => groupRules(rules), [rules]);
     const filtered = useMemo(() => {
+        const source = grouped;
         const q = query.trim().toLowerCase();
-        if (!q) return rules;
-        return rules.filter(r =>
+        if (!q) return source;
+        return source.filter(r =>
             (r.title || '').toLowerCase().includes(q) ||
             (r.label || '').toLowerCase().includes(q) ||
             (r.libid || '').toLowerCase().includes(q) ||
             (r.opcode || '').toLowerCase().includes(q) ||
-            (r.ops || []).some(o => o.toLowerCase().includes(q))
+            (r.ops || []).some(o => o.toLowerCase().includes(q)) ||
+            (r.members || []).some(m => (m.ops || []).some(o => o.toLowerCase().includes(q)))
         );
-    }, [rules, query]);
+    }, [grouped, query]);
 
     const commit = (next) => { setRules(next); persist(next); };
-    const toggle = (id) => commit(rules.map(r => r.id === id ? {...r, enabled: r.enabled === false} : r));
-    const remove = (r) => {
+    const toggle = (group) => {
+        const ids = new Set((group.members || [group]).map(m => m.id));
+        const turnOn = group.enabled === false;
+        commit(rules.map(r => ids.has(r.id) ? {...r, enabled: turnOn} : r));
+    };
+    const remove = (group) => {
         if (!window.confirm(T('confirmDel', 'Delete this rule?'))) return;
-        commit(rules.filter(x => x.id !== r.id));
+        const ids = new Set((group.members || [group]).map(m => m.id));
+        commit(rules.filter(x => !ids.has(x.id)));
     };
     const saveRule = (rule) => {
-        const exists = rules.some(x => x.id === rule.id);
-        commit(exists ? rules.map(x => x.id === rule.id ? rule : x) : [rule, ...rules]);
+        const members = editing && editing.members ? editing.members : null;
+        // 多成员合并：保留首成员的 id（不用组键，避免 |/中文 id），enabled 显式取当前组状态
+        const baseId = members && members.length ? members[0].id : rule.id;
+        const enabled = members && members.length ? members.every(m => m.enabled === false) === false : true;
+        const merged = {...rule, id: baseId, enabled};
+        let next;
+        if (members && members.length) {
+            const ids = new Set(members.map(m => m.id));
+            next = []; let placed = false;
+            for (const r of rules) {
+                if (!ids.has(r.id)) { next.push(r); continue; }
+                if (!placed) { next.push(merged); placed = true; }
+            }
+            if (!placed) next.unshift(merged);
+        } else {
+            const exists = rules.some(x => x.id === merged.id);
+            next = exists ? rules.map(x => x.id === merged.id ? merged : x) : [merged, ...rules];
+        }
+        commit(next);
         setEditing(null);
     };
     const restore = () => {
@@ -410,7 +482,7 @@ export default function CompletionTab () {
     return (
         <div style={S.root}>
             <div style={S.head}>
-                <strong style={S.hTitle}>{T('title', 'Code Completion Rules')} <span style={S.count}>{rules.length}</span></strong>
+                <strong style={S.hTitle}>{T('title', 'Code Completion Rules')} <span style={S.count}>{grouped.length}{T('groups', ' groups')}</span></strong>
                 <div style={{display: 'flex', gap: 6}}>
                     <IconBtn title={T('export', 'Export .rjx')} onClick={exportRjx}><ExportIcon size={15} /></IconBtn>
                     <IconBtn title={T('import', 'Import .rjx')} onClick={() => fileRef.current && fileRef.current.click()}><ImportIcon size={15} /></IconBtn>
@@ -426,28 +498,31 @@ export default function CompletionTab () {
             </div>
             <div style={S.list}>
                 {filtered.length === 0 && <div style={S.empty}>{T('empty', 'No matching rules')}</div>}
-                {filtered.map(r => (
-                    <div key={r.id} style={{...S.card, opacity: r.enabled === false ? .5 : 1}}>
+                {filtered.map(g => (
+                    <div key={g.key} style={{...S.card, opacity: g.enabled === false ? .5 : 1}}>
                         <div style={S.cardTop}>
-                            <span style={S.cardTitle}>{r.title}</span>
-                            <span style={{...S.tag, background: r.mode === 'insert' ? 'var(--ui-tertiary, #888)' : C.accent}}>
-                                {r.builtin ? T('builtin', 'Built-in') : T('custom', 'Custom')}
+                            <span style={S.cardTitle}>{g.title}</span>
+                            <span style={{...S.tag, background: g.mode === 'insert' ? 'var(--ui-tertiary, #888)' : C.accent}}>
+                                {g.builtin ? T('builtin', 'Built-in') : T('custom', 'Custom')}
                             </span>
                         </div>
                         <div style={S.meta}>
-                            <span style={S.opcode}>{r.opcode}</span>
-                            <span style={S.metaSmall}>{r.libid} · {r.label}</span>
-                            {Array.isArray(r.applyXmls) && r.applyXmls.length > 1 && (
-                                <span style={S.variantCountTag}>×{r.applyXmls.length}</span>
+                            <span style={S.opcode}>{g.opcode}</span>
+                            <span style={S.metaSmall}>{g.libid} · {g.label}</span>
+                            {g.applyXmls.length > 1 && (
+                                <span style={S.variantCountTag}>×{g.applyXmls.length}</span>
                             )}
+                            {g.matchMode === 'exact' && <span style={S.exactTag}>{T('matchExact', 'Exact')}</span>}
                         </div>
                         <div style={S.cardActions}>
-                            <IconBtn title={r.enabled === false ? T('off', 'Disabled') : T('on', 'Enabled')}
-                                onClick={() => toggle(r.id)} tone={r.enabled === false ? undefined : 'primary'}>
+                            <IconBtn title={g.enabled === false ? T('off', 'Disabled') : T('on', 'Enabled')}
+                                onClick={() => toggle(g)} tone={g.enabled === false ? undefined : 'primary'}>
                                 <PowerIcon size={14} />
                             </IconBtn>
-                            <IconBtn title={T('edit', 'Edit')} onClick={() => setEditing({rule: r})}><EditIcon size={14} /></IconBtn>
-                            <IconBtn title={T('del', 'Delete')} onClick={() => remove(r)}><DeleteIcon size={14} /></IconBtn>
+                            <IconBtn title={T('edit', 'Edit')} onClick={() => setEditing({rule: g, members: g.members})}>
+                                <EditIcon size={14} />
+                            </IconBtn>
+                            <IconBtn title={T('del', 'Delete')} onClick={() => remove(g)}><DeleteIcon size={14} /></IconBtn>
                         </div>
                     </div>
                 ))}
@@ -476,6 +551,7 @@ const S = {
     opcode: {fontFamily: 'monospace', fontSize: 11, color: C.accent},
     metaSmall: {fontSize: 11, opacity: .65, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap'},
     variantCountTag: {fontSize: 11, padding: '0 6px', borderRadius: 10, border: `1px solid ${C.tertiary}`, color: C.accent},
+    exactTag: {fontSize: 11, padding: '0 6px', borderRadius: 10, border: `1px solid ${C.accent}`, color: C.accent},
     cardActions: {display: 'flex', gap: 6, marginTop: 7},
     label: {display: 'block', margin: '10px 0 4px', fontWeight: 600, fontSize: 12},
     input: {width: '100%', boxSizing: 'border-box', padding: '7px 9px', borderRadius: 6, border: `1px solid ${C.tertiary}`, background: C.secondary, color: 'inherit'},

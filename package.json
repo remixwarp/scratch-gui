@@ -114,7 +114,7 @@
     "redux-throttle": "0.1.1",
     "remark-gfm": "1.0.0",
     "scratch-audio": "github:remixwarp/scratch-audio#d5cc178e5f157f729b5e220cbf0bbb33fcbd10b5",
-    "@remixwarp/scratch-blocks": "https://github.com/remixwarp/scratch-blocks/archive/145f82d17783fc9027c69b2ef59a049ddf72dece.tar.gz",
+    "@remixwarp/scratch-blocks": "https://github.com/remixwarp/scratch-blocks/archive/31ced779919d2b596b47f6f8d2ee80e820dd4ab0.tar.gz",
     "scratch-paint": "github:remixwarp/scratch-paint#ae8985638ab7b6cf9ef8d9572f852522c02806ad",
     "scratch-render": "github:remixwarp/scratch-render#develop",
     "scratch-vm": "github:remixwarp/scratch-vm#41ced887a98c56138ad158530066dcc610ea6ade",
