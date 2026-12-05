@@ -2,7 +2,6 @@ import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import PropTypes from 'prop-types';
 import {makeT} from '../../lib/mw/mw-l10n.js';
 import ScratchBlocks from '@remixwarp/scratch-blocks';
-import JSZip from 'jszip';
 import Modal from '../../containers/windowed-modal.jsx';
 import {
     Search as SearchIcon, Plus as PlusIcon, Pencil as EditIcon,
@@ -43,11 +42,11 @@ const T = makeT({
     confirmRestore: {en: 'Restore all built-in rules? Custom rules are kept.', 'zh-cn': '恢复所有内置规则？自定义规则会保留。', geng: '还原内置规则嗷？自定义的留着', wenyan: '復舊則，自定者存。'},
     addVariant: {en: 'Add another completion', 'zh-cn': '再加一个补全', geng: '再加一个补全嗷', wenyan: '增一補全'},
     removeVariant: {en: 'Remove this completion', 'zh-cn': '移除这个补全', geng: '去掉这个补全嗷', wenyan: '去一補全'},
-    export: {en: 'Export all (.rjx)', 'zh-cn': '导出全部（.rjx）', geng: '全导出嗷', wenyan: '盡出'},
-    import: {en: 'Import (.rjx)', 'zh-cn': '导入（.rjx）', geng: '导入嗷', wenyan: '盡入'},
+    export: {en: 'Export all (.json)', 'zh-cn': '导出全部（.json）', geng: '全导出嗷', wenyan: '盡出'},
+    import: {en: 'Import (.json)', 'zh-cn': '导入（.json）', geng: '导入嗷', wenyan: '盡入'},
     confirmImport: {en: 'Replace all rules with imported ones?', 'zh-cn': '用导入的规则替换现有全部规则？', geng: '用导入的替换全部嗷？', wenyan: '以所入盡替之？'},
     importOk: {en: 'Imported {n} rules', 'zh-cn': '已导入 {n} 条规则', geng: '导入了 {n} 条嗷', wenyan: '入 {n} 則'},
-    importFail: {en: 'Import failed: invalid .rjx', 'zh-cn': '导入失败：不是有效的 .rjx', geng: '导入失败嗷，不是有效的 rjx', wenyan: '入敗，非正 rjx'},
+    importFail: {en: 'Import failed: invalid .json', 'zh-cn': '导入失败：不是有效的 .json', geng: '导入失败嗷，不是有效的 json', wenyan: '入敗，非正 json'},
     exportOk: {en: 'Exported', 'zh-cn': '已导出', geng: '导出了嗷', wenyan: '已出'},
     completion: {en: 'completion', 'zh-cn': '补全', geng: '补全嗷', wenyan: '補全'},
     variants: {en: ' variants', 'zh-cn': ' 个补全', geng: ' 个补全嗷', wenyan: ' 補全'},
@@ -74,10 +73,15 @@ function normalizeRule (r) {
     if (r.matchMode !== 'exact') r.matchMode = 'loose';
     return r;
 }
+const OBSOLETE_LIBIDS = {
+    'LIB-003': true, 'LIB-004': true, 'LIB-005': true, 'LIB-011': true, 'LIB-012': true,
+    'LIB-016': true, 'LIB-006': true, 'LIB-007': true
+};
 function isObsolete (r) {
     if (!r) return false;
-    if (r.libid === 'LIB-016' || /花纹绘制循环/.test(r.title || '')) return true;
-    if (r.opcode === 'event_whenbroadcastreceived' || r.libid === 'LIB-006' || r.libid === 'LIB-007') return true;
+    if (OBSOLETE_LIBIDS[r.libid]) return true;
+    if (/花纹绘制循环/.test(r.title || '')) return true;
+    if (r.opcode === 'event_whenbroadcastreceived') return true;
     return false;
 }
 // 同「检测到的前置积木」的规则合并为一张卡片；成员规则保留在 members 中
@@ -434,23 +438,21 @@ export default function CompletionTab () {
         commit([...builtin, ...customs]);
     };
 
-    const exportRjx = async () => {
+    const exportJson = () => {
         try {
-            const zip = new JSZip();
             const payload = {
                 format: 'rw-completion-rules',
-                version: 1,
+                version: 2,
                 exportedAt: new Date().toISOString(),
                 rules: rules.map(r => {
                     const c = {...r}; delete c.enabled; return c;
                 })
             };
-            zip.file('rules.json', JSON.stringify(payload, null, 2));
-            const blob = await zip.generateAsync({type: 'blob', compression: 'DEFLATE', compressionOptions: {level: 6}});
+            const blob = new Blob([JSON.stringify(payload, null, 2)], {type: 'application/json;charset=utf-8'});
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = 'completion-rules-' + Date.now() + '.rjx';
+            a.download = 'completion-rules-' + Date.now() + '.json';
             document.body.appendChild(a);
             a.click();
             a.remove();
@@ -459,13 +461,10 @@ export default function CompletionTab () {
         } catch (e) { setToast(String(e && e.message || e)); }
     };
 
-    const importRjx = async (file) => {
+    const importJson = async (file) => {
         if (!file) return;
         try {
-            const zip = await JSZip.loadAsync(file);
-            const entry = zip.file('rules.json') || Object.values(zip.files).find(f => !f.dir && /\.json$/i.test(f.name));
-            if (!entry) throw new Error('no rules.json');
-            const text = await entry.async('string');
+            const text = await file.text();
             const data = JSON.parse(text);
             if (!Array.isArray(data) && (!data || data.format !== 'rw-completion-rules')) {
                 throw new Error('bad format');
@@ -484,10 +483,10 @@ export default function CompletionTab () {
             <div style={S.head}>
                 <strong style={S.hTitle}>{T('title', 'Code Completion Rules')} <span style={S.count}>{grouped.length}{T('groups', ' groups')}</span></strong>
                 <div style={{display: 'flex', gap: 6}}>
-                    <IconBtn title={T('export', 'Export .rjx')} onClick={exportRjx}><ExportIcon size={15} /></IconBtn>
-                    <IconBtn title={T('import', 'Import .rjx')} onClick={() => fileRef.current && fileRef.current.click()}><ImportIcon size={15} /></IconBtn>
-                    <input ref={fileRef} type="file" accept=".rjx,application/zip"
-                        style={{display: 'none'}} onChange={e => { importRjx(e.target.files && e.target.files[0]); e.target.value = ''; }} />
+                    <IconBtn title={T('export', 'Export .json')} onClick={exportJson}><ExportIcon size={15} /></IconBtn>
+                    <IconBtn title={T('import', 'Import .json')} onClick={() => fileRef.current && fileRef.current.click()}><ImportIcon size={15} /></IconBtn>
+                    <input ref={fileRef} type="file" accept=".json,application/json"
+                        style={{display: 'none'}} onChange={e => { importJson(e.target.files && e.target.files[0]); e.target.value = ''; }} />
                     <IconBtn title={T('restore', 'Restore defaults')} onClick={restore}><ResetIcon size={15} /></IconBtn>
                     <IconBtn title={T('add', 'Add')} tone="primary" onClick={() => setEditing({rule: null})}><PlusIcon size={16} /></IconBtn>
                 </div>
