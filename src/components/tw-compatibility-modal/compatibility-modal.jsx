@@ -70,7 +70,10 @@ const platforms = [
     {id: '02Engine', name: '02Engine', url: 'https://02engine.02studio.xyz/', extension: '.sb3'},
     {id: 'AstraEditor', name: 'AstraEditor', url: 'https://editors.astras.top/', extension: '.sb3'},
     {id: 'Bilup', name: 'Bilup', url: 'https://com.bilup.org/', extension: '.sb3'},
-    {id: 'Gandi', name: 'Gandi', url: 'https://getgandi.com/', extension: '.sb3'}
+    {id: 'Gandi', name: 'Gandi', url: 'https://getgandi.com/', extension: '.sb3'},
+    // RemixWarp 原生分片格式：.rj（JSON 分片）/ .rj2（XML 积木分片）
+    {id: 'RemixWarpRJ', name: 'RemixWarp (.rj)', url: 'https://github.com/RemixWarp', extension: '.rj'},
+    {id: 'RemixWarpRJ2', name: 'RemixWarp (.rj2)', url: 'https://github.com/RemixWarp', extension: '.rj2'}
 ];
 
 class CompatibilityModal extends React.Component {
@@ -434,3 +437,4 @@ CompatibilityModal.propTypes = {
 };
 
 export default injectIntl(CompatibilityModal);
+

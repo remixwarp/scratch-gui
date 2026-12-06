@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>兼容性转换 · RemixWarp</title>
-<meta name="description" content="上传 RemixWarp / TurboWarp / Scratch .sb3 作品，一键转换为 Scratch、TurboWarp、02Engine、AstraEditor、Bilup、Gandi 可直接打开的作品文件，或导出为 RemixWarp .rj 分片式作品文件。">
+<meta name="description" content="上传 RemixWarp / TurboWarp / Scratch .sb3 作品，一键转换为 Scratch、TurboWarp、02Engine、AstraEditor、Bilup、Gandi 可直接打开的作品文件，或导出为 RemixWarp .rj / .rj2 分片式作品文件。">
 <link rel="icon" type="image/x-icon" href="/static/favicon.ico">
 <style>
   :root {
@@ -296,7 +296,7 @@
 <header>
   <div class="wrap">
     <h1>兼容性转换</h1>
-    <p>上传 .sb3 文件，转换为目标编辑器可直接打开的作品；选择 RemixWarp (.rj) 则导出分片式作品文件。</p>
+    <p>上传 .sb3 文件，转换为目标编辑器可直接打开的作品；选择 RemixWarp (.rj / .rj2) 则导出分片式作品文件。</p>
   </div>
 </header>
 
@@ -338,12 +338,12 @@
           <line x1="12" y1="3" x2="12" y2="15"/>
         </svg>
         <span class="primary" id="upload-primary">点击选择文件</span>
-        <small>支持 .sb3 / .zip，本地浏览器处理，不会上传到任何服务器</small>
+        <small>支持 .sb3 / .zip / .rj / .rj2，本地浏览器处理，不会上传到任何服务器</small>
       </button>
       <button id="remove-btn" class="remove-btn" type="button" style="display:none;">× 移除文件</button>
     </div>
 
-    <input id="hidden-input" type="file" accept=".sb3,.zip">
+    <input id="hidden-input" type="file" accept=".sb3,.zip,.rj,.rj2">
   </section>
 
   <section class="card">
@@ -1406,6 +1406,453 @@ window.convertToGandiSb3 = convertToGandiSb3;
   ];
 
   window.convertToRJ = convertToRJ;
+
+  // ————————————————————————————————————————————————————————————
+  // convertToRJ2 —— 把标准 .sb3 转换成 .rj2（积木为纯 XML 分片，含 x/y 位置）。
+  // 容器结构与 .rj 相同，唯一区别是 blocks/<i>.json → blocks/<i>.xml。
+  // ————————————————————————————————————————————————————————————
+  const RJ2_MAGIC = 'RemixWarp-RJ2-Project';
+  const RJ2_FORMAT_ID = 'rj2';
+  const blockXmlFile = index => BLOCK_DIR + '/' + index + '.xml';
+
+  const escXml = value => String(value)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+
+  // 原始值块类型码 -> [type, field]（与 src/lib/rj/xml2blocks.js 保持一致）
+  const PRIM_BY_CODE = {
+    4: ['math_number', 'NUM'],
+    5: ['math_positive_number', 'NUM'],
+    6: ['math_whole_number', 'NUM'],
+    7: ['math_integer', 'NUM'],
+    8: ['math_angle', 'NUM'],
+    9: ['colour_picker', 'COLOUR'],
+    10: ['text', 'TEXT'],
+    11: ['event_broadcast_menu', 'BROADCAST_OPTION'],
+    12: ['data_variable', 'VARIABLE'],
+    13: ['data_listcontents', 'LIST']
+  };
+  const STATEMENT_INPUTS = /^(SUBSTACK|SUBSTACK2)$/;
+  const INPUT_SAME_BLOCK_SHADOW = 1;
+  const INPUT_BLOCK_NO_SHADOW = 2;
+  const INPUT_DIFF_BLOCK_SHADOW = 3;
+
+  const emitMutation = m => {
+    if (!m) return '';
+    let attrs = '';
+    for (const k in m) {
+      if (!Object.prototype.hasOwnProperty.call(m, k)) continue;
+      if (k === 'tagName' || k === 'children') continue;
+      attrs += ' ' + k + '="' + escXml(m[k]) + '"';
+    }
+    let inner = '';
+    if (Array.isArray(m.children)) {
+      for (let i = 0; i < m.children.length; i++) inner += emitMutation(m.children[i]);
+    }
+    return '<mutation' + attrs + '>' + inner + '</mutation>';
+  };
+
+  /**
+   * 把 sb3 blocks 对象转成 scratch-blocks XML（xml2blocks.js 的逆运算）。
+   * @param {object} blocks target.blocks
+   * @param {object} comments target.comments
+   * @returns {string} <xml>…</xml>
+   */
+  const blocksToXml = (blocks, comments) => {
+    const known = blocks || {};
+    const commentById = comments || {};
+    const rendered = {};
+
+    const primNode = (arr, tag) => {
+      const info = PRIM_BY_CODE[arr[0]];
+      if (!info) return '';
+      const type = info[0];
+      const fieldName = info[1];
+      const hasId = arr.length > 2 && arr[2];
+      let fieldAttrs = ' name="' + fieldName + '"';
+      if ((arr[0] === 11 || arr[0] === 12 || arr[0] === 13) && hasId) {
+        fieldAttrs += ' id="' + escXml(arr[2]) + '"';
+      }
+      let topAttrs = '';
+      if (arr.length > 4) {
+        topAttrs = ' x="' + Math.round(arr[3]) + '" y="' + Math.round(arr[4]) + '"';
+      }
+      return '<' + tag + ' type="' + type + '"' + (hasId ? ' id="' + escXml(arr[2]) + '"' : '') +
+        topAttrs + '><field' + fieldAttrs + '>' + escXml(arr[1]) + '</field></' + tag + '>';
+    };
+
+    const isPrimitiveBlock = id => Array.isArray(id) || Boolean(PRIM_BY_CODE[(known[id] || {}).opcode]);
+
+    const nodeFor = id => {
+      if (Array.isArray(id)) return primNode(id, 'shadow');
+      const b = known[id];
+      if (!b || rendered[id]) return '';
+      rendered[id] = true;
+      const el = b.shadow ? 'shadow' : 'block';
+      let attrs = ' type="' + escXml(b.opcode) + '" id="' + escXml(id) + '"';
+      if (b.topLevel) {
+        attrs += ' x="' + Math.round(b.x || 0) + '" y="' + Math.round(b.y || 0) + '"';
+      }
+      let inner = '';
+      for (const f in (b.fields || {})) {
+        if (!Object.prototype.hasOwnProperty.call(b.fields, f)) continue;
+        const fv = b.fields[f] || [];
+        let fa = ' name="' + escXml(f) + '"';
+        if (fv.length > 1 && fv[1]) fa += ' id="' + escXml(fv[1]) + '"';
+        inner += '<field' + fa + '>' + escXml(fv[0]) + '</field>';
+      }
+      inner += emitMutation(b.mutation);
+      for (const name in (b.inputs || {})) {
+        if (!Object.prototype.hasOwnProperty.call(b.inputs, name)) continue;
+        const inp = b.inputs[name] || [];
+        const code = inp[0];
+        let body = '';
+        if (code === INPUT_SAME_BLOCK_SHADOW || code === INPUT_BLOCK_NO_SHADOW) {
+          body = nodeFor(inp[1]);
+        } else if (code === INPUT_DIFF_BLOCK_SHADOW) {
+          body = nodeFor(inp[1]) + nodeFor(inp[2]);
+        }
+        if (!body) continue;
+        const tag = STATEMENT_INPUTS.test(name) && !isPrimitiveBlock(inp[1]) ? 'statement' : 'value';
+        inner += '<' + tag + ' name="' + escXml(name) + '">' + body + '</' + tag + '>';
+      }
+      if (b.next) {
+        const n = nodeFor(b.next);
+        if (n) inner += '<next>' + n + '</next>';
+      }
+      if (b.comment && commentById[b.comment]) {
+        inner += '<comment id="' + escXml(b.comment) + '">' +
+          escXml(commentById[b.comment].text || '') + '</comment>';
+      }
+      return '<' + el + attrs + '>' + inner + '</' + el + '>';
+    };
+
+    let out = '';
+    for (const id in known) {
+      if (!Object.prototype.hasOwnProperty.call(known, id)) continue;
+      const b = known[id];
+      if (b && b.topLevel && !rendered[id]) out += nodeFor(id);
+    }
+    return '<xml xmlns="http://www.w3.org/1999/xhtml">' + out + '</xml>';
+  };
+
+  const convertToRJ2 = async input => {
+    const {projectJson, projectFiles, onStep, title} = input;
+    const emit = (index, status, message) => {
+      if (typeof onStep === 'function') onStep({index, status, message});
+    };
+
+    emit(0, 'running', '校验作品结构（保留原始 meta）');
+    emit(0, 'success', '作品结构校验完成');
+
+    emit(1, 'running', '生成名称表（角色 / 造型 / 背景 / 声音 / 变量 / 列表）');
+    const parts = splitProjectJSON(projectJson);
+    const m = parts.manifest;
+    emit(1, 'success', '角色 ' + m.targetCount + ' · 造型 ' +
+      (m.costumeCount - m.backdropCount) + ' · 背景 ' + m.backdropCount +
+      ' · 声音 ' + m.soundCount);
+
+    emit(2, 'running', '把积木序列化为 XML 分片（含 x/y 位置）');
+    const xmls = (projectJson.targets || []).map(target =>
+      blocksToXml(target.blocks || {}, target.comments || {}));
+    emit(2, 'success', xmls.length + ' 份 XML 积木分片 · ' + m.blockCount + ' 个积木');
+
+    emit(3, 'running', '打包 .rj2（manifest + tables + targets + blocks/*.xml + assets）');
+    const assets = {};
+    Object.keys(projectFiles).forEach(name => {
+      if (name === 'project.json') return;
+      assets[name] = projectFiles[name];
+    });
+    const manifest = Object.assign({}, parts.manifest);
+    manifest.magic = RJ2_MAGIC;
+    manifest.format = RJ2_FORMAT_ID;
+    manifest.files = Object.assign({}, manifest.files, {
+      blocks: [],
+      blocksXml: xmls.map((_, i) => blockXmlFile(i)),
+      assets: Object.keys(assets).map(assetFile)
+    });
+    delete manifest.files.prebuilt;
+    if (title) manifest.title = title;
+
+    const zip = new JSZip();
+    zip.file(MANIFEST_FILE, JSON.stringify(manifest));
+    Object.keys(parts.tables).forEach(path => {
+      zip.file(path, JSON.stringify(parts.tables[path]));
+    });
+    parts.targetFiles.forEach(f => zip.file(f.path, JSON.stringify(f.content)));
+    for (let i = 0; i < xmls.length; i++) zip.file(blockXmlFile(i), xmls[i]);
+    Object.keys(assets).forEach(name => zip.file(assetFile(name), assets[name]));
+
+    const content = await zip.generateAsync({
+      type: 'uint8array',
+      mimeType: 'application/octet-stream',
+      compression: 'DEFLATE',
+      compressionOptions: {level: 6}
+    });
+    emit(3, 'success', '.rj2 打包完成');
+
+    return {
+      content,
+      filename: 'project-remixwarp.rj2',
+      finalProjectJson: projectJson,
+      finalFiles: Object.assign({}, projectFiles)
+    };
+  };
+
+  convertToRJ2.stepLabels = [
+    {label: '1. 校验作品结构（保留原始 meta）'},
+    {label: '2. 生成名称表（角色 / 造型 / 背景 / 声音 / 变量 / 列表）'},
+    {label: '3. 把积木序列化为 XML 分片（含 x/y 位置）'},
+    {label: '4. 打包 .rj2 并下载'}
+  ];
+
+  window.convertToRJ2 = convertToRJ2;
+
+  // ————————————————————————————————————————————————————————————
+  // unpackRJProject —— 让本页也能把 .rj / .rj2 当作「输入作品」读取。
+  // 返回与读取 .sb3 相同的 {projectJson, projectFiles}，后续转换逻辑通用。
+  // ————————————————————————————————————————————————————————————
+  const XML_PRIMITIVE = {
+    math_number: [4, 'NUM'], math_positive_number: [5, 'NUM'],
+    math_whole_number: [6, 'NUM'], math_integer: [7, 'NUM'], math_angle: [8, 'NUM'],
+    colour_picker: [9, 'COLOUR'], text: [10, 'TEXT'],
+    event_broadcast_menu: [11, 'BROADCAST_OPTION'],
+    data_variable: [12, 'VARIABLE'], data_listcontents: [13, 'LIST']
+  };
+  const localName = node => (node && node.nodeName ? node.nodeName : '').replace(/^.*:/, '').toLowerCase();
+  const elementsOf = node => {
+    const out = [];
+    for (let i = 0; i < node.childNodes.length; i++) {
+      if (node.childNodes[i].nodeType === 1) out.push(node.childNodes[i]);
+    }
+    return out;
+  };
+  let _uid = 0;
+  const genId = () => 'rj2_' + Date.now().toString(36) + '_' + (_uid++).toString(36);
+
+  const mutationFromDom = node => {
+    const m = {tagName: 'mutation', children: []};
+    for (let i = 0; i < node.attributes.length; i++) {
+      const a = node.attributes[i];
+      const n = a.name.replace(/^.*:/, '');
+      if (n === 'xmlns') continue;
+      m[n] = a.value;
+    }
+    const kids = elementsOf(node).filter(k => localName(k) === 'mutation');
+    for (let i = 0; i < kids.length; i++) m.children.push(mutationFromDom(kids[i]));
+    return m;
+  };
+
+  // XML 文本 -> sb3 blocks 对象（与 src/lib/rj/xml2blocks.js 同逻辑）
+  const xmlToBlocks = xmlText => {
+    const text = /^\s*<xml[\s>]/i.test(xmlText) ? xmlText :
+      ('<xml xmlns="http://www.w3.org/1999/xhtml">' + xmlText + '</xml>');
+    const doc = new DOMParser().parseFromString(text, 'application/xml');
+    if (!doc || doc.getElementsByTagName('parsererror').length) return {};
+    const root = doc.documentElement;
+    const raw = {};
+    const order = [];
+    const collect = node => {
+      let id = node.getAttribute('id');
+      if (!id || Object.prototype.hasOwnProperty.call(raw, id)) id = genId();
+      const desc = {
+        id, node, type: node.getAttribute('type') || '',
+        shadow: localName(node) === 'shadow', fields: {}, mutation: null,
+        inputRefs: [], nextRef: null, commentId: null,
+        topLevel: node.getAttribute('x') !== null || node.getAttribute('y') !== null,
+        x: parseFloat(node.getAttribute('x') || '0') || 0,
+        y: parseFloat(node.getAttribute('y') || '0') || 0
+      };
+      raw[id] = desc;
+      order.push(id);
+      const kids = elementsOf(node);
+      for (let i = 0; i < kids.length; i++) {
+        const c = kids[i];
+        const cn = localName(c);
+        if (cn === 'field') {
+          const name = c.getAttribute('name') || '';
+          const f = {name, value: c.textContent || ''};
+          const fid = c.getAttribute('id');
+          if (fid !== null) f.id = fid;
+          desc.fields[name] = f;
+        } else if (cn === 'mutation') {
+          desc.mutation = mutationFromDom(c);
+        } else if (cn === 'value' || cn === 'statement') {
+          const name = c.getAttribute('name') || '';
+          const refs = {name, blockId: null, shadowId: null};
+          const blocks = elementsOf(c).filter(k => /^(block|shadow)$/.test(localName(k)));
+          for (let j = 0; j < blocks.length; j++) {
+            const b = blocks[j];
+            const bid = ensure(b);
+            if (localName(b) === 'shadow') refs.shadowId = bid;
+            else if (!refs.blockId) refs.blockId = bid;
+            else refs.shadowId = bid;
+          }
+          if (!refs.blockId && refs.shadowId) refs.blockId = refs.shadowId;
+          desc.inputRefs.push(refs);
+        } else if (cn === 'next') {
+          const inner = elementsOf(c).filter(k => /^(block|shadow)$/.test(localName(k)))[0];
+          if (inner) desc.nextRef = ensure(inner);
+        } else if (cn === 'comment') {
+          desc.commentId = c.getAttribute('id');
+        }
+      }
+    };
+    const ensure = node => {
+      let id = node.getAttribute('id');
+      if (id && Object.prototype.hasOwnProperty.call(raw, id)) return id;
+      collect(node);
+      if (id && Object.prototype.hasOwnProperty.call(raw, id)) return id;
+      return order[order.length - 1];
+    };
+    const top = elementsOf(root);
+    for (let i = 0; i < top.length; i++) collect(top[i]);
+
+    const built = {};
+    const building = {};
+    const build = id => {
+      if (Object.prototype.hasOwnProperty.call(built, id)) return built[id];
+      if (building[id]) return null;
+      building[id] = true;
+      const d = raw[id];
+      if (!d) { building[id] = false; return null; }
+      const prim = XML_PRIMITIVE[d.type];
+      if (prim) {
+        const f = d.fields[prim[1]] || {value: ''};
+        const arr = [prim[0], f.value];
+        if (d.type === 'event_broadcast_menu' || d.type === 'data_variable' || d.type === 'data_listcontents') {
+          if (f.id !== undefined) arr.push(f.id);
+          if (d.topLevel) { arr.push(Math.round(d.x)); arr.push(Math.round(d.y)); }
+        }
+        built[id] = arr; building[id] = false; return arr;
+      }
+      const b = {
+        opcode: d.type, next: d.nextRef, parent: null, inputs: {}, fields: {},
+        shadow: d.shadow, topLevel: !!d.topLevel
+      };
+      if (d.topLevel) { b.x = Math.round(d.x); b.y = Math.round(d.y); }
+      else b.topLevel = false;
+      if (d.mutation) b.mutation = d.mutation;
+      if (d.commentId) b.comment = d.commentId;
+      for (const name in d.fields) {
+        const f = d.fields[name];
+        const arr = [f.value];
+        if (f.id !== undefined) arr.push(f.id);
+        b.fields[name] = arr;
+      }
+      for (let i = 0; i < d.inputRefs.length; i++) {
+        const ref = d.inputRefs[i];
+        const bv = ref.blockId ? build(ref.blockId) : null;
+        const sv = ref.shadowId ? build(ref.shadowId) : null;
+        const bRef = ref.blockId;
+        const sRef = ref.shadowId;
+        const bVal = (bv && Array.isArray(bv)) ? bv : bRef;
+        const sVal = (sv && Array.isArray(sv)) ? sv : sRef;
+        if (!bVal && !sVal) continue;
+        if (bVal && sVal && bVal === sVal) b.inputs[ref.name] = [1, bVal];
+        else if (sVal && !bVal) b.inputs[ref.name] = [1, sVal];
+        else if (!sVal) b.inputs[ref.name] = [2, bVal];
+        else b.inputs[ref.name] = [3, bVal, sVal];
+      }
+      built[id] = b; building[id] = false; return b;
+    };
+    for (let i = 0; i < order.length; i++) build(order[i]);
+
+    const setParents = id => {
+      const val = built[id];
+      if (!val || Array.isArray(val) || typeof val !== 'object') return;
+      if (val.next && built[val.next] && !Array.isArray(built[val.next])) {
+        built[val.next].parent = id; setParents(val.next);
+      }
+      for (const name in val.inputs) {
+        const desc = val.inputs[name];
+        for (let i = 1; i < desc.length; i++) {
+          const ref = desc[i];
+          if (typeof ref === 'string' && built[ref] && !Array.isArray(built[ref])) {
+            built[ref].parent = id; setParents(ref);
+          }
+        }
+      }
+    };
+    for (let i = 0; i < order.length; i++) setParents(order[i]);
+
+    const result = {};
+    for (let i = 0; i < order.length; i++) {
+      const id = order[i];
+      if (Array.isArray(built[id])) continue;
+      if (built[id]) result[id] = built[id];
+    }
+    return result;
+  };
+
+  const readEntryText = async (zip, name) => {
+    const e = zip.file(name);
+    return e ? await e.async('string') : null;
+  };
+  const readEntryJSON = async (zip, name, fallback) => {
+    const txt = await readEntryText(zip, name);
+    if (txt === null) return fallback;
+    try { return JSON.parse(txt); } catch (e) { return fallback; }
+  };
+
+  // 从 zip 读取；若是 .rj / .rj2 则装配成 sb3 形态的 {projectJson, projectFiles}
+  const unpackProject = async buf => {
+    const zip = await JSZip.loadAsync(buf);
+    const manifest = await readEntryJSON(zip, 'manifest.json', null);
+    const isRJ = manifest && (manifest.format === 'rj' || manifest.format === 'rj2' ||
+      manifest.magic === 'RemixWarp-RJ-Project' || manifest.magic === 'RemixWarp-RJ2-Project');
+    if (!isRJ) {
+      // 标准 sb3
+      const projectFiles = {};
+      let projectJson = null;
+      for (const [name, entry] of Object.entries(zip.files)) {
+        if (entry.dir) continue;
+        const data = await entry.async('uint8array');
+        if (name === 'project.json') projectJson = JSON.parse(new TextDecoder().decode(data));
+        projectFiles[name] = data;
+      }
+      if (!projectJson) throw new Error('找不到 project.json — 这不是有效的作品文件');
+      return {projectJson, projectFiles};
+    }
+
+    const targetCount = manifest.targetCount ||
+      ((manifest.files && manifest.files.targets) || []).length;
+    const monitorTable = await readEntryJSON(zip, 'tables/monitors.json', {items: []});
+    const targets = [];
+    for (let i = 0; i < targetCount; i++) {
+      const tFile = await readEntryJSON(zip, 'targets/' + i + '.json', null);
+      const target = (tFile && tFile.target) ? Object.assign({}, tFile.target) :
+        {isStage: i === 0, name: 'target' + i};
+      let blocks = {};
+      if (manifest.format === 'rj2') {
+        const xml = await readEntryText(zip, 'blocks/' + i + '.xml');
+        if (xml) {
+          try { blocks = xmlToBlocks(xml); } catch (e) { blocks = {}; }
+        }
+      } else {
+        const bFile = await readEntryJSON(zip, 'blocks/' + i + '.json', null);
+        if (bFile && bFile.blocks) blocks = bFile.blocks;
+      }
+      target.blocks = blocks;
+      if (!target.comments) target.comments = {};
+      targets.push(target);
+    }
+    const monitors = (monitorTable && monitorTable.items) || manifest.monitors || [];
+    const projectJson = Object.assign({}, manifest.project || {}, {targets, monitors});
+    if (!projectJson.projectVersion) projectJson.projectVersion = 3;
+
+    // 资源：assets/ 下的所有文件按裸名还原（convertToRJ* 会重新写进 assets/）
+    const projectFiles = {'project.json': new TextEncoder().encode(JSON.stringify(projectJson))};
+    for (const [name, entry] of Object.entries(zip.files)) {
+      if (entry.dir || name.indexOf('assets/') !== 0) continue;
+      const bare = name.substring('assets/'.length);
+      if (!bare) continue;
+      projectFiles[bare] = await entry.async('uint8array');
+    }
+    return {projectJson, projectFiles};
+  };
+
+  window.unpackRJProject = unpackProject;
 })();
 </script>
 <script>
@@ -1413,6 +1860,7 @@ window.convertToGandiSb3 = convertToGandiSb3;
     const JSZip = window.JSZip;
     const convertToGandiSb3 = window.convertToGandiSb3;
     const convertToRJ = window.convertToRJ;
+    const convertToRJ2 = window.convertToRJ2;
 
     // --- Editor list (matches CompatibilityModal) -----------------------
     const PLATFORMS = [
@@ -1430,6 +1878,12 @@ window.convertToGandiSb3 = convertToGandiSb3;
         id: 'RemixWarpRJ', name: 'RemixWarp (.rj)',
         url: 'https://github.com/RemixWarp',
         agent: 'RemixWarp', ext: 'rj', keepMeta: true
+      },
+      // .rj2 = XML 积木分片版，积木带 x/y 位置，便于人工 / AI 阅读
+      {
+        id: 'RemixWarpRJ2', name: 'RemixWarp (.rj2)',
+        url: 'https://github.com/RemixWarp',
+        agent: 'RemixWarp', ext: 'rj2', keepMeta: true
       }
     ];
 
@@ -1559,20 +2013,25 @@ window.convertToGandiSb3 = convertToGandiSb3;
       resultEl.style.display = 'none';
 
       try {
-        // Load sb3
+        // Load sb3 / .rj / .rj2（unpackRJProject 会把分片格式装配成 sb3 形态）
         const buf = await currentFile.arrayBuffer();
-        const z = await JSZip.loadAsync(buf);
-        const projectFiles = {};
-        let projectJson = null;
-        for (const [name, entry] of Object.entries(z.files)) {
-          if (entry.dir) continue;
-          const data = await entry.async('uint8array');
-          if (name === 'project.json') {
-            projectJson = JSON.parse(new TextDecoder().decode(data));
-          }
-          projectFiles[name] = data;
-        }
-        if (!projectJson) throw new Error('找不到 project.json — 这不是有效的 .sb3');
+        const unpack = window.unpackRJProject;
+        const loaded = unpack ?
+          await unpack(buf) : await (async () => {
+            const z = await JSZip.loadAsync(buf);
+            const projectFiles = {};
+            let projectJson = null;
+            for (const [name, entry] of Object.entries(z.files)) {
+              if (entry.dir) continue;
+              const data = await entry.async('uint8array');
+              if (name === 'project.json') projectJson = JSON.parse(new TextDecoder().decode(data));
+              projectFiles[name] = data;
+            }
+            return {projectJson, projectFiles};
+          })();
+        const projectJson = loaded.projectJson;
+        const projectFiles = loaded.projectFiles;
+        if (!projectJson) throw new Error('找不到 project.json — 这不是有效的作品文件');
 
         // Apply metadata matching menu-bar.jsx
         if (!projectJson.meta) projectJson.meta = {};
@@ -1587,14 +2046,16 @@ window.convertToGandiSb3 = convertToGandiSb3;
         let filename = `project-${selectedPlatform.toLowerCase()}.${platform.ext || 'sb3'}`;
         let content;
 
-        if (selectedPlatform === 'RemixWarpRJ') {
-          // RemixWarp 原生支持自定义扩展，无需做扩展兼容性检查
-          STEP_LABELS = convertToRJ.stepLabels;
+        if (selectedPlatform === 'RemixWarpRJ' || selectedPlatform === 'RemixWarpRJ2') {
+          // RemixWarp 原生格式（.rj / .rj2）支持自定义扩展，无需做扩展兼容性检查
+          const isRJ2 = selectedPlatform === 'RemixWarpRJ2';
+          const converter = isRJ2 ? convertToRJ2 : convertToRJ;
+          STEP_LABELS = converter.stepLabels;
           renderSteps();
           // 用上传的文件名作为作品标题写进 manifest / meta
-          const baseTitle = (currentFile.name || '').replace(/\.(sb3|zip|rj)$/i, '');
+          const baseTitle = (currentFile.name || '').replace(/\.(sb3|zip|rj2?)$/i, '');
           if (baseTitle && !projectJson.meta.name) projectJson.meta.name = baseTitle;
-          const res = await convertToRJ({
+          const res = await converter({
             projectJson, projectFiles, onStep, title: baseTitle
           });
           content = res.content;
@@ -1729,3 +2190,4 @@ window.convertToGandiSb3 = convertToGandiSb3;
 </script>
 </body>
 </html>
+

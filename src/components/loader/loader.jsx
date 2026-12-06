@@ -5,7 +5,7 @@ import classNames from 'classnames';
 import PropTypes from 'prop-types';
 import bindAll from 'lodash.bindall';
 import styles from './loader.css';
-import {Github} from 'lucide-react';
+import {Github, Puzzle, Image as ImageIcon, Music2, Boxes} from 'lucide-react';
 import {getLoaderSettings, subscribeToLoaderSettings} from '../../lib/mw/loader-settings';
 import {GITHUB_URL} from '../../lib/constants/brand.js';
 import {getIsLoadingWithId} from '../../reducers/project-state';
@@ -261,7 +261,165 @@ class LoaderComponent extends React.Component {
     percentRef (percent) {
         this.percentEl = percent;
     }
+
+    /**
+     * .rj / .rj2 分片加载的「紧凑模式」：名称表读完后整屏遮罩变透明，
+     * 只保留右上角进度弹窗，并在编辑器区域提前显示角色 / 造型 / 音乐 / 积木占位框。
+     * 这些占位框随本次加载结束（Loader 卸载）自动消失。
+     */
+    renderCompact () {
+        const {loadingProgress, locale} = this.props;
+        const data = (loadingProgress && loadingProgress.rjData) || {};
+        const phase = loadingProgress ? loadingProgress.phase : null;
+        const detail = loadingProgress ? loadingProgress.detail : null;
+        const percent = loadingProgress && typeof loadingProgress.percent === 'number' ?
+            loadingProgress.percent : this.rjBase;
+        const zh = locale === 'zh-cn';
+        const spriteNames = Array.isArray(data.spriteNames) ? data.spriteNames : [];
+
+        // 角色占位框（含已读到的名称、造型/背景、声音计数）
+        const spritePlaceholders = spriteNames.map((s, i) => {
+            const item = (s && typeof s === 'object') ? s : {name: String(s)};
+            const isStage = !!item.isStage;
+            return (
+                <div className={styles.phSprite} key={`sp-${i}`}>
+                    <div className={styles.phSpriteIcon}><Puzzle size={22} /></div>
+                    <div className={styles.phSpriteMeta}>
+                        <span className={styles.phSpriteName}>{item.name || (zh ? '角色' : 'Sprite')}</span>
+                        <span className={styles.phSpriteSub}>
+                            {isStage ? (zh ? '舞台' : 'Stage') : (zh ? '角色' : 'Sprite')}
+                            {(item.costumeCount || item.backdropCount) ?
+                                ` · ${zh ? '造型' : 'costume'} ${item.costumeCount || 0}` : ''}
+                            {item.soundCount ? ` · ${zh ? '声音' : 'sound'} ${item.soundCount}` : ''}
+                        </span>
+                    </div>
+                    <div className={styles.phShimmer} />
+                </div>
+            );
+        });
+
+        // 造型 / 背景占位框
+        const backdrops = Array.isArray(data.backdrops) ? data.backdrops : [];
+        const costumes = Array.isArray(data.costumes) ? data.costumes : [];
+        const visuals = backdrops.concat(costumes);
+        const visualPlaceholders = visuals.map((name, i) => (
+            <div className={styles.phThumb} key={`v-${i}`} title={name}>
+                <ImageIcon size={20} />
+                <span className={styles.phThumbLabel}>{name}</span>
+            </div>
+        ));
+
+        // 声音占位框
+        const sounds = Array.isArray(data.sounds) ? data.sounds : [];
+        const soundPlaceholders = sounds.map((name, i) => (
+            <div className={styles.phSound} key={`s-${i}`} title={name}>
+                <Music2 size={16} />
+                <span className={styles.phSoundLabel}>{name}</span>
+            </div>
+        ));
+
+        // 积木链灰色占位 + 积木数量提示（BLOCKS / WRITING_TO_EDITOR 阶段）
+        const showBlocks = phase === 'blocks' || phase === 'writingToEditor' ||
+            typeof data.blockCount === 'number';
+        const blockCount = data.blockCount || 0;
+        const loadedFiles = data.loadedBlockFiles || 0;
+        const done = data.done;
+        const total = data.total;
+        const chainLines = Math.min(4, Math.max(1, spriteNames.length || 1));
+
+        return (
+            <div className={classNames(styles.compactRoot, {
+                [styles.fullscreen]: this.props.isFullScreen
+            })}>
+                {/* 右上角进度弹窗 */}
+                <div className={styles.compactToast}>
+                    <div className={styles.compactToastHead}>
+                        <Boxes size={16} className={styles.compactToastIcon} />
+                        <span className={styles.compactToastTitle}>
+                            {zh ? '正在载入作品' : 'Loading project'}
+                        </span>
+                        <span
+                            className={styles.compactToastPercent}
+                            ref={this.percentRef}
+                        >{Math.round(percent)}%</span>
+                    </div>
+                    <div className={styles.compactBarOuter}>
+                        <div
+                            className={styles.compactBarInner}
+                            ref={this.barInnerRef}
+                            style={{width: `${Math.max(0, Math.min(100, percent))}%`}}
+                        />
+                    </div>
+                    <div className={styles.compactToastDetail} ref={this.messageRef}>
+                        {detail || (zh ? '正在准备…' : 'Preparing…')}
+                    </div>
+                </div>
+
+                {/* 编辑器区域：角色 / 造型 / 音乐占位框（半透明，不拦截交互） */}
+                {(spritePlaceholders.length > 0 || visualPlaceholders.length > 0 ||
+                    soundPlaceholders.length > 0 || showBlocks) ? (
+                    <div className={styles.phPanel}>
+                        {spritePlaceholders.length > 0 && (
+                            <div className={styles.phSection}>
+                                <div className={styles.phSectionTitle}>
+                                    <Puzzle size={14} /> {zh ? '角色' : 'Sprites'}
+                                </div>
+                                <div className={styles.phSpriteList}>{spritePlaceholders}</div>
+                            </div>
+                        )}
+                        {visualPlaceholders.length > 0 && (
+                            <div className={styles.phSection}>
+                                <div className={styles.phSectionTitle}>
+                                    <ImageIcon size={14} /> {zh ? '造型 / 背景' : 'Costumes / Backdrops'}
+                                </div>
+                                <div className={styles.phThumbRow}>{visualPlaceholders}</div>
+                            </div>
+                        )}
+                        {soundPlaceholders.length > 0 && (
+                            <div className={styles.phSection}>
+                                <div className={styles.phSectionTitle}>
+                                    <Music2 size={14} /> {zh ? '声音' : 'Sounds'}
+                                </div>
+                                <div className={styles.phSoundRow}>{soundPlaceholders}</div>
+                            </div>
+                        )}
+                        {showBlocks && (
+                            <div className={styles.phSection}>
+                                <div className={styles.phSectionTitle}>
+                                    <Boxes size={14} /> {zh ? '积木' : 'Blocks'}
+                                    <span className={styles.phBlockBadge}>
+                                        {zh ? '共 ' : ''}{blockCount}{zh ? ' 个积木' : ' blocks'}
+                                        {loadedFiles ? ` · ${loadedFiles} ${zh ? '份' : 'files'}` : ''}
+                                        {(typeof done === 'number' && typeof total === 'number') ?
+                                            ` · ${done}/${total}` : ''}
+                                    </span>
+                                </div>
+                                <div className={styles.phChainWrap}>
+                                    {Array.from({length: chainLines}).map((_, i) => (
+                                        <div className={styles.phChain} key={`c-${i}`}>
+                                            <span className={styles.phChainHat} />
+                                            <span className={styles.phChainBar} />
+                                            <span className={styles.phChainBarShort} />
+                                        </div>
+                                    ))}
+                                </div>
+                                <div className={styles.phBlockHint}>
+                                    {zh ? '正在分片多线程载入积木，载入完成后占位将自动消失…' :
+                                        'Loading blocks in parallel — placeholders disappear when done…'}
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                ) : null}
+            </div>
+        );
+    }
+
     render () {
+        const lp = this.props.loadingProgress;
+        if (lp && lp.source === 'rj' && lp.compact) {
+            return this.renderCompact();
+        }
         const body = (
             <div className={styles.container}>
                 {this.settings.showTypewriter ? (
@@ -405,3 +563,4 @@ const mapStateToProps = state => ({
 });
 
 export default connect(mapStateToProps)(injectIntl(LoaderComponent));
+

@@ -67,6 +67,18 @@ export const RJ_FINISHED_PERCENT = PERCENT[RJ_LOAD_STAGES.FINISHED];
 export const RJ_ASSET_PHASE_END = 96;
 
 /**
+ * 根据 locale 选择文案：与 makeT 相同的回退规则（zh 系 → zh，否则 en）。
+ * 自定义语言 gdzx / wyw / zh-geng / zh_geng 都是中文文案，统一走 zh。
+ */
+const pickText = (locale, info) => {
+    const loc = String(locale || 'en').toLowerCase();
+    if (loc.startsWith('zh') || loc === 'gdzx' || loc === 'wyw') {
+        return info.zh;
+    }
+    return info.en;
+};
+
+/**
  * 把某个阶段的 progress 对象格式化成给用户看的文案
  * @param {string} locale 当前语言
  * @param {string} phase RJ_LOAD_STAGES 之一
@@ -76,7 +88,7 @@ export const RJ_ASSET_PHASE_END = 96;
 export const formatRJPhase = (locale, phase, data) => {
     const info = TEXT[phase];
     if (!info) return null;
-    const pattern = locale === 'zh-cn' ? info.zh : info.en;
+    const pattern = pickText(locale, info);
     return String(pattern).replace(/\{(\w+)\}/g, (match, key) => {
         const value = data ? data[key] : null;
         return value === null || typeof value === 'undefined' ? match : value;
@@ -84,18 +96,86 @@ export const formatRJPhase = (locale, phase, data) => {
 };
 
 /**
+ * 名称表读完后即可进入「紧凑模式」：关闭整屏遮罩，改用右上角进度弹窗 +
+ * 编辑器内的角色 / 造型 / 音乐占位框展示加载进度。这些阶段之后才 compact。
+ */
+const COMPACT_FROM = [
+    RJ_LOAD_STAGES.TARGETS,
+    RJ_LOAD_STAGES.COSTUMES,
+    RJ_LOAD_STAGES.SOUNDS_AND_VARIABLES,
+    RJ_LOAD_STAGES.COSTUME_ASSETS,
+    RJ_LOAD_STAGES.SOUND_ASSETS,
+    RJ_LOAD_STAGES.BLOCKS,
+    RJ_LOAD_STAGES.WRITING_TO_EDITOR,
+    RJ_LOAD_STAGES.FINISHED
+];
+
+/** 从 onProgress 的原始 payload 中提取用于渲染占位框的结构化数据 */
+const extractRJData = (stage, progress) => {
+    const data = {};
+    // 角色名称表：TARGETS 阶段携带 names / targetTable
+    if (stage === RJ_LOAD_STAGES.TARGETS) {
+        if (Array.isArray(progress.names)) data.spriteNames = progress.names.slice();
+        if (progress.targetTable && Array.isArray(progress.targetTable.items)) {
+            data.spriteNames = progress.targetTable.items.map(item => ({
+                name: item.name, isStage: !!item.isStage,
+                costumeCount: item.costumeCount || 0,
+                soundCount: item.soundCount || 0,
+                blockCount: item.blockCount || 0
+            }));
+        }
+        if (typeof progress.targetCount === 'number') data.targetCount = progress.targetCount;
+    }
+    // 造型 / 背景名称表
+    if (stage === RJ_LOAD_STAGES.COSTUMES) {
+        data.costumeCount = progress.costumeCount || 0;
+        data.backdropCount = progress.backdropCount || 0;
+        if (progress.costumeTable && Array.isArray(progress.costumeTable.items)) {
+            data.backdrops = progress.costumeTable.items
+                .filter(item => item.isBackdrop).slice(0, 8).map(item => item.name);
+            data.costumes = progress.costumeTable.items
+                .filter(item => !item.isBackdrop).slice(0, 8).map(item => item.name);
+        }
+    }
+    // 声音 / 变量
+    if (stage === RJ_LOAD_STAGES.SOUNDS_AND_VARIABLES) {
+        data.soundCount = progress.soundCount || 0;
+        data.variableCount = progress.variableCount || 0;
+        data.listCount = progress.listCount || 0;
+        if (progress.soundTable && Array.isArray(progress.soundTable.items)) {
+            data.sounds = progress.soundTable.items.slice(0, 8).map(item => item.name);
+        }
+    }
+    // 积木分片：统计每个角色的积木数（用于灰色占位 + 数量提示）
+    if (stage === RJ_LOAD_STAGES.BLOCKS) {
+        data.blockCount = progress.blockCount || 0;
+        data.loadedBlockFiles = progress.loadedBlockFiles || 0;
+        if (progress.detail && typeof progress.detail === 'string') data.blockDetail = progress.detail;
+    }
+    if (stage === RJ_LOAD_STAGES.WRITING_TO_EDITOR) {
+        if (typeof progress.done === 'number') data.done = progress.done;
+        if (typeof progress.total === 'number') data.total = progress.total;
+    }
+    return data;
+};
+
+/**
  * 生成一个可以直接塞给 loadRJIntoVM 的 onProgress 回调，
- * 把 .rj 的加载阶段翻译成文案 + 百分比后上报。
+ * 把 .rj 的加载阶段翻译成文案 + 百分比 + 占位框数据后上报。
  * @param {string} locale 当前语言
- * @param {Function} emit 接收 {source, phase, detail, percent} 的回调
+ * @param {Function} emit 接收 {source, phase, detail, percent, compact, rjData} 的回调
  * @returns {Function} onProgress 回调
  */
 export const createRJProgressReporter = (locale, emit) => progress => {
     if (!progress || !progress.stage) return;
+    const stage = progress.stage;
     emit({
         source: 'rj',
-        phase: progress.stage,
-        detail: formatRJPhase(locale, progress.stage, progress),
-        percent: typeof PERCENT[progress.stage] === 'number' ? PERCENT[progress.stage] : null
+        phase: stage,
+        detail: formatRJPhase(locale, stage, progress),
+        percent: typeof PERCENT[stage] === 'number' ? PERCENT[stage] : null,
+        // 名称表读完即进入紧凑模式（关整屏遮罩，改右上角弹窗 + 占位框）
+        compact: COMPACT_FROM.indexOf(stage) !== -1,
+        rjData: extractRJData(stage, progress)
     });
 };

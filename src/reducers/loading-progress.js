@@ -19,7 +19,12 @@ const initialState = {
     /** 展示给用户看的当前动作描述 */
     detail: null,
     /** 0-100 的进度，null 表示未知 */
-    percent: null
+    percent: null,
+    /** .rj / .rj2 分片加载：是否进入「紧凑模式」（名称表读完后关整屏遮罩，
+     *  改用右上角进度弹窗 + 编辑器内角色/造型/音乐占位框展示进度） */
+    compact: false,
+    /** .rj / .rj2 紧凑模式渲染所需的名称表数据（角色名、造型、声音、积木数等） */
+    rjData: null
 };
 
 const reducer = function (state, action) {
@@ -30,7 +35,13 @@ const reducer = function (state, action) {
             source: typeof action.source === 'string' ? action.source : state.source,
             phase: action.phase,
             detail: typeof action.detail === 'string' ? action.detail : state.detail,
-            percent: typeof action.percent === 'number' ? action.percent : state.percent
+            percent: typeof action.percent === 'number' ? action.percent : state.percent,
+            // compact 一旦置 true 就保持到本次加载结束（避免阶段回退导致遮罩反复）
+            compact: typeof action.compact === 'boolean' ?
+                (state.compact || action.compact) : state.compact,
+            // rjData 逐阶段累积合并（名称表数据分散在多个阶段上报）
+            rjData: action.rjData && typeof action.rjData === 'object' ?
+                Object.assign({}, state.rjData || {}, action.rjData) : state.rjData
         });
     case SET_LOADING_OVERLAY_VISIBLE:
         return Object.assign({}, state, {overlayVisible: action.visible});
@@ -51,7 +62,9 @@ const setLoadingProgress = payload => ({
     source: payload.source,
     phase: payload.phase,
     detail: payload.detail,
-    percent: payload.percent
+    percent: payload.percent,
+    compact: payload.compact,
+    rjData: payload.rjData
 });
 
 /**
@@ -78,3 +91,4 @@ export {
 };
 
 export default reducer;
+

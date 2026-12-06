@@ -542,12 +542,48 @@ class MenuBar extends React.Component {
             '02Engine': { name: '02Engine', url: 'https://02engine.org/' },
             'AstraEditor': { name: 'AstraEditor', url: 'https://editors.astras.top/' },
             'Bilup': { name: 'Bilup', url: 'https://com.bilup.org/' },
-            'Gandi': { name: 'Gandi', url: 'https://getgandi.com/' }
+            'Gandi': { name: 'Gandi', url: 'https://getgandi.com/' },
+            'RemixWarpRJ': { name: 'RemixWarp', url: 'https://github.com/RemixWarp' },
+            'RemixWarpRJ2': { name: 'RemixWarp', url: 'https://github.com/RemixWarp' }
         };
         return platforms[agentName] || { name: agentName.toLowerCase(), url: '' };
     }
 
     async handleCompatibilitySave (agentName) {
+        // RemixWarp 原生分片格式（.rj / .rj2）直接从 VM 序列化，
+        // 不走下面的 sb3 meta 改写 / 扩展检测（原生格式支持自定义扩展）。
+        if ((agentName === 'RemixWarpRJ2' || agentName === 'RemixWarpRJ') && this.props.vm) {
+            const isRJ2 = agentName === 'RemixWarpRJ2';
+            const ext = isRJ2 ? 'rj2' : 'rj';
+            try {
+                const emitStep = (index, status, message) => {
+                    if (typeof this._gandiStepListener === 'function') {
+                        try {
+                            this._gandiStepListener({index, status, message, stepCount: 2});
+                        } catch (e) { /* ignore */ }
+                    }
+                };
+                emitStep(0, 'running', isRJ2 ?
+                    '正在把积木序列化为 XML 分片…' : '正在拆分作品为 JSON 分片…');
+                const serializer = isRJ2 ?
+                    await import('../../lib/rj/serialize2.js') :
+                    await import('../../lib/rj/serialize.js');
+                const title = (this.props.projectTitle && this.props.projectTitle !== '') ?
+                    this.props.projectTitle : null;
+                const content = isRJ2 ?
+                    await serializer.saveProjectAsRJ2(this.props.vm, title) :
+                    await serializer.saveProjectAsRJ(this.props.vm, title);
+                emitStep(0, 'success', isRJ2 ? 'XML 积木分片生成完成' : 'JSON 分片生成完成');
+                emitStep(1, 'running', `正在打包 .${ext}（manifest + tables + targets + blocks + assets）…`);
+                const downloadBlob = require('../../lib/utils/download-blob').default;
+                downloadBlob(`project-remixwarp.${ext}`, content);
+                emitStep(1, 'success', `.${ext} 下载完成`);
+            } catch (error) {
+                console.error(`Error during .${ext} compatibility save:`, error);
+                this.showAlert('Error', `Failed to convert project: ${error.message}`);
+            }
+            return;
+        }
         if (this.props.vm && this.props.vm.saveProjectSb3DontZip) {
             try {
                 const projectFiles = this.props.vm.saveProjectSb3DontZip();
@@ -1019,6 +1055,14 @@ class MenuBar extends React.Component {
                 {id: 'push', label: '2.4 推送到 gandi-ide-qwq → rw-gandi.pages.dev'},
                 {id: 'rewrite', label: '2.5–2.6 重写 project.json 扩展 URL + 作品格式'},
                 {id: 'download', label: '3. 下载 Gandi (.sb3)'}
+            ];
+        }
+        if (agentName === 'RemixWarpRJ2' || agentName === 'RemixWarpRJ') {
+            const isRJ2 = agentName === 'RemixWarpRJ2';
+            return [
+                {id: 'split', label: isRJ2 ?
+                    '1. 把积木序列化为 XML 分片（含 x/y 位置）' : '1. 拆分作品为 JSON 分片'},
+                {id: 'download', label: isRJ2 ? '2. 打包 .rj2 并下载' : '2. 打包 .rj 并下载'}
             ];
         }
         // 其他平台：Scratch / TurboWarp / 02Engine / AstraEditor / Bilup …
@@ -3711,7 +3755,7 @@ class MenuBar extends React.Component {
                                                             <FormattedMessage
                                                                 defaultMessage=".sb3 (Scratch project)"
                                                                 description="Save as sb3 menu item"
-                                                                id="tw.menuBar.saveAsSb3"
+                                                                id="tw.menuBar.saveAsFmt.sb3"
                                                             />
                                                         </MenuItem>
                                                     )}
@@ -3726,7 +3770,7 @@ class MenuBar extends React.Component {
                                                                 <FormattedMessage
                                                                     defaultMessage=".rj (RemixWarp project)"
                                                                     description="Save as rj menu item"
-                                                                    id="tw.menuBar.saveAsRJ"
+                                                                    id="tw.menuBar.saveAsFmt.rj"
                                                                 />
                                                             </MenuItem>
                                                             <MenuItem
@@ -3736,7 +3780,7 @@ class MenuBar extends React.Component {
                                                                 <FormattedMessage
                                                                     defaultMessage=".rj2 (XML blocks project)"
                                                                     description="Save as rj2 menu item"
-                                                                    id="tw.menuBar.saveAsRJ2"
+                                                                    id="tw.menuBar.saveAsFmt.rj2"
                                                                 />
                                                             </MenuItem>
                                                         </React.Fragment>

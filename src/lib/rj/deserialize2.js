@@ -70,7 +70,18 @@ export const assembleRJ2FromZip = async (zip, options = {}) => {
         readJSON(zip, 'tables/variables.json', true),
         readJSON(zip, 'tables/monitors.json', true)
     ]);
-    report(RJ_LOAD_STAGES.SOUNDS_AND_VARIABLES, {costumeTable, soundTable, variableTable});
+    // 造型 / 背景名称表单独上报，供加载占位框尽早渲染造型 / 背景缩略
+    report(RJ_LOAD_STAGES.COSTUMES, {
+        costumeCount: costumeTable ? costumeTable.count : 0,
+        backdropCount: costumeTable ? costumeTable.backdropCount : 0,
+        costumeTable
+    });
+    report(RJ_LOAD_STAGES.SOUNDS_AND_VARIABLES, {
+        soundCount: soundTable ? soundTable.count : 0,
+        variableCount: variableTable ? variableTable.variableCount : 0,
+        listCount: variableTable ? variableTable.listCount : 0,
+        costumeTable, soundTable, variableTable
+    });
 
     const indices = [];
     for (let i = 0; i < targetCount; i++) indices.push(i);
@@ -91,7 +102,10 @@ export const assembleRJ2FromZip = async (zip, options = {}) => {
         if (item.ref.type === 'target') targetData.set(item.ref.index, item.value);
         else blockData.set(item.ref.index, item.value);
     }
-    report(RJ_LOAD_STAGES.BLOCKS, {loadedBlockFiles: blockData.size});
+    report(RJ_LOAD_STAGES.BLOCKS, {
+        loadedBlockFiles: blockData.size,
+        blockCount: manifest.blockCount || 0
+    });
 
     const targets = indices.map(index => {
         const fileValue = targetData.get(index);
