@@ -269,16 +269,23 @@ class LoaderComponent extends React.Component {
      * 不再另画任何假占位框。小角标随本次加载结束（Loader 卸载）自动消失。
      */
     renderCompact () {
-        const {loadingProgress, locale} = this.props;
+        const {loadingProgress, locale, theme} = this.props;
         const detail = loadingProgress ? loadingProgress.detail : null;
         const percent = loadingProgress && typeof loadingProgress.percent === 'number' ?
             loadingProgress.percent : this.rjBase;
         const zh = locale === 'zh-cn';
+        // 主题明暗兜底：Loader 不在 data-panel-theme 作用域内，这里显式带出主题属性，
+        // 让 css 里的 [data-panel-theme='dark'] 规则命中；主色仍走全局 var(--ui-*)。
+        const isDark = !!(theme && typeof theme.isDark === 'function' && theme.isDark());
+        const panelTheme = isDark ? 'dark' : 'light';
 
         return (
-            <div className={classNames(styles.compactRoot, {
-                [styles.fullscreen]: this.props.isFullScreen
-            })}>
+            <div
+                className={classNames(styles.compactRoot, {
+                    [styles.fullscreen]: this.props.isFullScreen
+                })}
+                data-panel-theme={panelTheme}
+            >
                 {/* 右上角进度小角标：阶段文案 + 百分比 + 进度条，不拦截编辑器交互 */}
                 <div className={styles.compactToast}>
                     <div className={styles.compactToastHead}>
@@ -423,6 +430,7 @@ LoaderComponent.propTypes = {
     isRemote: PropTypes.bool,
     messageId: PropTypes.string,
     locale: PropTypes.string,
+    theme: PropTypes.object,
     loadingProgress: PropTypes.shape({
         phase: PropTypes.string,
         detail: PropTypes.string,
@@ -449,6 +457,7 @@ const mapStateToProps = state => ({
     isRemote: getIsLoadingWithId(state.scratchGui.projectState.loadingState),
     // localization-hoc 可能还没挂上 locales reducer，做个兜底
     locale: state.locales ? state.locales.locale : 'en',
+    theme: state.scratchGui.theme ? state.scratchGui.theme.theme : null,
     loadingProgress: state.scratchGui.loadingProgress || null,
     vm: state.scratchGui.vm
 });
