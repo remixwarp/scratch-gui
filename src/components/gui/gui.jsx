@@ -705,13 +705,16 @@ const GUIComponent = props => {
                     
                     // Read the file
                     const reader = new FileReader();
+                    const isRJFile = /\.rj2?$/i.test(file.name || '');
                     dispatch(setLoadingProgress({
                         source: 'file',
                         phase: 'readFile',
                         detail: locale === 'zh-cn' ?
                             `正在从硬盘读取作品文件（${file.name}）……` :
                             `Reading project file from disk (${file.name}) …`,
-                        percent: 2
+                        percent: 2,
+                        // .rj / .rj2 从读盘起就用紧凑角标，避免浅色主题下白字全屏遮罩挡住编辑器
+                        compact: isRJFile
                     }));
                     reader.onload = () => {
                         console.log('File read successfully');
@@ -720,7 +723,14 @@ const GUIComponent = props => {
                         
                         // Stop current project
                         vm.quit();
-                        
+
+                        // .rj / .rj2：载入一开始就清空 VM 里上一个作品的残留（默认猫咪、
+                        // 旧角色 / 造型 / 声音 / 积木），让编辑器从空白开始随分片逐步长出。
+                        // 之后 beginProgressiveLoad 还会 clear 一次，重复调用无害。
+                        if (filename && /\.rj2?$/i.test(filename)) {
+                            vm.clear();
+                        }
+
                         let projectData = reader.result;
 
                         if (filename && filename.endsWith('.html')) {

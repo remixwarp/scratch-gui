@@ -308,6 +308,12 @@ class LoaderComponent extends React.Component {
                     <div className={styles.compactToastDetail} ref={this.messageRef}>
                         {detail || (zh ? '正在准备…' : 'Preparing…')}
                     </div>
+                    {/* 打字机文字：沿用高级设置里的 showTypewriter 开关，紧凑弹窗同样显示 */}
+                    {this.settings.showTypewriter ? (
+                        <div className={styles.compactTypingText}>
+                            {this.state.displayText}
+                        </div>
+                    ) : null}
                 </div>
             </div>
         );
@@ -315,7 +321,9 @@ class LoaderComponent extends React.Component {
 
     render () {
         const lp = this.props.loadingProgress;
-        if (lp && lp.source === 'rj' && lp.compact) {
+        // 只要带 compact 标记就用紧凑角标：.rj / .rj2 从 readFile 阶段起即置位，
+        // 编辑器全程可见；source 不再限定为 'rj'。
+        if (lp && lp.compact) {
             return this.renderCompact();
         }
         const body = (

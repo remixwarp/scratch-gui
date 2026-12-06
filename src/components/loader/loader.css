@@ -344,7 +344,16 @@
 }
 
 .compactRoot[data-panel-theme='dark'] .compactToastDetail {
-    color: var(--ui-tertiary, #b0b3c0);
+    color: var(--ui-modal-foreground, #e6e7ef);
+}
+
+.compactRoot[data-panel-theme='dark'] .compactTypingText {
+    color: var(--ui-primary, #7ab4ff);
+}
+
+.compactRoot[data-panel-theme='dark'] .compactBarOuter {
+    background: var(--ui-secondary, rgba(255, 255, 255, 0.2));
+    border-color: rgba(255, 255, 255, 0.32);
 }
 
 .compactToastHead {
@@ -373,24 +382,46 @@
 }
 
 .compactBarOuter {
-    height: 6px;
-    border-radius: 3px;
-    background: var(--ui-secondary, rgba(127, 127, 127, 0.18));
+    height: 8px;
+    border-radius: 4px;
+    background: var(--ui-secondary, rgba(127, 127, 127, 0.3));
+    /* 细描边让浅色主题下的进度槽也有清晰边界 */
+    border: 1px solid var(--ui-tertiary, rgba(127, 127, 127, 0.35));
     overflow: hidden;
 }
 
 .compactBarInner {
     height: 100%;
-    border-radius: 3px;
+    border-radius: 4px;
     background: var(--ui-primary, #4c97ff);
+    /* 低进度时仍保留一小段可见宽度，避免看起来像没在动 */
+    min-width: 4px;
+    box-shadow: 0 0 0 1px var(--ui-primary, #4c97ff);
     transition: width 160ms ease;
 }
 
 .compactToastDetail {
     margin-top: 8px;
-    font-size: 12px;
-    line-height: 1.4;
-    color: var(--ui-tertiary, #7d8590);
+    font-size: 12.5px;
+    font-weight: 500;
+    line-height: 1.45;
+    /* 用前景色而非 tertiary，浅色/深色下都比淡灰更清晰 */
+    color: var(--ui-modal-foreground, #575e75);
     max-height: 3.2em;
     overflow: hidden;
+}
+
+/* 右上角弹窗里的打字机文字（高级设置 showTypewriter 开关控制） */
+.compactTypingText {
+    margin-top: 6px;
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 2px;
+    min-height: 16px;
+    white-space: pre;
+    overflow: hidden;
+    color: var(--ui-primary, #4c97ff);
+    border-top: 1px solid var(--ui-tertiary, rgba(127, 127, 127, 0.25));
+    padding-top: 6px;
 }
