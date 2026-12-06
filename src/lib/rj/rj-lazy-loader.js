@@ -23,10 +23,18 @@
  * 、sb-file-uploader-hoc.jsx）可无缝切换到本加载器，并在异常时回退到原 loadRJIntoVM。
  */
 
+import JSZip from '@turbowarp/jszip';
+
 import {loadRJProject, loadRJIntoVM} from './deserialize.js';
+import {loadRJ2Project, loadRJ2IntoVM} from './deserialize2.js';
 import {decodeRJViaWorker} from './rj-worker-client.js';
 import {normalizePlatformName, yieldToUI} from './rj-shared.js';
-import {RJ_LOAD_STAGES} from './constants.js';
+import {
+    RJ_LOAD_STAGES,
+    RJ2_FORMAT_ID,
+    RJ2_MAGIC,
+    MANIFEST_FILE
+} from './constants.js';
 import {setCurrentRJ, clearCurrentRJ} from './rj-store.js';
 
 /** 分片读取并发下限：无论几核都至少这么高（远高于原默认 8）。 */
@@ -149,22 +157,47 @@ export const loadRJIntoVMProgressive = async (vm, input, options = {}) => {
     const onProgress = typeof options.onProgress === 'function' ? options.onProgress : () => {};
     const concurrency = options.concurrency || computeConcurrency();
 
-    // 记录当前打开的 .rj 原始内容（「超级重构」等面板依赖它）
+    // 记录当前打开的 .rj / .rj2 原始内容（「超级重构」等面板依赖它）
     setCurrentRJ(input);
 
-    // 1) 优先用 Worker 子线程读分片（吃满另一核心），失败回退主线程读。
+    // 0) 嗅探 manifest 区分 .rj 与 .rj2：
+    //    .rj2 的积木是 XML 分片，需在装配时用 DOMParser 还原（Worker 内无 DOMParser），
+    //    因此 .rj2 固定走主线程装配；.rj 仍走 Worker 并行读分片。两者后续的
+    //    「逐角色渐进写入编辑器」链路完全相同。
+    let isRJ2 = false;
+    try {
+        const probeZip = await JSZip.loadAsync(input);
+        const manifestEntry = probeZip.file(MANIFEST_FILE);
+        if (manifestEntry) {
+            const manifest = JSON.parse(await manifestEntry.async('string'));
+            isRJ2 = Boolean(manifest && (
+                manifest.format === RJ2_FORMAT_ID || manifest.magic === RJ2_MAGIC
+            ));
+        }
+    } catch (e) {
+        // 嗅探失败：按普通 .rj 处理，交给后续既有路径（它们各自有回退）
+    }
+
+    // 1) 装配 projectJSON + zipView。
     let projectJSON;
     let zipView;
-    try {
-        const decoded = await decodeRJViaWorker(vm, input, {concurrency, onProgress});
-        projectJSON = decoded.projectJSON;
-        zipView = decoded.zipView;
-    } catch (workerErr) {
-        // eslint-disable-next-line no-console
-        console.warn('[rj] Worker 并行读分片失败，回退主线程读分片：', workerErr);
-        const main = await loadRJProject(input, {concurrency, onProgress});
-        projectJSON = main.projectJSON;
-        zipView = main.zipView;
+    if (isRJ2) {
+        onProgress({stage: RJ_LOAD_STAGES.BLOCKS, detail: 'XML'});
+        const rj2 = await loadRJ2Project(input, {concurrency, onProgress});
+        projectJSON = rj2.projectJSON;
+        zipView = rj2.zipView;
+    } else {
+        try {
+            const decoded = await decodeRJViaWorker(vm, input, {concurrency, onProgress});
+            projectJSON = decoded.projectJSON;
+            zipView = decoded.zipView;
+        } catch (workerErr) {
+            // eslint-disable-next-line no-console
+            console.warn('[rj] Worker 并行读分片失败，回退主线程读分片：', workerErr);
+            const main = await loadRJProject(input, {concurrency, onProgress});
+            projectJSON = main.projectJSON;
+            zipView = main.zipView;
+        }
     }
     normalizePlatformName(projectJSON, vm);
 
@@ -182,12 +215,16 @@ export const loadRJIntoVMProgressive = async (vm, input, options = {}) => {
         }
         return {projectJSON, zipView};
     } catch (error) {
-        // 渐进路径失败 → 还原 installTargets 并回退到标准 sb3 流程
+        // 渐进路径失败 → 还原 installTargets 并回退到标准流程
         // eslint-disable-next-line no-console
-        console.warn('[rj] 渐进式安装失败，回退到标准 sb3 流程：', error);
+        console.warn('[rj] 渐进式安装失败，回退到标准加载流程：', error);
         vm.installTargets = originalInstall;
         clearCurrentRJ();
-        await loadRJIntoVM(vm, input, options);
+        if (isRJ2) {
+            await loadRJ2IntoVM(vm, input, options);
+        } else {
+            await loadRJIntoVM(vm, input, options);
+        }
         return {projectJSON, zipView};
     } finally {
         // 无论成功失败都还原，避免影响后续的普通加载 / Sprite 上传等流程。

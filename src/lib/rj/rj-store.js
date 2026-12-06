@@ -59,3 +59,21 @@ export const getCurrentRJZip = () => {
     }
     return currentRJZipPromise;
 };
+
+/**
+ * 嗅探当前 RJ 容器的格式（'rj2' / 'rj'）。用于「超级重构」等面板
+ * 在下载时选择正确后缀（.rj2 的积木是 XML 分片，不能存成 .rj）。
+ * @returns {Promise<string>} 'rj2' 或 'rj'（默认）
+ */
+export const getCurrentRJFormat = async () => {
+    try {
+        const zip = await getCurrentRJZip();
+        if (!zip) return 'rj';
+        const entry = zip.file('manifest.json');
+        if (!entry) return 'rj';
+        const manifest = JSON.parse(await entry.async('string'));
+        return manifest && manifest.format === 'rj2' ? 'rj2' : 'rj';
+    } catch (e) {
+        return 'rj';
+    }
+};

@@ -3663,59 +3663,87 @@ class MenuBar extends React.Component {
                                         >
                                             {(_className, downloadProject, extended) => (
                                                 <React.Fragment>
-                                                    {extended.available && (
-                                                        <React.Fragment>
-                                                            {extended.name !== null && (
-                                                                <MenuItem
-                                                                    // eslint-disable-next-line max-len
-                                                                    onClick={this.getSaveToComputerHandler(extended.saveToLastFile)}
-                                                                    shortcut={formatShortcutDisplay('Ctrl+Shift+S')}
-                                                                >
-                                                                    <FileInput />
-                                                                    <FormattedMessage
-                                                                        defaultMessage="Save to {file}"
-                                                                        // eslint-disable-next-line max-len
-                                                                        description="Menu bar item to save project to an existing file on the user's computer"
-                                                                        id="tw.saveTo"
-                                                                        values={{
-                                                                            file: extended.name
-                                                                        }}
-                                                                    />
-                                                                </MenuItem>
-                                                            )}
-                                                            {/* eslint-disable-next-line max-len */}
-                                                            <MenuItem
-                                                                onClick={this.getSaveToComputerHandler(extended.saveAsNew)}
-                                                                shortcut={formatShortcutDisplay('Ctrl+S')}
-                                                            >
-                                                                <Save />
-                                                                <FormattedMessage
-                                                                    defaultMessage="Save as..."
-                                                                    // eslint-disable-next-line max-len
-                                                                    description="Menu bar item to select a new file to save the project as"
-                                                                    id="tw.saveAs"
-                                                                />
-                                                            </MenuItem>
-                                                        </React.Fragment>
+                                                    {extended.available && extended.name !== null && (
+                                                        <MenuItem
+                                                            // eslint-disable-next-line max-len
+                                                            onClick={this.getSaveToComputerHandler(extended.saveToLastFile)}
+                                                            shortcut={formatShortcutDisplay('Ctrl+Shift+S')}
+                                                        >
+                                                            <FileInput />
+                                                            <FormattedMessage
+                                                                defaultMessage="Save to {file}"
+                                                                // eslint-disable-next-line max-len
+                                                                description="Menu bar item to save project to an existing file on the user's computer"
+                                                                id="tw.saveTo"
+                                                                values={{
+                                                                    file: extended.name
+                                                                }}
+                                                            />
+                                                        </MenuItem>
                                                     )}
                                                 </React.Fragment>
                                             )}
                                         </SB3Downloader>
-                                        <RJDownloader>
-                                            {(_rjClassName, saveAsRJ) => (
-                                                <MenuItem
-                                                    isRtl={this.props.isRtl}
-                                                    onClick={this.getSaveToComputerHandler(saveAsRJ)}
+                                        {/* 另存为：向右二级菜单，含 .sb3 / .rj / .rj2 三种格式 */}
+                                        <MenuItem expanded={false}>
+                                            <div className={styles.menuItemContent}>
+                                                <Save />
+                                                <FormattedMessage
+                                                    defaultMessage="Save as..."
+                                                    // eslint-disable-next-line max-len
+                                                    description="Menu bar item to select a new file to save the project as"
+                                                    id="tw.saveAs"
+                                                />
+                                                <ChevronDown size={8} />
+                                            </div>
+                                            <Submenu place={this.props.isRtl ? 'left' : 'right'}>
+                                                <SB3Downloader
+                                                    showSaveFilePicker={this.props.showSaveFilePicker}
                                                 >
-                                                    <FileDown size={20} />
-                                                    <FormattedMessage
-                                                        defaultMessage="Save as .rj project file"
-                                                        description="Menu item to save the project as .rj"
-                                                        id="tw.menuBar.saveAsRJ"
-                                                    />
-                                                </MenuItem>
-                                            )}
-                                        </RJDownloader>
+                                                    {(_sb3ClassName, downloadProject, extended) => (
+                                                        <MenuItem
+                                                            onClick={this.getSaveToComputerHandler(
+                                                                (extended.available && extended.saveAsNew) ?
+                                                                    extended.saveAsNew : downloadProject
+                                                            )}
+                                                            shortcut={formatShortcutDisplay('Ctrl+S')}
+                                                        >
+                                                            <FormattedMessage
+                                                                defaultMessage=".sb3 (Scratch project)"
+                                                                description="Save as sb3 menu item"
+                                                                id="tw.menuBar.saveAsSb3"
+                                                            />
+                                                        </MenuItem>
+                                                    )}
+                                                </SB3Downloader>
+                                                <RJDownloader>
+                                                    {(_rjClassName, saveAsRJ, saveAsRJ2) => (
+                                                        <React.Fragment>
+                                                            <MenuItem
+                                                                isRtl={this.props.isRtl}
+                                                                onClick={this.getSaveToComputerHandler(saveAsRJ)}
+                                                            >
+                                                                <FormattedMessage
+                                                                    defaultMessage=".rj (RemixWarp project)"
+                                                                    description="Save as rj menu item"
+                                                                    id="tw.menuBar.saveAsRJ"
+                                                                />
+                                                            </MenuItem>
+                                                            <MenuItem
+                                                                isRtl={this.props.isRtl}
+                                                                onClick={this.getSaveToComputerHandler(saveAsRJ2)}
+                                                            >
+                                                                <FormattedMessage
+                                                                    defaultMessage=".rj2 (XML blocks project)"
+                                                                    description="Save as rj2 menu item"
+                                                                    id="tw.menuBar.saveAsRJ2"
+                                                                />
+                                                            </MenuItem>
+                                                        </React.Fragment>
+                                                    )}
+                                                </RJDownloader>
+                                            </Submenu>
+                                        </MenuItem>
                                     </MenuSection>
                                     <MenuSection>
                                         <MenuItem

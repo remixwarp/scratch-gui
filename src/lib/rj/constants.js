@@ -17,6 +17,10 @@ export const RJ_MAGIC = 'RemixWarp-RJ-Project';
 /** 格式标识 */
 export const RJ_FORMAT_ID = 'rj';
 
+/** .rj2 格式标识：积木以 XML 分片存储（含 x/y 位置），其余沿用 .rj 分片结构 */
+export const RJ2_FORMAT_ID = 'rj2';
+export const RJ2_MAGIC = 'RemixWarp-RJ2-Project';
+
 /** 格式版本 */
 export const RJ_FORMAT_VERSION = 1;
 
@@ -25,6 +29,11 @@ export const RJ_SB3_VERSION = 3;
 
 /** 文件扩展名 */
 export const RJ_EXTENSION = '.rj';
+export const RJ2_EXTENSION = '.rj2';
+
+/** .rj2 积木 XML 分片路径 */
+export const blockXmlFile = index => `${BLOCK_DIR}/${index}.xml`;
+export const isRJ2Format = format => format === RJ2_FORMAT_ID;
 
 /** 目录 / 文件名常量 —— 解压之后「很多 json 文件」就来自这些目录 */
 export const MANIFEST_FILE = 'manifest.json';
@@ -81,14 +90,18 @@ export const RJ_LOAD_STAGES = {
  */
 export const getProjectTitleFromFilename = filename => {
     if (!filename) return '';
-    const matches = filename.match(/^(.*)\.(?:sb[23]?|rj|html)$/);
+    const matches = filename.match(/^(.*)\.(?:sb[23]?|rj2?|html)$/);
     if (!matches) return '';
     return matches[1].substring(0, 100);
 };
 
 /**
- * 判断文件名是否为 .rj 作品文件
+ * 判断文件名是否为 .rj / .rj2 作品文件
  * @param {string} filename 文件名
- * @returns {boolean} 是否是 .rj 文件
+ * @returns {boolean} 是否是 .rj 或 .rj2 文件
  */
-export const isRJFilename = filename => typeof filename === 'string' && filename.toLowerCase().endsWith(RJ_EXTENSION);
+export const isRJFilename = filename => typeof filename === 'string' &&
+    (filename.toLowerCase().endsWith(RJ_EXTENSION) || filename.toLowerCase().endsWith(RJ2_EXTENSION));
+
+/** 判断文件名是否为 .rj2 作品文件 */
+export const isRJ2Filename = filename => typeof filename === 'string' && filename.toLowerCase().endsWith(RJ2_EXTENSION);

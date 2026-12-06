@@ -11,29 +11,34 @@ import {getIsShowingProject} from '../reducers/project-state';
 import log from '../lib/utils/log';
 
 import {saveProjectAsRJ} from '../lib/rj/serialize.js';
-import {getProjectTitleFromFilename} from '../lib/rj/constants.js';
+import {saveProjectAsRJ2} from '../lib/rj/serialize2.js';
+import {getProjectTitleFromFilename, RJ_EXTENSION, RJ2_EXTENSION} from '../lib/rj/constants.js';
 
-const getProjectFilename = (curTitle, defaultTitle) => {
+const getProjectFilename = (curTitle, defaultTitle, extension) => {
     let filenameTitle = curTitle;
     if (!filenameTitle || filenameTitle.length === 0) {
         filenameTitle = defaultTitle;
     }
-    return `${filenameTitle.substring(0, 100)}.rj`;
+    return `${filenameTitle.substring(0, 100)}${extension || RJ_EXTENSION}`;
 };
 
 /**
- * 把当前作品保存为 .rj 作品文件。
- * 用法与 SB3Downloader 类似：
+ * 把当前作品保存为 RemixWarp 作品文件（.rj / .rj2）。
+ * 用法与 SB3Downloader 类似，children 依次收到 (className, saveAsRJ, saveAsRJ2)：
  *
- * <RJDownloader>{(className, saveAsRJ) => (
+ * <RJDownloader>{(className, saveAsRJ, saveAsRJ2) => (
  *     <MenuItem onClick={saveAsRJ} />
  * )}</RJDownloader>
+ *
+ * .rj2 与 .rj 同为分片 zip 容器，区别在于积木分片是 XML（含 x/y 位置），
+ * 更便于人工 / AI 阅读，加载时再还原成编辑器里的积木。
  */
 class RJDownloader extends React.Component {
     constructor (props) {
         super(props);
         bindAll(this, [
-            'saveAsRJ'
+            'saveAsRJ',
+            'saveAsRJ2'
         ]);
     }
     startedSaving () {
@@ -46,29 +51,39 @@ class RJDownloader extends React.Component {
             this.props.onSaveFinished();
         }
     }
-    async saveAsRJ () {
+    /**
+     * 公共保存流程：format 决定序列化器与文件后缀。
+     * @param {'rj'|'rj2'} format 作品格式
+     * @param {string} filename 目标文件名
+     */
+    async saveAsFormat (format, filename) {
         if (!this.props.canSaveProject) {
             return;
         }
         this.startedSaving();
         let content;
         try {
-            content = await saveProjectAsRJ(this.props.vm, this.props.projectTitle);
+            content = format === 'rj2' ?
+                await saveProjectAsRJ2(this.props.vm, this.props.projectTitle) :
+                await saveProjectAsRJ(this.props.vm, this.props.projectTitle);
         } catch (error) {
-            log.error('保存 .rj 失败', error);
+            log.error(`保存 ${format === 'rj2' ? '.rj2' : '.rj'} 失败`, error);
             this.props.onShowSaveErrorAlert();
             return;
         }
 
         try {
             if (this.props.showSaveFilePicker) {
+                const extension = format === 'rj2' ? RJ2_EXTENSION : RJ_EXTENSION;
                 const handle = await this.props.showSaveFilePicker({
-                    suggestedName: this.props.projectFilename,
+                    suggestedName: filename,
                     types: [
                         {
-                            description: 'RemixWarp RJ Project',
+                            description: format === 'rj2' ?
+                                'RemixWarp RJ2 Project (XML blocks)' :
+                                'RemixWarp RJ Project',
                             accept: {
-                                'application/octet-stream': '.rj'
+                                'application/octet-stream': [extension]
                             }
                         }
                     ],
@@ -82,7 +97,7 @@ class RJDownloader extends React.Component {
                     this.props.onSetProjectTitle(title);
                 }
             } else {
-                downloadBlob(this.props.projectFilename, content);
+                downloadBlob(filename, content);
             }
             this.finishedSaving();
         } catch (e) {
@@ -94,10 +109,17 @@ class RJDownloader extends React.Component {
             this.props.onShowSaveErrorAlert();
         }
     }
+    saveAsRJ () {
+        return this.saveAsFormat('rj', this.props.projectFilenameRJ);
+    }
+    saveAsRJ2 () {
+        return this.saveAsFormat('rj2', this.props.projectFilenameRJ2);
+    }
     render () {
         return this.props.children(
             this.props.className,
-            this.saveAsRJ
+            this.saveAsRJ,
+            this.saveAsRJ2
         );
     }
 }
@@ -105,7 +127,8 @@ class RJDownloader extends React.Component {
 RJDownloader.propTypes = {
     children: PropTypes.func,
     className: PropTypes.string,
-    projectFilename: PropTypes.string,
+    projectFilenameRJ: PropTypes.string,
+    projectFilenameRJ2: PropTypes.string,
     projectTitle: PropTypes.string,
     canSaveProject: PropTypes.bool,
     vm: PropTypes.shape({
@@ -132,7 +155,8 @@ const mapStateToProps = state => ({
     vm: state.scratchGui.vm,
     projectTitle: state.scratchGui.projectTitle,
     canSaveProject: getIsShowingProject(state.scratchGui.projectState.loadingState),
-    projectFilename: getProjectFilename(state.scratchGui.projectTitle, projectTitleInitialState)
+    projectFilenameRJ: getProjectFilename(state.scratchGui.projectTitle, projectTitleInitialState, RJ_EXTENSION),
+    projectFilenameRJ2: getProjectFilename(state.scratchGui.projectTitle, projectTitleInitialState, RJ2_EXTENSION)
 });
 
 const mapDispatchToProps = dispatch => ({

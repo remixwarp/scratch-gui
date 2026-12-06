@@ -25,7 +25,7 @@ const ASSET_PREFIX = 'assets/';
  * @param {JSZip} zip 已加载的 .rj zip
  * @returns {{byName: Map<string, object>, all: Array<object>}} 资源索引
  */
-const buildAssetIndex = zip => {
+export const buildAssetIndex = zip => {
     const byName = new Map();
     const all = [];
     const names = Object.keys(zip.files);
@@ -52,7 +52,7 @@ const buildAssetIndex = zip => {
  * @param {object} index buildAssetIndex 的结果
  * @returns {object} 具备 file(nameOrRegex) 的 JSZip 兼容视图
  */
-const createAssetZipView = index => ({
+export const createAssetZipView = index => ({
     file (nameOrRegex) {
         if (typeof nameOrRegex === 'string') {
             return index.byName.get(nameOrRegex) || null;

@@ -23,7 +23,7 @@ import {LoadingState} from '../reducers/project-state';
 import Modal from './windowed-modal.jsx';
 import Button from '../components/button/button.jsx';
 import VM from 'scratch-vm';
-import {hasCurrentRJ, getCurrentRJZip, getCurrentRJRaw} from '../lib/rj/rj-store.js';
+import {hasCurrentRJ, getCurrentRJZip, getCurrentRJRaw, getCurrentRJFormat} from '../lib/rj/rj-store.js';
 import {mapLimit} from '../lib/rj/rj-shared.js';
 import {
     RFD_DEFAULT_TEXT,
@@ -2704,24 +2704,27 @@ class SuperRefactorModalContainer extends React.Component {
     async downloadProject () {
         const customFiles = this.state.files.filter(file => file.custom);
 
-        // .rj 模式：有新建文件时从 zip 重新生成，保证新文件一并打包
+        // .rj / .rj2 模式：有新建文件时从 zip 重新生成，保证新文件一并打包
         if (hasCurrentRJ()) {
             try {
+                // .rj2 的积木是 XML 分片，必须用 .rj2 后缀（不能用 .rj 误导加载器）
+                const rjFormat = await getCurrentRJFormat();
+                const rjFilename = rjFormat === 'rj2' ? 'project.rj2' : 'project.rj';
                 if (customFiles.length > 0) {
                     const zip = await getCurrentRJZip();
                     if (zip) {
                         customFiles.forEach(file => zip.file(file.name, file.content));
                         const blob = await zip.generateAsync({type: 'blob', compression: 'DEFLATE'});
-                        this.saveBlobAs(blob, 'project.rj');
+                        this.saveBlobAs(blob, rjFilename);
                         this.setState({message: this.t(messages.rjDownloadedWithExtras)});
                         setTimeout(() => this.setState({message: ''}), 3000);
                         return;
                     }
                 }
-                // 没有新建文件时直接下载当前 .rj 原始文件，保持分片结构不变
+                // 没有新建文件时直接下载当前 .rj/.rj2 原始文件，保持分片结构不变
                 const raw = getCurrentRJRaw();
                 if (raw) {
-                    this.saveBlobAs(new Blob([raw], {type: 'application/octet-stream'}), 'project.rj');
+                    this.saveBlobAs(new Blob([raw], {type: 'application/octet-stream'}), rjFilename);
                     this.setState({message: this.t(messages.rjDownloaded)});
                     setTimeout(() => this.setState({message: ''}), 3000);
                 }

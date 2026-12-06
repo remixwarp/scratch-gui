@@ -68,6 +68,13 @@ export const readBinary = (zip, path) => {
     return entry.async('uint8array');
 };
 
+/** 以纯文本读取 zip 内文件（.rj2 的积木 XML 分片） */
+export const readText = (zip, path) => {
+    const entry = zip.file(path);
+    if (!entry) return Promise.resolve(null);
+    return entry.async('string');
+};
+
 /**
  * 并行读取一批 zip 内的文件，单个文件失败不会中断其它读取
  * @param {JSZip} zip zip 对象
@@ -76,7 +83,7 @@ export const readBinary = (zip, path) => {
  * @returns {Promise<Array<object>>} 与 tasks 一一对应的 [{path, value, ref}]
  */
 export const readAll = (zip, tasks, concurrency) => mapLimit(tasks, concurrency || DEFAULT_CONCURRENCY, task => {
-    const reader = task.kind === 'json' ? readJSON : readBinary;
+    const reader = task.kind === 'json' ? readJSON : (task.kind === 'text' ? readText : readBinary);
     return reader(zip, task.path, true)
         .then(value => ({path: task.path, value, ref: task.ref}))
         .catch(() => ({path: task.path, value: null, ref: task.ref}));

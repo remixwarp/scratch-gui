@@ -321,6 +321,41 @@ const ProjectFetcherHOC = function (WrappedComponent) {
                 this.props.onActivateTab(BLOCKS_TAB_INDEX);
             }
         }
+        /**
+         * ?project_url= 可能指向 RemixWarp 的 .rj / .rj2 分片作品文件。
+         * vm.loadProject 只认识标准 sb3，因此这里先嗅探内容：
+         *   - rj2：积木为 XML 分片，主线程装配后转成 sb3 buffer；
+         *   - rj ：JSON 分片，同样转成 sb3 buffer；
+         * 同时记录原始字节，令「超级重构」面板依旧能看到分片结构。
+         * 非 rj 内容原样返回，走既有 normalizeProjectBuffer 流程。
+         * @param {ArrayBuffer} buffer fetch 到的项目数据
+         * @returns {Promise<ArrayBuffer>} 可被 vm.loadProject 加载的数据
+         */
+        async maybeConvertRJUrlBuffer (buffer) {
+            if (!buffer || typeof buffer.byteLength !== 'number') return buffer;
+            try {
+                const [deserialize2, deserialize, rjStore] = await Promise.all([
+                    import('../rj/deserialize2.js'),
+                    import('../rj/deserialize.js'),
+                    import('../rj/rj-store.js')
+                ]);
+                let isRJ2 = false;
+                let isRJ = false;
+                try { isRJ2 = await deserialize2.isRJ2Content(buffer); } catch (e) { /* ignore */ }
+                if (!isRJ2) { try { isRJ = await deserialize.isRJContent(buffer); } catch (e) { /* ignore */ } }
+                if (!isRJ2 && !isRJ) return buffer;
+
+                // 记录原始 rj/rj2 内容，超级重构面板据此展示真实分片结构。
+                rjStore.setCurrentRJ(buffer);
+                const result = isRJ2 ?
+                    await deserialize2.loadRJ2Project(buffer) :
+                    await deserialize.loadRJProject(buffer);
+                return await result.getArrayBuffer();
+            } catch (e) {
+                log.warn('[rj] project_url 内容嗅探/转换失败，按原样交给 VM：', e);
+                return buffer;
+            }
+        }
         fetchProject (projectId, loadingState) {
             // tw: clear and stop the VM before fetching
             // these will also happen later after the project is fetched, but fetching may take a while and
@@ -345,6 +380,7 @@ const ProjectFetcherHOC = function (WrappedComponent) {
                 // schema wants {}. Repair the archive before handing it to the
                 // VM, otherwise the whole project is rejected by scratch-parser.
                 assetPromise = fetchProjectBuffer(projectUrl)
+                    .then(buffer => this.maybeConvertRJUrlBuffer(buffer))
                     .then(normalizeProjectBuffer)
                     .then(buffer => ({data: buffer}));
             } else if (projectId === '0') {
