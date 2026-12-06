@@ -1,39 +1,50 @@
 /**
  * @fileoverview
- * .rj 作品的「渐进式（分块增量）加载器」。
+ * .rj / .rj2 作品的「流式（分块增量）加载器」。
  *
  * 与 deserialize.js 里「一次性 deserializeProject」的区别：
  *   - 读取装配阶段：默认走 **Web Worker 子线程** 做 zip 解包 / 分片解析 / 资源解压
  *     （吃满另一个 CPU 核心，主线程不卡），并把分片读取并发调到很高（按核数自适应，
- *     见 PROGRESSIVE_CONCURRENCY_*），一次性并行读取全部 json 分片，充分利用磁盘
- *     读取与多核（见 Q2/Q3：调集全部资源提速）。Worker 不可用时自动回退主线程读取。
- *   - 写入编辑器阶段：不再用 scratch-vm 原生的「一次性把全部角色 addTarget 进
- *     运行时」的同步重活（超大作品会因此阻塞主线程数秒、界面卡死），而是临时把
- *     vm.installTargets 替换为「逐角色 addTarget、每添加一个就让出一次主线程」
- *     的版本再调用信任的 vm.deserializeProject。
+ *     见 PROGRESSIVE_CONCURRENCY_*）。Worker 不可用时自动回退主线程读取。
+ *   - 写入编辑器阶段（默认 / 首选）：**流式逐角色注入** —— 每读到一个角色分片就
+ *     调用 VM 的 beginProgressiveLoad / parseAndInstallTargetProgressive，把这一个
+ *     角色（含带名称的造型/声音空槽位、该角色的积木）真正装进运行时，并立即
+ *     emitTargetsUpdate + emitWorkspaceUpdate。于是编辑器里的角色卡片、造型 tab、
+ *     声音 tab、脚本区积木会「读一个、长一个」，而且立刻可点选、可操作，而不是
+ *     等全部分片读完再一股脑铺满。最后用 finalizeProgressiveLoad 收尾。
+ *   - 回退路径：流式注入任一环节失败，自动回退到旧的「整体装配 + 逐 addTarget」路径，
+ *     再不行回退到标准 sb3 加载，保证作品一定能打开。
  *
  * 这样：
- *   1) 复用了 scratch-vm 信任的反序列化逻辑（prebuilt-blocks 快速路径、monitors、
- *      broadcasts、变量作用域、extensionIDs 等全部保留，不会丢数据）；
+ *   1) 复用了 scratch-vm 信任的原子解析能力（parseScratchAssets / parseScratchObject），
+ *      prebuilt-blocks、monitors、broadcasts、变量作用域、extensionIDs 全部保留；
  *   2) 主线程（逐角色渲染，带 yield）与 Worker 子线程（解压/解析）双核齐用；
- *   3) 角色一个一个出现在编辑器里（占位框 / 成品逐步可见，对应 Q1）；
- *   4) 每批之间让出主线程，浏览器能持续绘制，彻底消除「导入后界面卡死」（Q4）。
- *
- * 该文件是新机制的实现，不改动既有的 deserialize.js / worker 路径；调用方（gui.jsx
- * 、sb-file-uploader-hoc.jsx）可无缝切换到本加载器，并在异常时回退到原 loadRJIntoVM。
+ *   3) 编辑器真实组件随读随显（角色卡片 / 造型 / 声音 / 积木灰块逐步出现，可操作）；
+ *   4) 每批之间让出主线程，浏览器能持续绘制，彻底消除「导入后界面卡死」。
  */
 
 import JSZip from '@turbowarp/jszip';
 
-import {loadRJProject, loadRJIntoVM} from './deserialize.js';
+import {loadRJProject, loadRJIntoVM, createAssetZipView, buildAssetIndex} from './deserialize.js';
 import {loadRJ2Project, loadRJ2IntoVM} from './deserialize2.js';
+import {xmlToSb3Blocks} from './xml2blocks.js';
 import {decodeRJViaWorker} from './rj-worker-client.js';
-import {normalizePlatformName, yieldToUI} from './rj-shared.js';
+import {normalizePlatformName, yieldToUI, readJSON, readText} from './rj-shared.js';
 import {
     RJ_LOAD_STAGES,
     RJ2_FORMAT_ID,
     RJ2_MAGIC,
-    MANIFEST_FILE
+    RJ_FASTLOAD_VERSION,
+    MANIFEST_FILE,
+    TARGETS_TABLE,
+    COSTUMES_TABLE,
+    SOUNDS_TABLE,
+    VARIABLES_TABLE,
+    MONITORS_TABLE,
+    targetFile,
+    blockFile,
+    blockXmlFile,
+    prebuiltBlockFile
 } from './constants.js';
 import {setCurrentRJ, clearCurrentRJ} from './rj-store.js';
 
@@ -52,8 +63,168 @@ const computeConcurrency = () => {
 };
 
 /**
+ * 嗅探 .rj / .rj2：返回 {zip, manifest, isRJ2, targetCount}。
+ * 两种格式共用同一个 zip 容器；.rj2 的积木在 blocks/<i>.xml（需 DOMParser 还原），
+ * .rj 在 blocks/<i>.json。这里只读体积很小的 manifest + targets 名称表。
+ * @param {ArrayBuffer|Uint8Array|Blob} input 文件内容
+ * @returns {Promise<object>} 嗅探结果
+ */
+const sniffRJ = async input => {
+    const zip = await JSZip.loadAsync(input);
+    const manifest = await readJSON(zip, MANIFEST_FILE, true);
+    const isRJ2 = Boolean(manifest && (
+        manifest.format === RJ2_FORMAT_ID || manifest.magic === RJ2_MAGIC
+    ));
+    const targetTable = await readJSON(zip, TARGETS_TABLE, true);
+    const targetCount = (targetTable && typeof targetTable.count === 'number') ?
+        targetTable.count :
+        ((manifest && manifest.targetCount) ||
+            ((manifest && manifest.files && manifest.files.targets) || []).length || 0);
+    return {zip, manifest, isRJ2, targetTable, targetCount};
+};
+
+/**
+ * 流式逐角色注入：把 .rj / .rj2 的角色分片一个个读出来、一个个装进编辑器。
+ *
+ * 每注入一个 target 就立即刷新编辑器真实组件：
+ *   - emitTargetsUpdate → 角色卡片出现（造型 tab / 声音 tab 的条目随选中角色可用）；
+ *   - emitWorkspaceUpdate → 脚本区显示该角色已解析的积木灰块。
+ * 造型 / 声音对象由 parseScratchAssets 带名称建好（数据懒解码），因此「先有名称、
+ * 再有图像/声音」，正是要的效果。
+ *
+ * @param {object} vm scratch-vm 实例（需具备 beginProgressiveLoad 等新 API）
+ * @param {object} ctx sniffRJ 的结果
+ * @param {object} options 选项 {onProgress}
+ * @returns {Promise<object>} {projectJSON, zipView}
+ */
+const streamRJIntoVM = async (vm, ctx, options = {}) => {
+    const {onProgress} = options;
+    const {zip, manifest, isRJ2, targetTable, targetCount} = ctx;
+    const report = (stage, payload) => {
+        if (typeof onProgress === 'function') onProgress(Object.assign({stage}, payload));
+    };
+
+    // 构建「长得像 JSZip」的资源视图：scratch-vm 按需从 assets/ 解压资源。
+    const zipView = createAssetZipView(buildAssetIndex(zip));
+
+    // —— 阶段 1~3：体积很小的名称表，先读出来喂给角标 + 让编辑器尽早进入紧凑模式 ——
+    const [costumeTable, soundTable, variableTable, monitorTable] = await Promise.all([
+        readJSON(zip, COSTUMES_TABLE, true),
+        readJSON(zip, SOUNDS_TABLE, true),
+        readJSON(zip, VARIABLES_TABLE, true),
+        readJSON(zip, MONITORS_TABLE, true)
+    ]);
+    report(RJ_LOAD_STAGES.MANIFEST, {manifest});
+    report(RJ_LOAD_STAGES.TARGETS, {
+        targetCount,
+        targetTable,
+        names: (targetTable && targetTable.items || []).map(item => item.name)
+    });
+    report(RJ_LOAD_STAGES.COSTUMES, {
+        costumeCount: costumeTable ? costumeTable.count : 0,
+        backdropCount: costumeTable ? costumeTable.backdropCount : 0,
+        costumeTable
+    });
+    report(RJ_LOAD_STAGES.SOUNDS_AND_VARIABLES, {
+        soundCount: soundTable ? soundTable.count : 0,
+        variableCount: variableTable ? variableTable.variableCount : 0,
+        listCount: variableTable ? variableTable.listCount : 0,
+        soundTable,
+        variableTable
+    });
+
+    // 平台名对齐：避免 PLATFORM_MISMATCH 弹窗阻塞（与既有路径一致）。
+    const monitors = (monitorTable && monitorTable.items) || (manifest && manifest.monitors) || [];
+    const projectJSON = Object.assign({}, (manifest && manifest.project) || {}, {monitors});
+    normalizePlatformName(projectJSON, vm);
+
+    // —— 阶段 4：清场 + 开始流式注入 ——
+    // 这几个阶段在流式方案里主要用于角标文案（资源计数），百分比刻意压在 24 以下，
+    // 与紧随其后的 WRITING_TO_EDITOR（24→92）保持全程递增，避免进度条倒退。
+    report(RJ_LOAD_STAGES.COSTUME_ASSETS, {
+        loadedCostumes: (costumeTable && costumeTable.items) ? costumeTable.items.length : 0,
+        costumeTotal: (costumeTable && costumeTable.items) ? costumeTable.items.length : 0,
+        percent: 18
+    });
+    report(RJ_LOAD_STAGES.SOUND_ASSETS, {
+        loadedSounds: (soundTable && soundTable.items) ? soundTable.items.length : 0,
+        soundTotal: (soundTable && soundTable.items) ? soundTable.items.length : 0,
+        variableTable,
+        percent: 20
+    });
+    report(RJ_LOAD_STAGES.BLOCKS, {blockCount: (manifest && manifest.blockCount) || 0, percent: 22});
+
+    if (typeof vm.beginProgressiveLoad !== 'function' ||
+        typeof vm.parseAndInstallTargetProgressive !== 'function' ||
+        typeof vm.finalizeProgressiveLoad !== 'function') {
+        throw new Error('当前 scratch-vm 不支持流式逐角色加载');
+    }
+    vm.beginProgressiveLoad();
+
+    // 0 号是舞台，必须先注入（emitWorkspaceUpdate 依赖 getTargetForStage 存在）。
+    for (let i = 0; i < targetCount; i++) {
+        // 单个角色的元数据分片 {target: {...}}
+        const fileValue = await readJSON(zip, targetFile(i), true) || {};
+        const target = Object.assign({}, fileValue.target || {
+            isStage: i === 0,
+            name: `target${i}`
+        });
+
+        if (isRJ2) {
+            // .rj2：积木来自 XML 分片，主线程 DOMParser 还原。
+            const xml = await readText(zip, blockXmlFile(i));
+            let blocks = {};
+            try {
+                blocks = xml ? xmlToSb3Blocks(xml) : {};
+            } catch (e) {
+                // eslint-disable-next-line no-console
+                console.error(`[rj2] 角色 ${i} 的积木 XML 还原失败：`, e);
+            }
+            target.blocks = blocks;
+            if (!target.comments) target.comments = {};
+        } else {
+            // .rj：积木 JSON 分片 + 可选的二次加载加速缓存。
+            const blockEntry = await readJSON(zip, blockFile(i), true) || {};
+            target.blocks = blockEntry.blocks || {};
+            target.comments = blockEntry.comments || {};
+            const prebuilt = await readJSON(zip, prebuiltBlockFile(i), true);
+            if (prebuilt && prebuilt.version === RJ_FASTLOAD_VERSION && prebuilt.blocks) {
+                target.__prebuiltBlocks = prebuilt.blocks;
+            }
+        }
+
+        // 注入这一个角色：VM 内部立即 emitTargetsUpdate + emitWorkspaceUpdate。
+        // 百分比在 24~80 之间随角色进度推进（onProgress 里带 percent 覆盖）。
+        const percent = 24 + Math.round(((i + 1) / Math.max(1, targetCount)) * 68);
+        report(RJ_LOAD_STAGES.WRITING_TO_EDITOR, {
+            done: i + 1,
+            total: targetCount,
+            percent
+        });
+        // eslint-disable-next-line no-await-in-loop
+        await vm.parseAndInstallTargetProgressive(target, zipView, {
+            index: i,
+            select: true,
+            total: targetCount
+        });
+        // 每注入一个角色让出主线程：浏览器绘制角色卡片 / 脚本区，界面持续可交互。
+        // eslint-disable-next-line no-await-in-loop
+        await yieldToUI();
+    }
+
+    // —— 阶段 5：收尾（排序 / 监视器 / 扩展存储 / 最终刷新），与标准路径一致 ——
+    await vm.finalizeProgressiveLoad(monitors, projectJSON, {selectFirstSprite: true});
+    if (vm.runtime && typeof vm.runtime.handleProjectLoaded === 'function') {
+        vm.runtime.handleProjectLoaded();
+    }
+    report(RJ_LOAD_STAGES.FINISHED, {targetCount, percent: 94});
+    return {projectJSON, zipView};
+};
+
+/**
  * 把「标准 installTargets」改写成「逐角色 + 每批让出主线程」的版本。
  * 仅替换了 addTarget 循环里插入的 yield，其余收尾逻辑与原 installTargets 完全一致。
+ * （流式路径失败时的回退用。）
  * @param {object} vm scratch-vm 实例
  * @param {Array} targets 待安装的角色（含舞台）
  * @param {object} extensions 扩展信息 {extensionIDs, extensionURLs}
@@ -78,7 +249,7 @@ const installTargetsProgressively = async (vm, targets, extensions, wholeProject
 
     const total = filteredTargets.length;
 
-    // 逐角色添加进运行时，每添加一个让出主线程 —— 这是消除卡死 + 逐步显示的关键。
+    // 逐角色添加进运行时，每添加一个让出主线程 —— 消除卡死 + 逐步显示。
     for (let i = 0; i < filteredTargets.length; i++) {
         const target = filteredTargets[i];
         runtime.addTarget(target);
@@ -103,6 +274,7 @@ const installTargetsProgressively = async (vm, targets, extensions, wholeProject
         }
 
         // 让出主线程：浏览器有机会绘制，进度条 / 角色列表持续更新，不再假死。
+        // eslint-disable-next-line no-await-in-loop
         await yieldToUI();
     }
 
@@ -136,65 +308,35 @@ const installTargetsProgressively = async (vm, targets, extensions, wholeProject
 };
 
 /**
- * 渐进式（分块增量）把 .rj 作品装进 VM。
- *
- * 读取阶段优先用 Worker 子线程（多核），失败回退主线程；安装阶段逐角色增量写入
- * 并让出主线程（不卡死）。任一环节失败都会回退到既有的 loadRJIntoVM（worker →
- * 主线程 → 标准 sb3），保证作品一定能打开。
- *
+ * 回退路径（旧的整体装配 + 逐 addTarget）：流式失败时使用。
+ * 装配 projectJSON + zipView，替换 installTargets 后走 vm.deserializeProject。
  * @param {object} vm scratch-vm 实例
- * @param {ArrayBuffer|Uint8Array|Blob} input .rj 文件内容
- * @param {object} options 选项
- * @param {Function} [options.onProgress] 进度回调 ({stage, ...})
- * @param {number} [options.concurrency] 分片读取并发上限（默认按核数自适应）
+ * @param {object} ctx sniffRJ 结果
+ * @param {object} options 选项（concurrency / onProgress）
  * @returns {Promise<object>} {projectJSON, zipView}
  */
-export const loadRJIntoVMProgressive = async (vm, input, options = {}) => {
-    if (!vm) {
-        throw new Error('loadRJIntoVMProgressive: 缺少 VM 实例');
-    }
-
+const assembleFallbackIntoVM = async (vm, ctx, options = {}) => {
     const onProgress = typeof options.onProgress === 'function' ? options.onProgress : () => {};
     const concurrency = options.concurrency || computeConcurrency();
-
-    // 记录当前打开的 .rj / .rj2 原始内容（「超级重构」等面板依赖它）
-    setCurrentRJ(input);
-
-    // 0) 嗅探 manifest 区分 .rj 与 .rj2：
-    //    .rj2 的积木是 XML 分片，需在装配时用 DOMParser 还原（Worker 内无 DOMParser），
-    //    因此 .rj2 固定走主线程装配；.rj 仍走 Worker 并行读分片。两者后续的
-    //    「逐角色渐进写入编辑器」链路完全相同。
-    let isRJ2 = false;
-    try {
-        const probeZip = await JSZip.loadAsync(input);
-        const manifestEntry = probeZip.file(MANIFEST_FILE);
-        if (manifestEntry) {
-            const manifest = JSON.parse(await manifestEntry.async('string'));
-            isRJ2 = Boolean(manifest && (
-                manifest.format === RJ2_FORMAT_ID || manifest.magic === RJ2_MAGIC
-            ));
-        }
-    } catch (e) {
-        // 嗅探失败：按普通 .rj 处理，交给后续既有路径（它们各自有回退）
-    }
+    const isRJ2 = ctx.isRJ2;
 
     // 1) 装配 projectJSON + zipView。
     let projectJSON;
     let zipView;
     if (isRJ2) {
         onProgress({stage: RJ_LOAD_STAGES.BLOCKS, detail: 'XML'});
-        const rj2 = await loadRJ2Project(input, {concurrency, onProgress});
+        const rj2 = await loadRJ2Project(options._input, {concurrency, onProgress});
         projectJSON = rj2.projectJSON;
         zipView = rj2.zipView;
     } else {
         try {
-            const decoded = await decodeRJViaWorker(vm, input, {concurrency, onProgress});
+            const decoded = await decodeRJViaWorker(vm, options._input, {concurrency, onProgress});
             projectJSON = decoded.projectJSON;
             zipView = decoded.zipView;
         } catch (workerErr) {
             // eslint-disable-next-line no-console
             console.warn('[rj] Worker 并行读分片失败，回退主线程读分片：', workerErr);
-            const main = await loadRJProject(input, {concurrency, onProgress});
+            const main = await loadRJProject(options._input, {concurrency, onProgress});
             projectJSON = main.projectJSON;
             zipView = main.zipView;
         }
@@ -221,9 +363,9 @@ export const loadRJIntoVMProgressive = async (vm, input, options = {}) => {
         vm.installTargets = originalInstall;
         clearCurrentRJ();
         if (isRJ2) {
-            await loadRJ2IntoVM(vm, input, options);
+            await loadRJ2IntoVM(vm, options._input, options);
         } else {
-            await loadRJIntoVM(vm, input, options);
+            await loadRJIntoVM(vm, options._input, options);
         }
         return {projectJSON, zipView};
     } finally {
@@ -233,6 +375,58 @@ export const loadRJIntoVMProgressive = async (vm, input, options = {}) => {
         }
         vm._rjProgress = null;
     }
+};
+
+/**
+ * 渐进式（流式）把 .rj / .rj2 作品装进 VM。
+ *
+ * 首选流式逐角色注入：角色卡片 / 造型 / 声音 / 积木随读随显、可操作；
+ * 失败自动回退整体装配 + 逐 addTarget，再失败回退标准 sb3，保证一定能打开。
+ *
+ * @param {object} vm scratch-vm 实例
+ * @param {ArrayBuffer|Uint8Array|Blob} input .rj / .rj2 文件内容
+ * @param {object} options 选项
+ * @param {Function} [options.onProgress] 进度回调 ({stage, ...})
+ * @param {number} [options.concurrency] 分片读取并发上限（默认按核数自适应）
+ * @param {boolean} [options.stream=true] 是否使用流式逐角色注入（默认开）
+ * @returns {Promise<object>} {projectJSON, zipView}
+ */
+export const loadRJIntoVMProgressive = async (vm, input, options = {}) => {
+    if (!vm) {
+        throw new Error('loadRJIntoVMProgressive: 缺少 VM 实例');
+    }
+
+    const onProgress = typeof options.onProgress === 'function' ? options.onProgress : () => {};
+    const concurrency = options.concurrency || computeConcurrency();
+
+    // 记录当前打开的 .rj / .rj2 原始内容（「超级重构」等面板依赖它）
+    setCurrentRJ(input);
+
+    // 嗅探 manifest 区分 .rj 与 .rj2，并读取体积很小的名称表。
+    let ctx;
+    try {
+        ctx = await sniffRJ(input);
+    } catch (e) {
+        // 嗅探失败：交给回退路径各自处理。
+        ctx = {zip: null, manifest: null, isRJ2: false, targetTable: null, targetCount: 0};
+    }
+
+    // 首选：流式逐角色注入，读一个装一个、编辑器真实组件随读随显。
+    if (options.stream !== false && ctx.zip) {
+        try {
+            return await streamRJIntoVM(vm, ctx, options);
+        } catch (streamErr) {
+            // eslint-disable-next-line no-console
+            console.warn('[rj] 流式逐角色注入失败，回退到整体装配路径：', streamErr);
+        }
+    }
+
+    // 回退：整体装配 + 逐 addTarget（把 input 透传给回退函数）。
+    return assembleFallbackIntoVM(vm, ctx, Object.assign({}, options, {
+        concurrency,
+        onProgress,
+        _input: input
+    }));
 };
 
 export default loadRJIntoVMProgressive;

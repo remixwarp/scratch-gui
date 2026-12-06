@@ -96,8 +96,9 @@ export const formatRJPhase = (locale, phase, data) => {
 };
 
 /**
- * 名称表读完后即可进入「紧凑模式」：关闭整屏遮罩，改用右上角进度弹窗 +
- * 编辑器内的角色 / 造型 / 音乐占位框展示加载进度。这些阶段之后才 compact。
+ * 名称表读完后即可进入「紧凑模式」：关闭整屏遮罩，只保留右上角进度小角标；
+ * 角色 / 造型 / 声音 / 积木由编辑器真实组件随流式注入逐个显示（非假占位框）。
+ * 这些阶段之后才 compact。
  */
 const COMPACT_FROM = [
     RJ_LOAD_STAGES.TARGETS,
@@ -169,12 +170,18 @@ const extractRJData = (stage, progress) => {
 export const createRJProgressReporter = (locale, emit) => progress => {
     if (!progress || !progress.stage) return;
     const stage = progress.stage;
+    // 流式逐角色注入阶段会携带随进度推进的 percent（24~80），优先采用；
+    // 其余阶段回退到静态 PERCENT 表。
+    const percent = typeof progress.percent === 'number' ?
+        progress.percent :
+        (typeof PERCENT[stage] === 'number' ? PERCENT[stage] : null);
     emit({
         source: 'rj',
         phase: stage,
         detail: formatRJPhase(locale, stage, progress),
-        percent: typeof PERCENT[stage] === 'number' ? PERCENT[stage] : null,
-        // 名称表读完即进入紧凑模式（关整屏遮罩，改右上角弹窗 + 占位框）
+        percent,
+        // 名称表读完即进入紧凑模式：关整屏遮罩，只留右上角进度小角标；
+        // 角色 / 造型 / 声音 / 积木由编辑器真实组件随流式注入逐个显示。
         compact: COMPACT_FROM.indexOf(stage) !== -1,
         rjData: extractRJData(stage, progress)
     });
