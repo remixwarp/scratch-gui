@@ -348,7 +348,7 @@
 }
 
 .compactRoot[data-panel-theme='dark'] .compactTypingText {
-    color: var(--ui-primary, #7ab4ff);
+    color: var(--looks-secondary, #7ab4ff);
 }
 
 .compactRoot[data-panel-theme='dark'] .compactBarOuter {
@@ -364,7 +364,8 @@
 }
 
 .compactToastIcon {
-    color: var(--ui-primary, #4c97ff);
+    /* 品牌主色（菜单栏/弹窗标题同色），比极浅的 ui-primary 醒目 */
+    color: var(--looks-secondary, #4c97ff);
     flex: 0 0 auto;
 }
 
@@ -377,8 +378,8 @@
 .compactToastPercent {
     font-size: 13px;
     font-variant-numeric: tabular-nums;
-    color: var(--ui-primary, #4c97ff);
-    font-weight: 600;
+    color: var(--looks-secondary, #4c97ff);
+    font-weight: 700;
 }
 
 .compactBarOuter {
@@ -393,10 +394,11 @@
 .compactBarInner {
     height: 100%;
     border-radius: 4px;
-    background: var(--ui-primary, #4c97ff);
+    /* 当前进度读取主题品牌主色（与菜单栏同色），深浅主题都清晰 */
+    background: var(--looks-secondary, #4c97ff);
     /* 低进度时仍保留一小段可见宽度，避免看起来像没在动 */
     min-width: 4px;
-    box-shadow: 0 0 0 1px var(--ui-primary, #4c97ff);
+    box-shadow: 0 0 0 1px var(--looks-secondary, #4c97ff);
     transition: width 160ms ease;
 }
 
@@ -421,7 +423,7 @@
     min-height: 16px;
     white-space: pre;
     overflow: hidden;
-    color: var(--ui-primary, #4c97ff);
+    color: var(--looks-secondary, #4c97ff);
     border-top: 1px solid var(--ui-tertiary, rgba(127, 127, 127, 0.25));
     padding-top: 6px;
 }

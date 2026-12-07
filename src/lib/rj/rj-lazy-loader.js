@@ -159,55 +159,125 @@ const streamRJIntoVM = async (vm, ctx, options = {}) => {
         typeof vm.finalizeProgressiveLoad !== 'function') {
         throw new Error('当前 scratch-vm 不支持流式逐角色加载');
     }
+    const twoPhase = typeof vm.fillTargetBlocksProgressive === 'function';
     vm.beginProgressiveLoad();
 
-    // 0 号是舞台，必须先注入（emitWorkspaceUpdate 依赖 getTargetForStage 存在）。
+    // —— 阶段 A：名称表读完立刻建「空壳角色」——
+    // targetFile(i) 里已含造型/声音元数据（带名称、assetId、md5ext）与角色属性，
+    // 只是不含 blocks/comments。把 blocks 置空后注入，parseScratchAssets 会建出
+    // 「有名称、skinId=null 的空造型槽 + 有名称、data=null 的空声音槽」，于是
+    // 角色卡片、造型 tab、声音 tab 立刻全部出现，可点选、可切换；脚本区暂空。
+    const shellTargets = [];
     for (let i = 0; i < targetCount; i++) {
-        // 单个角色的元数据分片 {target: {...}}
+        // eslint-disable-next-line no-await-in-loop
         const fileValue = await readJSON(zip, targetFile(i), true) || {};
-        const target = Object.assign({}, fileValue.target || {
+        const shell = Object.assign({}, fileValue.target || {
             isStage: i === 0,
             name: `target${i}`
         });
+        // 空壳：只保留元数据，积木/评论留给阶段 B 填。
+        shell.blocks = {};
+        shell.comments = {};
+        delete shell.__prebuiltBlocks;
 
+        const shellPercent = 24 + Math.round(((i + 1) / Math.max(1, targetCount)) * 26);
+        report(RJ_LOAD_STAGES.WRITING_TO_EDITOR, {
+            done: i + 1,
+            total: targetCount,
+            percent: shellPercent,
+            phaseDetail: 'shells'
+        });
+        // 0 号舞台先注入（emitWorkspaceUpdate 依赖 getTargetForStage 存在）；
+        // 空壳阶段只 select 舞台/首个，避免每个角色都切编辑目标造成脚本区闪烁。
+        // eslint-disable-next-line no-await-in-loop
+        const target = await vm.parseAndInstallTargetProgressive(shell, zipView, {
+            index: i,
+            select: i === 0,
+            total: targetCount
+        });
+        shellTargets.push(target);
+        // 每建一个空壳让出主线程：浏览器绘制角色卡片，界面持续可交互。
+        // eslint-disable-next-line no-await-in-loop
+        await yieldToUI();
+    }
+
+    // —— 阶段 B：逐分片把积木「填进」对应空壳——
+    // 每读一份积木分片就灌进一个角色并立即 emitWorkspaceUpdate，脚本区灰块
+    // 读到一份显示一份。twoPhase 为 false（旧 VM 无 fill API）时，退化为单阶段：
+    // 直接把完整 target 再注入一次（覆盖空壳），保证兼容。
+    for (let i = 0; i < targetCount; i++) {
+        let blocks = {};
+        let comments = {};
+        let prebuiltBlocks = null;
         if (isRJ2) {
             // .rj2：积木来自 XML 分片，主线程 DOMParser 还原。
+            // eslint-disable-next-line no-await-in-loop
             const xml = await readText(zip, blockXmlFile(i));
-            let blocks = {};
             try {
                 blocks = xml ? xmlToSb3Blocks(xml) : {};
             } catch (e) {
                 // eslint-disable-next-line no-console
                 console.error(`[rj2] 角色 ${i} 的积木 XML 还原失败：`, e);
             }
-            target.blocks = blocks;
-            if (!target.comments) target.comments = {};
         } else {
             // .rj：积木 JSON 分片 + 可选的二次加载加速缓存。
+            // eslint-disable-next-line no-await-in-loop
             const blockEntry = await readJSON(zip, blockFile(i), true) || {};
-            target.blocks = blockEntry.blocks || {};
-            target.comments = blockEntry.comments || {};
+            blocks = blockEntry.blocks || {};
+            comments = blockEntry.comments || {};
+            // eslint-disable-next-line no-await-in-loop
             const prebuilt = await readJSON(zip, prebuiltBlockFile(i), true);
             if (prebuilt && prebuilt.version === RJ_FASTLOAD_VERSION && prebuilt.blocks) {
-                target.__prebuiltBlocks = prebuilt.blocks;
+                prebuiltBlocks = prebuilt.blocks;
             }
         }
 
-        // 注入这一个角色：VM 内部立即 emitTargetsUpdate + emitWorkspaceUpdate。
-        // 百分比在 24~80 之间随角色进度推进（onProgress 里带 percent 覆盖）。
-        const percent = 24 + Math.round(((i + 1) / Math.max(1, targetCount)) * 68);
+        const blockPercent = 50 + Math.round(((i + 1) / Math.max(1, targetCount)) * 42);
         report(RJ_LOAD_STAGES.WRITING_TO_EDITOR, {
             done: i + 1,
             total: targetCount,
-            percent
+            percent: blockPercent,
+            phaseDetail: 'blocks'
         });
-        // eslint-disable-next-line no-await-in-loop
-        await vm.parseAndInstallTargetProgressive(target, zipView, {
-            index: i,
-            select: true,
-            total: targetCount
-        });
-        // 每注入一个角色让出主线程：浏览器绘制角色卡片 / 脚本区，界面持续可交互。
+
+        if (twoPhase && prebuiltBlocks) {
+            // .rj 二次加载快路径：把已展开的积木表直接挂到 target.blocks._blocks。
+            // 评论仍走 fill API 之外的简单挂载（prebuilt 命中时 blockEntry.comments 为空也无妨）。
+            const target = shellTargets[i];
+            if (target && target.blocks) {
+                target.blocks._blocks = prebuiltBlocks;
+                if (typeof target.blocks.resetCache === 'function') target.blocks.resetCache();
+                for (const cid in comments) {
+                    if (Object.prototype.hasOwnProperty.call(comments, cid)) {
+                        target.comments[cid] = comments[cid];
+                    }
+                }
+                if (typeof target.blocks.updateTargetSpecificBlocks === 'function') {
+                    target.blocks.updateTargetSpecificBlocks(target.isStage);
+                }
+                vm.editingTarget = target;
+                vm.emitTargetsUpdate(false);
+                vm.emitWorkspaceUpdate();
+                vm.runtime.setEditingTarget(target);
+            }
+        } else if (twoPhase) {
+            // eslint-disable-next-line no-await-in-loop
+            await vm.fillTargetBlocksProgressive(
+                shellTargets[i] ? shellTargets[i].id : null, blocks, comments, {select: true}
+            );
+        } else {
+            // 旧 VM：无 fill API，重新注入一个「完整 target」覆盖空壳。
+            // eslint-disable-next-line no-await-in-loop
+            const fileValue = await readJSON(zip, targetFile(i), true) || {};
+            const full = Object.assign({}, fileValue.target || {isStage: i === 0, name: `target${i}`});
+            full.blocks = prebuiltBlocks || blocks;
+            full.comments = comments;
+            // eslint-disable-next-line no-await-in-loop
+            await vm.parseAndInstallTargetProgressive(full, zipView, {
+                index: i, select: true, total: targetCount
+            });
+        }
+        // 每填一份积木让出主线程：浏览器绘制脚本区灰块，界面持续可交互。
         // eslint-disable-next-line no-await-in-loop
         await yieldToUI();
     }

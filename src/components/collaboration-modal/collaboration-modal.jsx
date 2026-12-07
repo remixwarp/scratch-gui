@@ -11,7 +11,7 @@ import Input from '../forms/input.jsx';
 
 const BufferedInput = BufferedInputHOC(Input);
 
-import {Handshake as CollaborationIcon, User, Crown, UserMinus, Copy, AlertTriangle, PenLine, Settings, X} from 'lucide-react';
+import {Handshake as CollaborationIcon, User, Crown, UserMinus, Copy, Hash, AlertTriangle, PenLine, Settings, X} from 'lucide-react';
 
 import showAlert from '../../addons/window-system/alert';
 import NotificationSystem from '../../lib/notification-manager.js';
@@ -464,11 +464,34 @@ class CollaborationModal extends Component {
         this.props.onKickUser(userId);
     }
 
+    /**
+     * 构造用于“分享”的房间 URL。
+     * 桌面端编辑器跑在 tw-editor:// 协议下（例如 tw-editor://./gui/gui.html），
+     * 直接复制 window.location.href 会得到别人打不开的本地地址。
+     * 这里检测 tw-editor: 协议，把前缀换成线上站点 https://remixwarp.pages.dev，
+     * 并保留编辑器路径（/gui/gui.html）与 room 参数；网页版维持原行为。
+     */
+    buildRoomUrl (roomId) {
+        let roomUrl;
+        const isDesktop = /^tw-editor:/i.test(window.location.protocol || '');
+        if (isDesktop) {
+            let pathname = '/gui/gui.html';
+            try {
+                pathname = new URL(window.location.href).pathname || pathname;
+            } catch (e) {
+                // 保留默认编辑器路径
+            }
+            roomUrl = new URL('https://remixwarp.pages.dev' + pathname);
+        } else {
+            roomUrl = new URL(window.location.href);
+        }
+        roomUrl.searchParams.set('room', roomId);
+        roomUrl.searchParams.delete('username');
+        return roomUrl.toString();
+    }
+
     handleCopyRoomUrl () {
-        const currentUrl = new URL(window.location.href);
-        currentUrl.searchParams.set('room', this.props.roomId);
-        currentUrl.searchParams.delete('username');
-        const roomUrl = currentUrl.toString();
+        const roomUrl = this.buildRoomUrl(this.props.roomId);
 
         if (navigator.clipboard && navigator.clipboard.writeText) {
             navigator.clipboard.writeText(roomUrl).then(() => {
@@ -488,6 +511,28 @@ class CollaborationModal extends Component {
                 });
         } else {
             this.fallbackCopyToClipboard(roomUrl);
+        }
+    }
+
+    handleCopyRoomId () {
+        const roomId = this.props.roomId || '';
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(roomId).then(() => {
+                NotificationSystem.info(
+                    this.props.intl.formatMessage({
+                        id: 'gui.collaboration.roomIdCopied',
+                        defaultMessage: '房间号已复制',
+                        description: 'Notification when room ID is copied to clipboard'
+                    }),
+                    3000
+                );
+            })
+                .catch(err => {
+                    console.error('Failed to copy room ID:', err);
+                    this.fallbackCopyToClipboard(roomId);
+                });
+        } else {
+            this.fallbackCopyToClipboard(roomId);
         }
     }
 
@@ -1168,9 +1213,21 @@ class CollaborationModal extends Component {
                             iconClassName={styles.buttonIcon}
                         >
                             <FormattedMessage
-                                defaultMessage="Copy Room URL to Share"
+                                defaultMessage="Copy URL"
                                 description="Button to copy room URL for sharing"
                                 id="gui.collaboration.copyRoomUrl"
+                            />
+                        </Button>
+                        <Button
+                            className={styles.primaryButton}
+                            onClick={this.handleCopyRoomId}
+                            iconElem={Hash}
+                            iconClassName={styles.buttonIcon}
+                        >
+                            <FormattedMessage
+                                defaultMessage="Copy Room ID"
+                                description="Button to copy the room ID (room number)"
+                                id="gui.collaboration.copyRoomId"
                             />
                         </Button>
                     </div>
