@@ -422,6 +422,120 @@ const base64ToU8 = b64 => {
     return out;
 };
 
+/** 是否普通对象（排除数组 / null） */
+const isPlainObject = v => v && typeof v === 'object' && !Array.isArray(v);
+
+/**
+ * 一个 OCB 条目是否看起来是积木：有字符串 opcode，或其 _sb3 镜像有 opcode。
+ * 用这个判断把「积木」与 scripts / stacks / notes 等容器、元数据键区分开。
+ */
+const looksLikeOcbBlock = v => isPlainObject(v) &&
+    ((typeof v.opcode === 'string' && v.opcode.length > 0) ||
+        (isPlainObject(v._sb3) && typeof v._sb3.opcode === 'string' && v._sb3.opcode.length > 0));
+
+/** sb3 primitive 数组的合法首项：4-8 数值 / 9 颜色 / 10 文本 / 11 广播 / 12 变量 / 13 列表 */
+const SB3_PRIMITIVE_TYPES = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
+/**
+ * 规范化一个 input 值：sb3 schema 要求它是 [1|2|3, ...]，后续每项必须是
+ * 字符串/null（block id）或 primitive 数组 [type∈4..13, value]。
+ * 第三方 OCB 可能把数值存成裸数字 [1, 50]，这里包成 [1, [4, '50']]；
+ * 无法识别的脏值丢弃整个 input。合规数据原样保留。
+ */
+const normalizeSb3Input = v => {
+    if (!Array.isArray(v) || (v[0] !== 1 && v[0] !== 2 && v[0] !== 3)) return null;
+    const out = [v[0]];
+    for (let i = 1; i < v.length; i++) {
+        const item = v[i];
+        if (typeof item === 'string' || item === null) out.push(item);
+        else if (Array.isArray(item) && SB3_PRIMITIVE_TYPES.indexOf(item[0]) !== -1) out.push(clone(item));
+        else if (typeof item === 'number' && isFinite(item)) out.push([4, String(item)]);
+        else if (typeof item === 'boolean') out.push([10, String(item)]);
+        else return null; // 无法识别的脏值 → 丢弃整个 input
+    }
+    return out;
+};
+
+/**
+ * 对齐 sb3 block schema 的字段类型，产出合法的 sb3 block。
+ * 无字符串 opcode 的返回 null（会被丢弃）——这是规避
+ * "must have required property 'opcode'" / "must match else schema" 的根本手段。
+ * sb3 schema 对 block 的约束：opcode 必为字符串；next/parent 为字符串或 null；
+ * inputs 每项是 [1|2|3, ...] 且后续项为 primitive/字符串；fields 为对象；
+ * shadow/topLevel 为布尔；x/y 为数字；mutation 为对象。非法值一律修正或剔除。
+ */
+const sanitizeSb3Block = block => {
+    if (!isPlainObject(block)) return null;
+    if (typeof block.opcode !== 'string' || !block.opcode) return null;
+    const out = {opcode: block.opcode};
+    if (typeof block.next === 'string') out.next = block.next;
+    if (typeof block.parent === 'string') out.parent = block.parent;
+    if (typeof block.shadow === 'boolean') out.shadow = block.shadow;
+    if (typeof block.topLevel === 'boolean') out.topLevel = block.topLevel;
+    if (typeof block.x === 'number' && isFinite(block.x)) out.x = block.x;
+    if (typeof block.y === 'number' && isFinite(block.y)) out.y = block.y;
+    if (isPlainObject(block.mutation)) out.mutation = clone(block.mutation);
+    out.fields = isPlainObject(block.fields) ? clone(block.fields) : {};
+    const inputs = {};
+    if (isPlainObject(block.inputs)) {
+        for (const name of Object.keys(block.inputs)) {
+            const norm = normalizeSb3Input(block.inputs[name]);
+            if (norm) inputs[name] = norm;
+        }
+    }
+    out.inputs = inputs;
+    return out;
+};
+
+/**
+ * 通用 sb3 积木规范化器——一次性和通用地规避所有 block 级 schema 错误。
+ *
+ * OCB 原生包角色文档的 blocks 字段不一定是干净的 {id: block}，可能混入
+ * scripts / stacks / notes 等容器或元数据键（用户实际报错：blocks['scripts']
+ * 无 opcode）。老逻辑把每个 key 都当积木 unmap，没有 opcode 的容器被转成
+ * {id, opcode: undefined}，序列化后缺 opcode → schema 报错。
+ *
+ * 这里在解包出口统一做三件事：
+ *   1. 展开：数组 / 嵌套容器递归提取其中的真积木（不丢数据）；
+ *   2. 过滤：无字符串 opcode 的条目一律丢弃；
+ *   3. 规范：保留下来的积木对齐 sb3 block schema 字段类型。
+ * 于是无论包里塞了哪种键、哪种结构，产出的 target.blocks 都只含合法积木。
+ *
+ * @param {*} rawBlocks doc.blocks（对象 / 数组 / 混合）
+ * @param {number} depth 递归深度上限（防脏数据过深）
+ * @returns {Object<string, object>} 干净的 sb3 blocks 字典
+ */
+const normalizeSb3Blocks = (rawBlocks, depth = 0) => {
+    const out = {};
+    if (depth > 5 || rawBlocks == null) return out;
+    // 数组：逐项展开
+    if (Array.isArray(rawBlocks)) {
+        for (const item of rawBlocks) Object.assign(out, normalizeSb3Blocks(item, depth + 1));
+        return out;
+    }
+    if (!isPlainObject(rawBlocks)) return out;
+    // 本身是一块积木
+    if (looksLikeOcbBlock(rawBlocks)) {
+        const id = (typeof rawBlocks.id === 'string' && rawBlocks.id) ||
+            (rawBlocks._sb3 && rawBlocks._sb3.id) ||
+            `blk_${toHex32(JSON.stringify(rawBlocks)).slice(0, 12)}`;
+        const clean = sanitizeSb3Block(unmapBlock(id, rawBlocks));
+        if (clean) out[id] = clean;
+        return out;
+    }
+    // 容器：逐 key 递归。key 可能是 blockId，也可能是 scripts / stacks 等
+    for (const key of Object.keys(rawBlocks)) {
+        const val = rawBlocks[key];
+        if (looksLikeOcbBlock(val)) {
+            const clean = sanitizeSb3Block(unmapBlock(key, val));
+            if (clean) out[key] = clean;
+        } else if (isPlainObject(val) || Array.isArray(val)) {
+            Object.assign(out, normalizeSb3Blocks(val, depth + 1));
+        }
+        // 标量元数据（字符串 / 数字 / bool / null）直接丢弃
+    }
+    return out;
+};
+
 /**
  * OCB 工程条目列表 → 标准 sb3 {projectJSON, assets}，供 vm.loadProject 使用。
  * 全面对齐 scratch-parser sb3 schema：targets[0] 必为 stage、stage.name='Stage'、
@@ -520,9 +634,9 @@ export const buildSb3FromBundle = files => {
             target.lists = clone((projectOCB.stage || {}).arrays || target.lists);
             target.broadcasts = clone((projectOCB.stage || {}).broadcasts || {});
         }
-        for (const bid of Object.keys(doc.blocks || {})) {
-            target.blocks[bid] = unmapBlock(bid, doc.blocks[bid]);
-        }
+        // 通用规范化：展开容器 / 过滤无 opcode 条目 / 对齐 block schema 字段类型，
+        // 一次性规避 blocks['scripts'] 等所有 block 级 schema 错误。
+        Object.assign(target.blocks, normalizeSb3Blocks(doc.blocks));
         targets.push(target);
     }
 
