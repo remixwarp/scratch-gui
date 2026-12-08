@@ -363,8 +363,57 @@ export const buildOCBBundle = (projectJSON, assets, title) => {
     return {entries, warnings};
 };
 
+/** sb3 schema: assetId 必须是 32 位 hex，md5ext 必须是 32位hex.扩展名 */
+const HEX32_RE = /^[a-fA-F0-9]{32}$/;
+const toHex32 = str => {
+    let h1 = 0x811c9dc5, h2 = 0x1000193, h3 = 0x9e3779b9, h4 = 0x85ebca6b;
+    const s = String(str || 'asset');
+    for (let i = 0; i < s.length; i++) {
+        const c = s.charCodeAt(i);
+        h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;
+        h2 = Math.imul(h2 + c, 0x85ebca6b) >>> 0;
+        h3 = Math.imul(h3 ^ (c << 8), 0xc2b2ae35) >>> 0;
+        h4 = Math.imul(h4 + c + h1, 0x27d4eb2f) >>> 0;
+    }
+    const pad = n => ('00000000' + (n >>> 0).toString(16)).slice(-8);
+    return pad(h1) + pad(h2) + pad(h3) + pad(h4);
+};
+
+/**
+ * 把 OCB 造型/声音的 md5ext 规范成 schema 合法的 32位hex.扩展名，
+ * 返回 {md5ext, assetId, rename}：rename 是「裸文件名→规范名」，用于同步资源表 key。
+ */
+const normalizeAssetRef = (md5ext, fileName, defaultExt) => {
+    const raw = String(md5ext || fileName || '').split('/').pop();
+    const dot = raw.lastIndexOf('.');
+    let head = dot > 0 ? raw.slice(0, dot) : raw;
+    const ext = dot > 0 ? raw.slice(dot + 1) : defaultExt;
+    if (!HEX32_RE.test(head)) head = toHex32(raw || head);
+    const normMd5 = `${head}.${ext}`;
+    const bare = String(fileName || md5ext || '').split('/').pop();
+    return {md5ext: normMd5, assetId: head, rename: bare ? {[bare]: normMd5} : {}};
+};
+
+const COSTUME_FORMATS = ['png', 'svg', 'jpeg', 'jpg', 'bmp', 'gif'];
+const SOUND_FORMATS = ['wav', 'wave', 'mp3'];
+const ROTATION_STYLES = ['all around', "don't rotate", 'left-right'];
+const VIDEO_STATES = ['on', 'off', 'on-flipped'];
+
+/** 1×1 透明 PNG，作为「无造型」目标的占位，满足 schema costumes.minItems=1 */
+const PLACEHOLDER_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+const base64ToU8 = b64 => {
+    const bytes = (typeof atob === 'function')
+        ? atob(b64)
+        : Buffer.from(b64, 'base64').toString('binary');
+    const out = new Uint8Array(bytes.length);
+    for (let i = 0; i < bytes.length; i++) out[i] = bytes.charCodeAt(i);
+    return out;
+};
+
 /**
  * OCB 工程条目列表 → 标准 sb3 {projectJSON, assets}，供 vm.loadProject 使用。
+ * 全面对齐 scratch-parser sb3 schema：targets[0] 必为 stage、stage.name='Stage'、
+ * isStage 布尔枚举、assetId/md5ext 正则、rotationStyle/videoState 枚举、costumes≥1。
  * @param {Object<string, Uint8Array|string>} files 已解包的 {路径: 内容}
  * @returns {{projectJSON: object, assets: Object<string, Uint8Array>}}
  */
@@ -372,54 +421,88 @@ export const buildSb3FromBundle = files => {
     const projectOCB = JSON.parse(decode(files[PROJECT_FILE]));
     const roles = projectOCB.roles || [];
     const targets = [];
+    const assetRenames = {}; // OCB 裸文件名 → 规范化 md5ext
+    const placeholders = {}; // 需要注入占位 PNG 的 md5ext
 
     for (const role of roles) {
         const path = cleanPath(role.file || spriteCodeFile(role.id));
         const doc = JSON.parse(decode(files[path]));
+
+        const costumes = (doc.costumes || []).map(c => {
+            const ref = normalizeAssetRef(c.md5ext || c.fileName, c.fileName, 'png');
+            Object.assign(assetRenames, ref.rename);
+            const fmt = COSTUME_FORMATS.indexOf(c.dataFormat) !== -1 ? c.dataFormat : 'png';
+            return {
+                name: c.name || 'costume',
+                assetId: ref.assetId,
+                md5ext: ref.md5ext,
+                dataFormat: fmt,
+                bitmapResolution: c.bitmapResolution,
+                rotationCenterX: c.rotationCenterX,
+                rotationCenterY: c.rotationCenterY
+            };
+        });
+        // schema: costumes.minItems=1
+        if (!costumes.length) {
+            const placeholderId = toHex32(`placeholder-${role.id || role.name}`);
+            const md5ext = `${placeholderId}.png`;
+            placeholders[md5ext] = true;
+            costumes.push({
+                name: 'costume', assetId: placeholderId, md5ext,
+                dataFormat: 'png', bitmapResolution: 1, rotationCenterX: 0, rotationCenterY: 0
+            });
+        }
+
+        const sounds = (doc.sounds || []).map(s => {
+            const ref = normalizeAssetRef(s.md5ext || s.fileName, s.fileName, 'wav');
+            Object.assign(assetRenames, ref.rename);
+            const fmt = SOUND_FORMATS.indexOf(s.dataFormat) !== -1 ? s.dataFormat : 'wav';
+            return {
+                name: s.name || 'sound',
+                assetId: ref.assetId,
+                md5ext: ref.md5ext,
+                dataFormat: fmt,
+                format: s.format,
+                rate: s.rate,
+                sampleCount: s.sampleCount
+            };
+        });
+
+        const isStage = !!doc.isStage;
+        const rot = ROTATION_STYLES.indexOf(doc.rotationStyle) !== -1
+            ? doc.rotationStyle : 'all around';
         const target = {
-            isStage: !!doc.isStage,
-            name: doc.name,
+            isStage,
+            // 关键：stage 名必须是 'Stage'（schema enum）；sprite 名不能是 '_stage_'
+            name: isStage ? 'Stage' : (doc.name && doc.name !== '_stage_' ? doc.name : (role.id || 'Sprite')),
             blocks: {},
             comments: clone(doc.comments || {}),
             variables: clone(doc.variables || {}),
             lists: clone(doc.arrays || {}),
             broadcasts: {},
-            costumes: (doc.costumes || []).map(c => ({
-                name: c.name,
-                assetId: (c.md5ext || c.fileName || '').split('.')[0],
-                md5ext: c.md5ext || c.fileName,
-                dataFormat: c.dataFormat,
-                bitmapResolution: c.bitmapResolution,
-                rotationCenterX: c.rotationCenterX,
-                rotationCenterY: c.rotationCenterY
-            })),
-            sounds: (doc.sounds || []).map(s => ({
-                name: s.name,
-                assetId: (s.md5ext || s.fileName || '').split('.')[0],
-                md5ext: s.md5ext || s.fileName,
-                dataFormat: s.dataFormat,
-                format: s.format,
-                rate: s.rate,
-                sampleCount: s.sampleCount
-            })),
+            costumes,
+            sounds,
             currentCostume: typeof doc.currentCostume === 'number' ? doc.currentCostume : 0,
             volume: typeof doc.volume === 'number' ? doc.volume : 100,
-            // sb3 schema 强制要求的字段；OCB 原生包可能缺，补默认值让校验通过
-            visible: doc.visible !== undefined ? doc.visible : true,
+            visible: doc.visible !== undefined ? !!doc.visible : true,
             x: typeof doc.x === 'number' ? doc.x : 0,
             y: typeof doc.y === 'number' ? doc.y : 0,
             size: typeof doc.size === 'number' ? doc.size : 100,
             direction: typeof doc.direction === 'number' ? doc.direction : 90,
-            draggable: doc.draggable !== undefined ? doc.draggable : false,
-            rotationStyle: doc.rotationStyle || 'all around'
+            draggable: doc.draggable !== undefined ? !!doc.draggable : false,
+            rotationStyle: rot
         };
-        if (doc.isStage) {
+        if (isStage) {
+            const videoState = VIDEO_STATES.indexOf(doc.videoState) !== -1
+                ? doc.videoState : 'off';
             const stageDefaults = {
-                tempo: 60, videoTransparency: 50, videoState: 'off', textToSpeechLanguage: null
+                tempo: 60, videoTransparency: 50, textToSpeechLanguage: null
             };
             for (const key of Object.keys(stageDefaults)) {
                 target[key] = doc[key] !== undefined ? doc[key] : stageDefaults[key];
             }
+            // videoState 是枚举，必须始终用归一化后的值，不能被原始非法值覆盖
+            target.videoState = videoState;
             // 舞台的共享变量以 project.stage 为准（避免与角色文档重复）
             target.variables = clone((projectOCB.stage || {}).variables || target.variables);
             target.lists = clone((projectOCB.stage || {}).arrays || target.lists);
@@ -430,6 +513,9 @@ export const buildSb3FromBundle = files => {
         }
         targets.push(target);
     }
+
+    // 关键：sb3 schema 要求 targets[0] 必为 stage，其余为 sprite
+    targets.sort((a, b) => (b.isStage ? 1 : 0) - (a.isStage ? 1 : 0));
 
     const stage = projectOCB.stage || {};
     const projectJSON = {
@@ -443,13 +529,16 @@ export const buildSb3FromBundle = files => {
     };
     if (stage.tempo !== undefined) projectJSON.tempo = stage.tempo;
 
-    // 素材：把 Images/ Sounds/ Models/ 下的文件按裸名收集（供 sb3 扁平资源表）
+    // 素材：把 Images/ Sounds/ Models/ 下的文件按「规范化后的 md5ext」收集（与 costume/sound 一致）
     const assets = {};
     for (const name of Object.keys(files)) {
         if (!/\.(png|jpg|jpeg|gif|svg|bmp|wav|mp3|ogg|glb|gltf|ocb3d)$/i.test(name)) continue;
         const base = name.split('/').pop();
-        assets[base] = toU8(files[name]);
+        const key = assetRenames[base] || base;
+        assets[key] = toU8(files[name]);
     }
+    // 占位造型字节
+    for (const md5ext of Object.keys(placeholders)) assets[md5ext] = base64ToU8(PLACEHOLDER_PNG);
 
     return {projectJSON, assets};
 };

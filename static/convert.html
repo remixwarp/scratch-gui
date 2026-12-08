@@ -1869,6 +1869,22 @@ window.convertToGandiSb3 = convertToGandiSb3;
   const spriteCodeFile = id => 'Sprite/Code/' + id + '.json';
   const clone = o => JSON.parse(JSON.stringify(o));
   const cnt = o => Object.keys(o || {}).length;
+  // sb3 schema 约束：assetId 32位hex、md5ext 32位hex.扩展名、stage 名固定、枚举值
+  const HEX32=/^[a-fA-F0-9]{32}$/;
+  const toHex32=str=>{let a=0x811c9dc5,b=0x1000193,c=0x9e3779b9,d=0x85ebca6b;const q=String(str||'asset');
+    for(let i=0;i<q.length;i++){const x=q.charCodeAt(i);a=Math.imul(a^x,0x01000193)>>>0;b=Math.imul(b+x,0x85ebca6b)>>>0;
+      c=Math.imul(c^(x<<8),0xc2b2ae35)>>>0;d=Math.imul(d+x+a,0x27d4eb2f)>>>0;}
+    const p=n=>('00000000'+(n>>>0).toString(16)).slice(-8);return p(a)+p(b)+p(c)+p(d);};
+  const normAsset=(md5ext,fileName,defExt)=>{const raw=String(md5ext||fileName||'').split('/').pop();
+    const dot=raw.lastIndexOf('.');let head=dot>0?raw.slice(0,dot):raw;const ext=dot>0?raw.slice(dot+1):defExt;
+    if(!HEX32.test(head)) head=toHex32(raw||head);
+    const bare=String(fileName||md5ext||'').split('/').pop();
+    return {md5ext:head+'.'+ext,assetId:head,rename:bare?{[bare]:head+'.'+ext}:{}};};
+  const COSTUME_FMT=['png','svg','jpeg','jpg','bmp','gif'], SOUND_FMT=['wav','wave','mp3'];
+  const ROT_STYLES=['all around',"don't rotate",'left-right'], VIDEO_STATES=['on','off','on-flipped'];
+  const PLACEHOLDER_PNG='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  const b64ToU8=b64=>{const bin=(typeof atob==='function')?atob(b64):Uint8Array.from(Buffer.from(b64,'base64')).reduce((s,x)=>s+String.fromCharCode(x),'');
+    const o=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)o[i]=bin.charCodeAt(i);return o;};
   // sb3 schema 硬性要求 meta 有 semver/vm/agent；OCB 原生包常缺，补齐后再交给 vm
   const SB3_META_DEFAULTS = {semver:'3.0.0',vm:'0.2.0',agent:'RemixWarp OCB'};
   const normalizeSb3Meta = meta => {
@@ -2066,45 +2082,57 @@ window.convertToGandiSb3 = convertToGandiSb3;
       files[name]=await e.async('uint8array'); }
     if(!files[PROJECT_FILE]) throw new Error('这个 .ocb 里没有 project.json');
     const projectOCB=JSON.parse(new TextDecoder().decode(files[PROJECT_FILE]));
-    const targets=[];
+    const targets=[]; const renames={}; const placeholders={};
     for(const role of (projectOCB.roles||[])){
       const doc=JSON.parse(new TextDecoder().decode(files[role.file||spriteCodeFile(role.id)]));
-      const t={isStage:!!doc.isStage,name:doc.name,blocks:{},comments:clone(doc.comments||{}),
-        variables:clone(doc.variables||{}),lists:clone(doc.arrays||{}),broadcasts:{},
-        costumes:(doc.costumes||[]).map(c=>({name:c.name,assetId:(c.md5ext||c.fileName||'').split('.')[0],
-          md5ext:c.md5ext||c.fileName,dataFormat:c.dataFormat,bitmapResolution:c.bitmapResolution,
-          rotationCenterX:c.rotationCenterX,rotationCenterY:c.rotationCenterY})),
-        sounds:(doc.sounds||[]).map(s=>({name:s.name,assetId:(s.md5ext||s.fileName||'').split('.')[0],
-          md5ext:s.md5ext||s.fileName,dataFormat:s.dataFormat,format:s.format,rate:s.rate,sampleCount:s.sampleCount})),
+      const costumes=(doc.costumes||[]).map(c=>{const r=normAsset(c.md5ext||c.fileName,c.fileName,'png');
+        Object.assign(renames,r.rename);
+        return {name:c.name||'costume',assetId:r.assetId,md5ext:r.md5ext,
+          dataFormat:COSTUME_FMT.indexOf(c.dataFormat)!==-1?c.dataFormat:'png',
+          bitmapResolution:c.bitmapResolution,rotationCenterX:c.rotationCenterX,rotationCenterY:c.rotationCenterY};});
+      if(!costumes.length){const pid=toHex32('placeholder-'+(role.id||role.name));const md5=pid+'.png';placeholders[md5]=true;
+        costumes.push({name:'costume',assetId:pid,md5ext:md5,dataFormat:'png',bitmapResolution:1,rotationCenterX:0,rotationCenterY:0});}
+      const sounds=(doc.sounds||[]).map(sn=>{const r=normAsset(sn.md5ext||sn.fileName,sn.fileName,'wav');
+        Object.assign(renames,r.rename);
+        return {name:sn.name||'sound',assetId:r.assetId,md5ext:r.md5ext,
+          dataFormat:SOUND_FMT.indexOf(sn.dataFormat)!==-1?sn.dataFormat:'wav',
+          format:sn.format,rate:sn.rate,sampleCount:sn.sampleCount};});
+      const isStage=!!doc.isStage;
+      const rot=ROT_STYLES.indexOf(doc.rotationStyle)!==-1?doc.rotationStyle:'all around';
+      const t={isStage,name:isStage?'Stage':(doc.name&&doc.name!=='_stage_'?doc.name:(role.id||'Sprite')),
+        blocks:{},comments:clone(doc.comments||{}),variables:clone(doc.variables||{}),
+        lists:clone(doc.arrays||{}),broadcasts:{},costumes,sounds,
         currentCostume:typeof doc.currentCostume==='number'?doc.currentCostume:0,
         volume:typeof doc.volume==='number'?doc.volume:100,
-        visible:doc.visible!==undefined?doc.visible:true,
-        x:typeof doc.x==='number'?doc.x:0,
-        y:typeof doc.y==='number'?doc.y:0,
-        size:typeof doc.size==='number'?doc.size:100,
-        direction:typeof doc.direction==='number'?doc.direction:90,
-        draggable:doc.draggable!==undefined?doc.draggable:false,
-        rotationStyle:doc.rotationStyle||'all around'};
-      if(doc.isStage){ const sd={tempo:60,videoTransparency:50,videoState:'off',textToSpeechLanguage:null};
+        visible:doc.visible!==undefined?!!doc.visible:true,
+        x:typeof doc.x==='number'?doc.x:0,y:typeof doc.y==='number'?doc.y:0,
+        size:typeof doc.size==='number'?doc.size:100,direction:typeof doc.direction==='number'?doc.direction:90,
+        draggable:doc.draggable!==undefined?!!doc.draggable:false,rotationStyle:rot};
+      if(isStage){const vs=VIDEO_STATES.indexOf(doc.videoState)!==-1?doc.videoState:'off';
+        const sd={tempo:60,videoTransparency:50,textToSpeechLanguage:null};
         for(const k of Object.keys(sd)) t[k]=doc[k]!==undefined?doc[k]:sd[k];
+        t.videoState=vs;
         t.variables=clone((projectOCB.stage||{}).variables||t.variables);
         t.lists=clone((projectOCB.stage||{}).arrays||t.lists);
         t.broadcasts=clone((projectOCB.stage||{}).broadcasts||{}); }
       for(const bid of Object.keys(doc.blocks||{})) t.blocks[bid]=unmapBlock(bid,doc.blocks[bid]);
       targets.push(t);
     }
+    // sb3 schema：targets[0] 必须是 stage
+    targets.sort((a,b)=>(b.isStage?1:0)-(a.isStage?1:0));
     const stage=projectOCB.stage||{};
     const projectJson={targets,monitors:clone(projectOCB.monitors||stage.monitors||[]),
       extensions:clone(projectOCB.extensions||[]),extensionURLs:clone(projectOCB.extensionURLs||{}),
       meta:normalizeSb3Meta(projectOCB.meta),resolution:clone(projectOCB.resolution||{width:480,height:360})};
     if(stage.tempo!==undefined) projectJson.tempo=stage.tempo;
-    // 素材按裸名收集
+    // 素材按规范化 key 收集（与 costume/sound 的 md5ext 一致）
     const projectFiles={};
     for(const name of Object.keys(files)){
       if(/\.(png|jpg|jpeg|gif|svg|bmp|wav|mp3|ogg|glb|gltf|ocb3d)$/i.test(name)){
-        projectFiles[name.split('/').pop()]=files[name];
+        const bare=name.split('/').pop(); projectFiles[renames[bare]||bare]=files[name];
       }
     }
+    for(const md5 of Object.keys(placeholders)) projectFiles[md5]=b64ToU8(PLACEHOLDER_PNG);
     return {projectJson,projectFiles};
   };
   window.unpackOCBProject=unpackOCBProject;
