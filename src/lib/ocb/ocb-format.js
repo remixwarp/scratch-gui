@@ -400,15 +400,15 @@ const ROTATION_STYLES = ['all around', "don't rotate", 'left-right'];
 const VIDEO_STATES = ['on', 'off', 'on-flipped'];
 
 /**
- * 舞台判定：OcbEditor 原生包不一定在角色文档里写 isStage:true，
- * 可能只在 project.json 的 role 上标记，或用名字 'Stage'/'舞台' 表示。
- * 综合所有线索判断，避免「没有 stage」导致 sb3 schema 的 targets[0] 报错。
+ * 舞台判定：只认显式的 isStage:true（role 或文档）。
+ * ocbe.us.ci 原生编辑器没有「舞台」概念——所有角色都是普通角色，名字叫「舞台」
+ * 的也只是普通角色。绝不靠名字猜测把角色当舞台（否则用户角色会莫名变成舞台）。
+ * 若整个包都没有舞台，buildSb3FromBundle 会新建一个默认空白 Stage。
  */
 const looksLikeStage = (role, doc) => {
     if (doc && doc.isStage === true) return true;
     if (role && role.isStage === true) return true;
-    const name = String((doc && doc.name) || (role && role.name) || (role && role.id) || '').toLowerCase();
-    return name === 'stage' || name === '舞台' || name === '_stage_' || name === 'background';
+    return false;
 };
 
 /** 1×1 透明 PNG，作为「无造型」目标的占位，满足 schema costumes.minItems=1 */
@@ -483,6 +483,170 @@ const sanitizeSb3Block = block => {
         }
     }
     out.inputs = inputs;
+    return out;
+};
+
+/**
+ * 从原生 OCB 角色文档里取脚本列表。
+ * ocbe.us.ci 原生格式：doc.blocks = {scripts: [{id, x, y, blocks: [ocbBlock, ...]}, ...]}
+ * 也兼容 doc.blocks 直接是数组、doc.scripts 直接是数组。
+ * @returns {Array|null} 脚本数组；不是原生 scripts 结构时返回 null
+ */
+const extractOcbScripts = doc => {
+    if (!doc) return null;
+    const isNative = arr => Array.isArray(arr) && arr.some(s =>
+        isPlainObject(s) && Array.isArray(s.blocks) && s.blocks.some(looksLikeOcbBlock));
+    const b = doc.blocks;
+    if (isNative(b)) return b;
+    if (isPlainObject(b) && isNative(b.scripts)) return b.scripts;
+    if (isNative(doc.scripts)) return doc.scripts;
+    return null;
+};
+
+/**
+ * 单个 OCB 输入值 → sb3 input 值（[type, ...]）。
+ * OCB 原生 inputs 的普通值是标量字符串/数字，菜单值放 menus；这里统一成
+ * sb3 的 [1, primitive]（primitive: 4 数值 / 10 文本 / 12 变量 / 13 列表），
+ * 嵌套 OCB block（reporter）单独由调用方递归处理。
+ */
+const ocbScalarToSb3Primitive = val => {
+    if (typeof val === 'number' && isFinite(val)) return [4, String(val)];
+    if (typeof val === 'boolean') return [10, String(val)];
+    return [10, String(val == null ? '' : val)];
+};
+
+/**
+ * OCB 原生 scripts → sb3 blocks 字典（重建 next/parent/topLevel/x/y）。
+ *
+ * 关键差异（ocbe.us.ci 原生积木没有 next/parent/topLevel）：
+ *   - 脚本是无环链：script.blocks = [hat, b1, b2, ...]，靠数组顺序表达 next；
+ *   - 首块 topLevel=true 并带脚本的 x/y；其余块 parent 指向前一块；
+ *   - substacks.SUB / SUB2 是嵌套积木数组 → 递归成子链，挂到 SUBSTACK / SUBSTACK2；
+ *   - inputs 里若嵌有 ocbBlock（reporter），递归成独立 block 并用 [1, id] 引用；
+ *   - opcode 用 RENAME_REV 反查（event_when_run → event_whenflagclicked 等），
+ *     control_if + SUB2 → control_if_else；menus 用反表填回 sb3 输入名/字段。
+ *
+ * 产出的每个 block 经 sanitizeSb3Block 对齐 schema 字段类型。
+ */
+const ocbScriptsToSb3Blocks = (scripts) => {
+    const out = {};
+    if (!Array.isArray(scripts)) return out;
+    const freshId = prefix => `${prefix}_${toHex32(`${prefix}-${Math.random()}-${Object.keys(out).length}`).slice(0, 12)}`;
+
+    // 把一条 OCB 积木链转成 sb3 链，parent 为 parentId，返回首块 id。
+    const convertChain = (ocbBlocks, parentId) => {
+        let headId = null;
+        let prevId = parentId || null;
+        for (const ocb of (Array.isArray(ocbBlocks) ? ocbBlocks : [])) {
+            if (!looksLikeOcbBlock(ocb)) continue;
+            const id = (typeof ocb.id === 'string' && ocb.id) || freshId('b');
+            // control_if 在 OCB 里同时表示单分支 if 和 if-else（靠 SUB2 区分），
+            // 不能直接用 RENAME_REV（正向表里 control_if_else→control_if 会误伤），
+            // 保留原名，稍后按 SUBSTACK2 是否存在决定。
+            let opcode = ocb.opcode === 'control_if'
+                ? 'control_if'
+                : (RENAME_REV[ocb.opcode] || ocb.opcode);
+            const block = {
+                id,
+                opcode,
+                parent: prevId,
+                next: null,
+                shadow: false,
+                topLevel: false,
+                inputs: {},
+                fields: {}
+            };
+
+            // 普通输入：标量 → [1, primitive]；嵌套 block → 递归成 [1, childId]
+            for (const slot of Object.keys(ocb.inputs || {})) {
+                const name = reverseSlotName(opcode, slot);
+                const val = ocb.inputs[slot];
+                if (looksLikeOcbBlock(val)) {
+                    const childId = convertOneBlock(val, id);
+                    if (childId) block.inputs[name] = [1, childId];
+                } else if (Array.isArray(val)) {
+                    const norm = normalizeSb3Input(val);
+                    if (norm) block.inputs[name] = norm;
+                } else if (val !== null && val !== undefined) {
+                    block.inputs[name] = [1, ocbScalarToSb3Primitive(val)];
+                }
+            }
+
+            // 子堆栈：SUB / SUB2 → SUBSTACK / SUBSTACK2（递归成子链）
+            const subs = isPlainObject(ocb.substacks) ? ocb.substacks : {};
+            if (Array.isArray(subs.SUB) && subs.SUB.length) {
+                const childId = convertChain(subs.SUB, id);
+                if (childId) block.inputs.SUBSTACK = [2, childId];
+            }
+            if (Array.isArray(subs.SUB2) && subs.SUB2.length) {
+                const childId = convertChain(subs.SUB2, id);
+                if (childId) block.inputs.SUBSTACK2 = [2, childId];
+            }
+            if (opcode === 'control_if' && block.inputs.SUBSTACK2) {
+                opcode = 'control_if_else';
+                block.opcode = opcode;
+            }
+
+            // 菜单：反查 sb3 输入名，值反翻译回英文（TRANSLATE_REV）
+            for (const menuKey of Object.keys(ocb.menus || {})) {
+                const inputName = reverseMenuInput(opcode, menuKey);
+                const raw = untranslateMenuValue(menuKey, ocb.menus[menuKey]);
+                block.inputs[inputName] = [1, ocbScalarToSb3Primitive(raw)];
+            }
+
+            // 字段：字段名反向 + 值反翻译（VARIABLE/LIST 用名字，id 留空）
+            for (const name of Object.keys(ocb.fields || {})) {
+                const oldName = FIELD_RENAME_REV[name] || name;
+                const val = ocb.fields[name];
+                if (oldName === 'VARIABLE' || oldName === 'LIST') {
+                    block.fields[oldName] = [String(val), ''];
+                } else {
+                    block.fields[oldName] = [untranslateMenuValue(name, val), null];
+                }
+            }
+
+            // 方向角逆平移（OCB 0=右，sb3 90=右）
+            if (opcode === 'motion_pointindirection') {
+                const dirKey = block.inputs.DEGREES ? 'DEGREES' : (block.inputs.DEG ? 'DEG' : null);
+                if (dirKey) {
+                    const p = block.inputs[dirKey][1];
+                    if (Array.isArray(p) && p[0] === 4) p[1] = String((Number(p[1]) || 0) + 90);
+                }
+            }
+
+            const clean = sanitizeSb3Block(block);
+            if (!clean) continue;
+            out[id] = clean;
+            if (headId === null) headId = id;
+            if (prevId && out[prevId]) out[prevId].next = id;
+            prevId = id;
+        }
+        return headId;
+    };
+
+    // reporter / 嵌套单块：放进出字典，返回其 id（不带 topLevel/x/y）
+    const convertOneBlock = (ocb, parentId) => {
+        const before = new Set(Object.keys(out));
+        const id = convertChain([ocb], parentId);
+        if (id && out[id]) { out[id].topLevel = false; delete out[id].x; delete out[id].y; }
+        // convertChain 可能同时产出子块；这里只关心首块
+        void before;
+        return id;
+    };
+
+    // 每条脚本：首块 topLevel + 脚本坐标
+    for (const script of scripts) {
+        if (!isPlainObject(script)) continue;
+        const blocks = Array.isArray(script.blocks) ? script.blocks : null;
+        if (!blocks || !blocks.length) continue;
+        const headId = convertChain(blocks, null);
+        if (headId && out[headId]) {
+            out[headId].topLevel = true;
+            out[headId].parent = null;
+            if (typeof script.x === 'number' && isFinite(script.x)) out[headId].x = script.x;
+            if (typeof script.y === 'number' && isFinite(script.y)) out[headId].y = script.y;
+        }
+    }
     return out;
 };
 
@@ -728,42 +892,48 @@ export const buildSb3FromBundle = files => {
             target.lists = clone((projectOCB.stage || {}).arrays || target.lists);
             target.broadcasts = clone((projectOCB.stage || {}).broadcasts || {});
         }
-        // 通用规范化：展开容器 / 过滤无 opcode 条目 / 对齐 block schema 字段类型，
-        // 一次性规避 blocks['scripts'] 等所有 block 级 schema 错误。
-        Object.assign(target.blocks, normalizeSb3Blocks(doc.blocks));
+        // 积木解包分两条路：
+        //   1) ocbe.us.ci 原生包：积木在 blocks.scripts，是无 next/topLevel 的脚本数组 →
+        //      用 ocbScriptsToSb3Blocks 重建链（否则 VM 只认 topLevel 块，会一块都不显示）；
+        //   2) 本编辑器导出的包（带 _sb3 镜像的 {id: block}）：用旧摊平逻辑无损还原。
+        const scripts = extractOcbScripts(doc);
+        if (scripts && scripts.length) {
+            Object.assign(target.blocks, ocbScriptsToSb3Blocks(scripts));
+        } else {
+            Object.assign(target.blocks, normalizeSb3Blocks(doc.blocks));
+        }
         targets.push(sanitizeSb3Target(target));
     }
 
     // 关键兜底：sb3 schema 要求 targets[0] 必为 stage 且名为 'Stage'。
-    // 若 OCB 包里没有任何可识别的舞台（原生包常见），把第一个角色提升为 stage，
-    // 否则 targets[0] 会被按 sprite 校验而报 name enum 错误。
+    // ocbe.us.ci 原生包没有舞台概念，若包里没有任何显式 isStage 的角色，
+    // 新建一个「默认空白舞台」——绝不把用户角色提升为舞台（那样角色会莫名消失变成背景）。
     if (!targets.some(t => t.isStage)) {
-        if (targets.length) {
-            targets[0].isStage = true;
-            targets[0].name = 'Stage';
-            const sd = {tempo: 60, videoTransparency: 50, videoState: 'off', textToSpeechLanguage: null};
-            for (const key of Object.keys(sd)) {
-                if (targets[0][key] === undefined) targets[0][key] = sd[key];
-            }
-        } else {
-            // 空包：造一个最小 stage，保证 schema 至少有一个 target
-            const pid = toHex32('empty-stage');
-            targets.push({
-                isStage: true, name: 'Stage', blocks: {}, comments: {}, variables: {},
-                lists: {}, broadcasts: {},
-                costumes: [{name: 'costume', assetId: pid, md5ext: `${pid}.png`,
-                    dataFormat: 'png', bitmapResolution: 1, rotationCenterX: 0, rotationCenterY: 0}],
-                sounds: [], currentCostume: 0, volume: 100, tempo: 60,
-                videoTransparency: 50, videoState: 'off', textToSpeechLanguage: null
-            });
-            placeholders[`${pid}.png`] = true;
-        }
+        const pid = toHex32('blank-stage');
+        targets.unshift({
+            isStage: true, name: 'Stage', blocks: {}, comments: {}, variables: {},
+            lists: {}, broadcasts: {},
+            costumes: [{name: '背景', assetId: pid, md5ext: `${pid}.png`,
+                dataFormat: 'png', bitmapResolution: 1, rotationCenterX: 240, rotationCenterY: 180}],
+            sounds: [], currentCostume: 0, volume: 100, layerOrder: 0, tempo: 60,
+            videoTransparency: 50, videoState: 'off', textToSpeechLanguage: null
+        });
+        placeholders[`${pid}.png`] = true;
     }
     targets.sort((a, b) => (b.isStage ? 1 : 0) - (a.isStage ? 1 : 0));
-    // 排序后再次确保 targets[0] 的命名与 isStage 绝对正确（双保险）
-    if (targets[0]) {
-        targets[0].isStage = true;
-        targets[0].name = 'Stage';
+    // 舞台一定排首位；这里只做合法性兜底，不再改动任何角色的 isStage/name。
+    if (targets[0] && !targets[0].isStage) {
+        // 极端情况：排序没把舞台排上来，补一个空白舞台到首位
+        const pid = toHex32('blank-stage-fallback');
+        targets.unshift({
+            isStage: true, name: 'Stage', blocks: {}, comments: {}, variables: {},
+            lists: {}, broadcasts: {},
+            costumes: [{name: '背景', assetId: pid, md5ext: `${pid}.png`,
+                dataFormat: 'png', bitmapResolution: 1, rotationCenterX: 240, rotationCenterY: 180}],
+            sounds: [], currentCostume: 0, volume: 100, layerOrder: 0, tempo: 60,
+            videoTransparency: 50, videoState: 'off', textToSpeechLanguage: null
+        });
+        placeholders[`${pid}.png`] = true;
     }
     // 出口统一再清洗一次所有 target（覆盖提升为 stage 的角色 / 空包造的 stage），
     // 保证任何路径产出的 target 字段类型都合法。

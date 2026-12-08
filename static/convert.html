@@ -1880,12 +1880,12 @@ window.convertToGandiSb3 = convertToGandiSb3;
     if(!HEX32.test(head)) head=toHex32(raw||head);
     const bare=String(fileName||md5ext||'').split('/').pop();
     return {md5ext:head+'.'+ext,assetId:head,rename:bare?{[bare]:head+'.'+ext}:{}};};
-  // 舞台判定：OCB 原生包不一定在角色文档写 isStage，综合 role 标记/名字判断
+  // 舞台判定：只认显式 isStage:true。ocbe.us.ci 原生编辑器没有舞台概念，
+  // 名字叫「舞台」的也只是普通角色，绝不靠名字猜测把角色当舞台。
   const looksLikeStage=(role,doc)=>{
     if(doc&&doc.isStage===true) return true;
     if(role&&role.isStage===true) return true;
-    const nm=String((doc&&doc.name)||(role&&role.name)||(role&&role.id)||'').toLowerCase();
-    return nm==='stage'||nm==='舞台'||nm==='_stage_'||nm==='background';};
+    return false;};
   const COSTUME_FMT=['png','svg','jpeg','jpg','bmp','gif'], SOUND_FMT=['wav','wave','mp3'];
   const ROT_STYLES=['all around',"don't rotate",'left-right'], VIDEO_STATES=['on','off','on-flipped'];
   const PLACEHOLDER_PNG='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
@@ -2096,6 +2096,88 @@ window.convertToGandiSb3 = convertToGandiSb3;
     return out;
   };
 
+  // 原生 ocbe.us.ci scripts 转换（与 src/lib/ocb/ocb-format.js 同步）：
+  // 积木在 blocks.scripts，无 next/parent/topLevel，靠数组顺序 + 首块 x/y。
+  const revSlot=(op,s)=>{ const m=INPUT_RENAME[op]||{}; for(const k of Object.keys(m)) if(m[k]===s) return k; return s; };
+  const revMenu=(op,k)=>{ const m=MENU_INPUTS[op]||{}; for(const x of Object.keys(m)) if(m[x]===k) return x; return k; };
+  const ocbPrim=val=>(typeof val==='number'&&isFinite(val))?[4,String(val)]:[10,String(val==null?'':val)];
+  const extractOcbScripts=doc=>{
+    if(!doc) return null;
+    const native=arr=>Array.isArray(arr)&&arr.some(s=>isPlainObj(s)&&Array.isArray(s.blocks)&&s.blocks.some(looksLikeOcbBlock));
+    const b=doc.blocks;
+    if(native(b)) return b;
+    if(isPlainObj(b)&&native(b.scripts)) return b.scripts;
+    if(native(doc.scripts)) return doc.scripts;
+    return null;
+  };
+  const ocbScriptsToSb3Blocks=scripts=>{
+    const out={};
+    if(!Array.isArray(scripts)) return out;
+    const freshId=p=>p+'_'+toHex32(p+'-'+Math.random()+'-'+Object.keys(out).length).slice(0,12);
+    const convertOne=(ocb,parentId)=>{
+      const id=(typeof ocb.id==='string'&&ocb.id)||freshId('b');
+      let opcode=ocb.opcode==='control_if'?'control_if':(RENAME_REV[ocb.opcode]||ocb.opcode);
+      const block={id,opcode,parent:parentId||null,next:null,shadow:false,topLevel:false,inputs:{},fields:{}};
+      for(const slot of Object.keys(ocb.inputs||{})){
+        const name=revSlot(opcode,slot), val=ocb.inputs[slot];
+        if(looksLikeOcbBlock(val)){ const cid=convertOne(val,id); if(cid) block.inputs[name]=[1,cid]; }
+        else if(Array.isArray(val)){ const norm=normalizeSb3InputInline(val); if(norm) block.inputs[name]=norm; }
+        else if(val!==null&&val!==undefined) block.inputs[name]=[1,ocbPrim(val)];
+      }
+      const subs=isPlainObj(ocb.substacks)?ocb.substacks:{};
+      if(Array.isArray(subs.SUB)&&subs.SUB.length){ const cid=convertChain(subs.SUB,id); if(cid) block.inputs.SUBSTACK=[2,cid]; }
+      if(Array.isArray(subs.SUB2)&&subs.SUB2.length){ const cid=convertChain(subs.SUB2,id); if(cid) block.inputs.SUBSTACK2=[2,cid]; }
+      if(opcode==='control_if'&&block.inputs.SUBSTACK2){ opcode='control_if_else'; block.opcode=opcode; }
+      for(const mk of Object.keys(ocb.menus||{})){ const name=revMenu(opcode,mk); block.inputs[name]=[1,ocbPrim(unmenuVal(mk,ocb.menus[mk]))]; }
+      for(const name of Object.keys(ocb.fields||{})){
+        const on=FIELD_RENAME_REV[name]||name, val=ocb.fields[name];
+        block.fields[on]=(on==='VARIABLE'||on==='LIST')?[String(val),'']:[unmenuVal(name,val),null];
+      }
+      if(opcode==='motion_pointindirection'){
+        const dk=block.inputs.DEGREES?'DEGREES':(block.inputs.DEG?'DEG':null);
+        if(dk){ const p=block.inputs[dk][1]; if(Array.isArray(p)&&p[0]===4) p[1]=String((Number(p[1])||0)+90); }
+      }
+      const clean=sanitizeSb3Block(block);
+      if(clean) out[id]=clean;
+      return clean?id:null;
+    };
+    const convertChain=(ocbBlocks,parentId)=>{
+      let head=null, prev=parentId||null;
+      for(const ocb of (Array.isArray(ocbBlocks)?ocbBlocks:[])){
+        if(!looksLikeOcbBlock(ocb)) continue;
+        const id=convertOne(ocb,prev);
+        if(!id) continue;
+        if(head===null) head=id;
+        if(prev&&out[prev]) out[prev].next=id;
+        prev=id;
+      }
+      return head;
+    };
+    // normalizeSb3Input 的内联等价（内联版没有独立函数）
+    function normalizeSb3InputInline(v){
+      if(!Array.isArray(v)||(v[0]!==1&&v[0]!==2&&v[0]!==3)) return null;
+      const o=[v[0]];
+      for(let i=1;i<v.length;i++){ const it=v[i];
+        if(typeof it==='string'||it===null) o.push(it);
+        else if(Array.isArray(it)&&[4,5,6,7,8,9,10,11,12,13].indexOf(it[0])!==-1) o.push(clone(it));
+        else if(typeof it==='number'&&isFinite(it)) o.push([4,String(it)]);
+        else if(typeof it==='boolean') o.push([10,String(it)]);
+        else return null;
+      }
+      return o;
+    }
+    for(const script of scripts){
+      if(!isPlainObj(script)) continue;
+      const blocks=Array.isArray(script.blocks)?script.blocks:null;
+      if(!blocks||!blocks.length) continue;
+      const head=convertChain(blocks,null);
+      if(head&&out[head]){ out[head].topLevel=true; out[head].parent=null;
+        if(typeof script.x==='number'&&isFinite(script.x)) out[head].x=script.x;
+        if(typeof script.y==='number'&&isFinite(script.y)) out[head].y=script.y; }
+    }
+    return out;
+  };
+
   // 通用 target 规范化层（与 src/lib/ocb/ocb-format.js 同步）：
   // 把 dict 字段（comments/variables/lists/broadcasts）归一为 object、子项结构清洗，
   // 数组字段归一、数值/枚举字段对齐 sb3 schema，一次性规避所有 target 级类型错误。
@@ -2231,21 +2313,27 @@ window.convertToGandiSb3 = convertToGandiSb3;
         t.variables=clone((projectOCB.stage||{}).variables||t.variables);
         t.lists=clone((projectOCB.stage||{}).arrays||t.lists);
         t.broadcasts=clone((projectOCB.stage||{}).broadcasts||{}); }
-      Object.assign(t.blocks, normalizeSb3Blocks(doc.blocks));
+      // 原生 scripts 走链重建（否则 VM 只认 topLevel 块，会一块都不显示）；否则旧摊平逻辑
+      const scripts=extractOcbScripts(doc);
+      if(scripts&&scripts.length) Object.assign(t.blocks, ocbScriptsToSb3Blocks(scripts));
+      else Object.assign(t.blocks, normalizeSb3Blocks(doc.blocks));
       targets.push(sanitizeSb3Target(t));
     }
-    // 兜底：确保至少有一个 stage（原生 OCB 包常缺舞台标记）
+    // 兜底：ocbe.us.ci 原生包没有舞台概念，新建空白 Stage，绝不把角色提升为舞台
     if(!targets.some(t=>t.isStage)){
-      if(targets.length){const t=targets[0];t.isStage=true;t.name='Stage';
-        const sd={tempo:60,videoTransparency:50,videoState:'off',textToSpeechLanguage:null};
-        for(const k of Object.keys(sd)) if(t[k]===undefined) t[k]=sd[k];}
-      else{const pid=toHex32('empty-stage');const md=pid+'.png';placeholders[md]=true;
-        targets.push({isStage:true,name:'Stage',blocks:{},comments:{},variables:{},lists:{},broadcasts:{},
-          costumes:[{name:'costume',assetId:pid,md5ext:md,dataFormat:'png',bitmapResolution:1,rotationCenterX:0,rotationCenterY:0}],
-          sounds:[],currentCostume:0,volume:100,tempo:60,videoTransparency:50,videoState:'off',textToSpeechLanguage:null});}}
+      const pid=toHex32('blank-stage');const md=pid+'.png';placeholders[md]=true;
+      targets.unshift({isStage:true,name:'Stage',blocks:{},comments:{},variables:{},lists:{},broadcasts:{},
+        costumes:[{name:'背景',assetId:pid,md5ext:md,dataFormat:'png',bitmapResolution:1,rotationCenterX:240,rotationCenterY:180}],
+        sounds:[],currentCostume:0,volume:100,layerOrder:0,tempo:60,videoTransparency:50,videoState:'off',textToSpeechLanguage:null});
+    }
     // sb3 schema：targets[0] 必须是 stage
     targets.sort((a,b)=>(b.isStage?1:0)-(a.isStage?1:0));
-    if(targets[0]){targets[0].isStage=true;targets[0].name='Stage';}
+    if(targets[0]&&!targets[0].isStage){
+      const pid=toHex32('blank-stage-fallback');const md=pid+'.png';placeholders[md]=true;
+      targets.unshift({isStage:true,name:'Stage',blocks:{},comments:{},variables:{},lists:{},broadcasts:{},
+        costumes:[{name:'背景',assetId:pid,md5ext:md,dataFormat:'png',bitmapResolution:1,rotationCenterX:240,rotationCenterY:180}],
+        sounds:[],currentCostume:0,volume:100,layerOrder:0,tempo:60,videoTransparency:50,videoState:'off',textToSpeechLanguage:null});
+    }
     for(let i=0;i<targets.length;i++) targets[i]=sanitizeSb3Target(targets[i]);
     const stage=projectOCB.stage||{};
     const projectJson={targets,monitors:clone(projectOCB.monitors||stage.monitors||[]),
