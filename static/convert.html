@@ -1880,6 +1880,12 @@ window.convertToGandiSb3 = convertToGandiSb3;
     if(!HEX32.test(head)) head=toHex32(raw||head);
     const bare=String(fileName||md5ext||'').split('/').pop();
     return {md5ext:head+'.'+ext,assetId:head,rename:bare?{[bare]:head+'.'+ext}:{}};};
+  // 舞台判定：OCB 原生包不一定在角色文档写 isStage，综合 role 标记/名字判断
+  const looksLikeStage=(role,doc)=>{
+    if(doc&&doc.isStage===true) return true;
+    if(role&&role.isStage===true) return true;
+    const nm=String((doc&&doc.name)||(role&&role.name)||(role&&role.id)||'').toLowerCase();
+    return nm==='stage'||nm==='舞台'||nm==='_stage_'||nm==='background';};
   const COSTUME_FMT=['png','svg','jpeg','jpg','bmp','gif'], SOUND_FMT=['wav','wave','mp3'];
   const ROT_STYLES=['all around',"don't rotate",'left-right'], VIDEO_STATES=['on','off','on-flipped'];
   const PLACEHOLDER_PNG='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
@@ -2097,7 +2103,7 @@ window.convertToGandiSb3 = convertToGandiSb3;
         return {name:sn.name||'sound',assetId:r.assetId,md5ext:r.md5ext,
           dataFormat:SOUND_FMT.indexOf(sn.dataFormat)!==-1?sn.dataFormat:'wav',
           format:sn.format,rate:sn.rate,sampleCount:sn.sampleCount};});
-      const isStage=!!doc.isStage;
+      const isStage=looksLikeStage(role,doc);
       const rot=ROT_STYLES.indexOf(doc.rotationStyle)!==-1?doc.rotationStyle:'all around';
       const t={isStage,name:isStage?'Stage':(doc.name&&doc.name!=='_stage_'?doc.name:(role.id||'Sprite')),
         blocks:{},comments:clone(doc.comments||{}),variables:clone(doc.variables||{}),
@@ -2118,8 +2124,18 @@ window.convertToGandiSb3 = convertToGandiSb3;
       for(const bid of Object.keys(doc.blocks||{})) t.blocks[bid]=unmapBlock(bid,doc.blocks[bid]);
       targets.push(t);
     }
+    // 兜底：确保至少有一个 stage（原生 OCB 包常缺舞台标记）
+    if(!targets.some(t=>t.isStage)){
+      if(targets.length){const t=targets[0];t.isStage=true;t.name='Stage';
+        const sd={tempo:60,videoTransparency:50,videoState:'off',textToSpeechLanguage:null};
+        for(const k of Object.keys(sd)) if(t[k]===undefined) t[k]=sd[k];}
+      else{const pid=toHex32('empty-stage');const md=pid+'.png';placeholders[md]=true;
+        targets.push({isStage:true,name:'Stage',blocks:{},comments:{},variables:{},lists:{},broadcasts:{},
+          costumes:[{name:'costume',assetId:pid,md5ext:md,dataFormat:'png',bitmapResolution:1,rotationCenterX:0,rotationCenterY:0}],
+          sounds:[],currentCostume:0,volume:100,tempo:60,videoTransparency:50,videoState:'off',textToSpeechLanguage:null});}}
     // sb3 schema：targets[0] 必须是 stage
     targets.sort((a,b)=>(b.isStage?1:0)-(a.isStage?1:0));
+    if(targets[0]){targets[0].isStage=true;targets[0].name='Stage';}
     const stage=projectOCB.stage||{};
     const projectJson={targets,monitors:clone(projectOCB.monitors||stage.monitors||[]),
       extensions:clone(projectOCB.extensions||[]),extensionURLs:clone(projectOCB.extensionURLs||{}),

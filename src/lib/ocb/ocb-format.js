@@ -399,6 +399,18 @@ const SOUND_FORMATS = ['wav', 'wave', 'mp3'];
 const ROTATION_STYLES = ['all around', "don't rotate", 'left-right'];
 const VIDEO_STATES = ['on', 'off', 'on-flipped'];
 
+/**
+ * 舞台判定：OcbEditor 原生包不一定在角色文档里写 isStage:true，
+ * 可能只在 project.json 的 role 上标记，或用名字 'Stage'/'舞台' 表示。
+ * 综合所有线索判断，避免「没有 stage」导致 sb3 schema 的 targets[0] 报错。
+ */
+const looksLikeStage = (role, doc) => {
+    if (doc && doc.isStage === true) return true;
+    if (role && role.isStage === true) return true;
+    const name = String((doc && doc.name) || (role && role.name) || (role && role.id) || '').toLowerCase();
+    return name === 'stage' || name === '舞台' || name === '_stage_' || name === 'background';
+};
+
 /** 1×1 透明 PNG，作为「无造型」目标的占位，满足 schema costumes.minItems=1 */
 const PLACEHOLDER_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 const base64ToU8 = b64 => {
@@ -468,7 +480,7 @@ export const buildSb3FromBundle = files => {
             };
         });
 
-        const isStage = !!doc.isStage;
+        const isStage = looksLikeStage(role, doc);
         const rot = ROTATION_STYLES.indexOf(doc.rotationStyle) !== -1
             ? doc.rotationStyle : 'all around';
         const target = {
@@ -514,8 +526,37 @@ export const buildSb3FromBundle = files => {
         targets.push(target);
     }
 
-    // 关键：sb3 schema 要求 targets[0] 必为 stage，其余为 sprite
+    // 关键兜底：sb3 schema 要求 targets[0] 必为 stage 且名为 'Stage'。
+    // 若 OCB 包里没有任何可识别的舞台（原生包常见），把第一个角色提升为 stage，
+    // 否则 targets[0] 会被按 sprite 校验而报 name enum 错误。
+    if (!targets.some(t => t.isStage)) {
+        if (targets.length) {
+            targets[0].isStage = true;
+            targets[0].name = 'Stage';
+            const sd = {tempo: 60, videoTransparency: 50, videoState: 'off', textToSpeechLanguage: null};
+            for (const key of Object.keys(sd)) {
+                if (targets[0][key] === undefined) targets[0][key] = sd[key];
+            }
+        } else {
+            // 空包：造一个最小 stage，保证 schema 至少有一个 target
+            const pid = toHex32('empty-stage');
+            targets.push({
+                isStage: true, name: 'Stage', blocks: {}, comments: {}, variables: {},
+                lists: {}, broadcasts: {},
+                costumes: [{name: 'costume', assetId: pid, md5ext: `${pid}.png`,
+                    dataFormat: 'png', bitmapResolution: 1, rotationCenterX: 0, rotationCenterY: 0}],
+                sounds: [], currentCostume: 0, volume: 100, tempo: 60,
+                videoTransparency: 50, videoState: 'off', textToSpeechLanguage: null
+            });
+            placeholders[`${pid}.png`] = true;
+        }
+    }
     targets.sort((a, b) => (b.isStage ? 1 : 0) - (a.isStage ? 1 : 0));
+    // 排序后再次确保 targets[0] 的命名与 isStage 绝对正确（双保险）
+    if (targets[0]) {
+        targets[0].isStage = true;
+        targets[0].name = 'Stage';
+    }
 
     const stage = projectOCB.stage || {};
     const projectJSON = {
