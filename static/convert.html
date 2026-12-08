@@ -1888,9 +1888,9 @@ window.convertToGandiSb3 = convertToGandiSb3;
     return false;};
   const COSTUME_FMT=['png','svg','jpeg','jpg','bmp','gif'], SOUND_FMT=['wav','wave','mp3'];
   const ROT_STYLES=['all around',"don't rotate",'left-right'], VIDEO_STATES=['on','off','on-flipped'];
-  const PLACEHOLDER_PNG='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
-  const b64ToU8=b64=>{const bin=(typeof atob==='function')?atob(b64):Uint8Array.from(Buffer.from(b64,'base64')).reduce((s,x)=>s+String.fromCharCode(x),'');
-    const o=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)o[i]=bin.charCodeAt(i);return o;};
+  // 无造型目标的空造型：完全空白 SVG（旧版 1x1 PNG 实为半透明红色，会显示红色问号块）
+  const EMPTY_SVG='<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="1" height="1" viewBox="0 0 1 1"></svg>';
+  const EMPTY_SVG_BYTES=new TextEncoder().encode(EMPTY_SVG);
   // sb3 schema 硬性要求 meta 有 semver/vm/agent；OCB 原生包常缺，补齐后再交给 vm
   const SB3_META_DEFAULTS = {semver:'3.0.0',vm:'0.2.0',agent:'RemixWarp OCB'};
   const normalizeSb3Meta = meta => {
@@ -2100,6 +2100,22 @@ window.convertToGandiSb3 = convertToGandiSb3;
   // 积木在 blocks.scripts，无 next/parent/topLevel，靠数组顺序 + 首块 x/y。
   const revSlot=(op,s)=>{ const m=INPUT_RENAME[op]||{}; for(const k of Object.keys(m)) if(m[k]===s) return k; return s; };
   const revMenu=(op,k)=>{ const m=MENU_INPUTS[op]||{}; for(const x of Object.keys(m)) if(m[x]===k) return x; return k; };
+  // sb3 中作为下拉 field 的菜单（写 fields[name]=[v,null]）；误写 inputs 会渲染成文本框
+  const SB3_FIELD_MENUS={
+    event_whenkeypressed:{KEY_OPTION:'KEY_OPTION'},
+    event_whenbroadcastreceived:{BROADCAST_OPTION:'BROADCAST_OPTION'},
+    event_whenbackdropswitchesto:{BACKDROP:'BACKDROP'},
+    event_whengreaterthan:{WHENGREATERTHAN:'WHENGREATERTHAN'},
+    control_stop:{STOP_OPTION:'STOP_OPTION'},
+    looks_gotofrontback:{FRONT_BACK:'FRONT_BACK'},
+    looks_goforwardbackwardlayers:{FORWARD_BACKWARD:'FORWARD_BACKWARD'},
+    looks_costumenumbername:{NUMBER_NAME:'NUMBER_NAME'},
+    looks_backdropnumbername:{NUMBER_NAME:'NUMBER_NAME'},
+    motion_setrotationstyle:{STYLE:'STYLE'},
+    operator_mathop:{FUNC:'OPERATOR',OPERATOR:'OPERATOR'},
+    looks_changeeffectby:{EFFECT:'EFFECT'},looks_seteffectto:{EFFECT:'EFFECT'},
+    sound_changeeffectby:{EFFECT:'EFFECT'},sound_seteffectto:{EFFECT:'EFFECT'}
+  };
   const ocbPrim=val=>(typeof val==='number'&&isFinite(val))?[4,String(val)]:[10,String(val==null?'':val)];
   const extractOcbScripts=doc=>{
     if(!doc) return null;
@@ -2128,7 +2144,12 @@ window.convertToGandiSb3 = convertToGandiSb3;
       if(Array.isArray(subs.SUB)&&subs.SUB.length){ const cid=convertChain(subs.SUB,id); if(cid) block.inputs.SUBSTACK=[2,cid]; }
       if(Array.isArray(subs.SUB2)&&subs.SUB2.length){ const cid=convertChain(subs.SUB2,id); if(cid) block.inputs.SUBSTACK2=[2,cid]; }
       if(opcode==='control_if'&&block.inputs.SUBSTACK2){ opcode='control_if_else'; block.opcode=opcode; }
-      for(const mk of Object.keys(ocb.menus||{})){ const name=revMenu(opcode,mk); block.inputs[name]=[1,ocbPrim(unmenuVal(mk,ocb.menus[mk]))]; }
+      const fieldMenus=SB3_FIELD_MENUS[opcode]||{};
+      for(const mk of Object.keys(ocb.menus||{})){
+        const raw=unmenuVal(mk,ocb.menus[mk]);
+        if(Object.prototype.hasOwnProperty.call(fieldMenus,mk)) block.fields[fieldMenus[mk]]=[String(raw),null];
+        else { const name=revMenu(opcode,mk); block.inputs[name]=[1,ocbPrim(raw)]; }
+      }
       for(const name of Object.keys(ocb.fields||{})){
         const on=FIELD_RENAME_REV[name]||name, val=ocb.fields[name];
         block.fields[on]=(on==='VARIABLE'||on==='LIST')?[String(val),'']:[unmenuVal(name,val),null];
@@ -2288,8 +2309,8 @@ window.convertToGandiSb3 = convertToGandiSb3;
         return {name:c.name||'costume',assetId:r.assetId,md5ext:r.md5ext,
           dataFormat:COSTUME_FMT.indexOf(c.dataFormat)!==-1?c.dataFormat:'png',
           bitmapResolution:c.bitmapResolution,rotationCenterX:c.rotationCenterX,rotationCenterY:c.rotationCenterY};});
-      if(!costumes.length){const pid=toHex32('placeholder-'+(role.id||role.name));const md5=pid+'.png';placeholders[md5]=true;
-        costumes.push({name:'costume',assetId:pid,md5ext:md5,dataFormat:'png',bitmapResolution:1,rotationCenterX:0,rotationCenterY:0});}
+      if(!costumes.length){const pid=toHex32('placeholder-'+(role.id||role.name));const md5=pid+'.svg';placeholders[md5]=true;
+        costumes.push({name:'costume',assetId:pid,md5ext:md5,dataFormat:'svg',bitmapResolution:1,rotationCenterX:0,rotationCenterY:0});}
       const sounds=(doc.sounds||[]).map(sn=>{const r=normAsset(sn.md5ext||sn.fileName,sn.fileName,'wav');
         Object.assign(renames,r.rename);
         return {name:sn.name||'sound',assetId:r.assetId,md5ext:r.md5ext,
@@ -2321,17 +2342,17 @@ window.convertToGandiSb3 = convertToGandiSb3;
     }
     // 兜底：ocbe.us.ci 原生包没有舞台概念，新建空白 Stage，绝不把角色提升为舞台
     if(!targets.some(t=>t.isStage)){
-      const pid=toHex32('blank-stage');const md=pid+'.png';placeholders[md]=true;
+      const pid=toHex32('blank-stage');const md=pid+'.svg';placeholders[md]=true;
       targets.unshift({isStage:true,name:'Stage',blocks:{},comments:{},variables:{},lists:{},broadcasts:{},
-        costumes:[{name:'背景',assetId:pid,md5ext:md,dataFormat:'png',bitmapResolution:1,rotationCenterX:240,rotationCenterY:180}],
+        costumes:[{name:'背景',assetId:pid,md5ext:md,dataFormat:'svg',bitmapResolution:1,rotationCenterX:0,rotationCenterY:0}],
         sounds:[],currentCostume:0,volume:100,layerOrder:0,tempo:60,videoTransparency:50,videoState:'off',textToSpeechLanguage:null});
     }
     // sb3 schema：targets[0] 必须是 stage
     targets.sort((a,b)=>(b.isStage?1:0)-(a.isStage?1:0));
     if(targets[0]&&!targets[0].isStage){
-      const pid=toHex32('blank-stage-fallback');const md=pid+'.png';placeholders[md]=true;
+      const pid=toHex32('blank-stage-fallback');const md=pid+'.svg';placeholders[md]=true;
       targets.unshift({isStage:true,name:'Stage',blocks:{},comments:{},variables:{},lists:{},broadcasts:{},
-        costumes:[{name:'背景',assetId:pid,md5ext:md,dataFormat:'png',bitmapResolution:1,rotationCenterX:240,rotationCenterY:180}],
+        costumes:[{name:'背景',assetId:pid,md5ext:md,dataFormat:'svg',bitmapResolution:1,rotationCenterX:0,rotationCenterY:0}],
         sounds:[],currentCostume:0,volume:100,layerOrder:0,tempo:60,videoTransparency:50,videoState:'off',textToSpeechLanguage:null});
     }
     for(let i=0;i<targets.length;i++) targets[i]=sanitizeSb3Target(targets[i]);
@@ -2347,7 +2368,7 @@ window.convertToGandiSb3 = convertToGandiSb3;
         const bare=name.split('/').pop(); projectFiles[renames[bare]||bare]=files[name];
       }
     }
-    for(const md5 of Object.keys(placeholders)) projectFiles[md5]=b64ToU8(PLACEHOLDER_PNG);
+    for(const md5 of Object.keys(placeholders)) projectFiles[md5]=EMPTY_SVG_BYTES;
     return {projectJson,projectFiles};
   };
   window.unpackOCBProject=unpackOCBProject;

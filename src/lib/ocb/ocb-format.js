@@ -411,16 +411,14 @@ const looksLikeStage = (role, doc) => {
     return false;
 };
 
-/** 1×1 透明 PNG，作为「无造型」目标的占位，满足 schema costumes.minItems=1 */
-const PLACEHOLDER_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
-const base64ToU8 = b64 => {
-    const bytes = (typeof atob === 'function')
-        ? atob(b64)
-        : Buffer.from(b64, 'base64').toString('binary');
-    const out = new Uint8Array(bytes.length);
-    for (let i = 0; i < bytes.length; i++) out[i] = bytes.charCodeAt(i);
-    return out;
-};
+/**
+ * 「无造型」目标的空造型：完全空白的 SVG（不含任何可见图形），
+ * 满足 schema costumes.minItems=1 且渲染时什么都不显示。
+ * 旧版用的 1×1 PNG 实际像素是半透明红色 (255,0,0,127)，会显示成红色问号块，
+ * 故改为空 SVG。dataFormat 必须为 'svg'、md5ext 扩展名必须为 .svg。
+ */
+const EMPTY_SVG = '<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="1" height="1" viewBox="0 0 1 1"></svg>';
+const EMPTY_SVG_BYTES = new TextEncoder().encode(EMPTY_SVG);
 
 /** 是否普通对象（排除数组 / null） */
 const isPlainObject = v => v && typeof v === 'object' && !Array.isArray(v);
@@ -528,6 +526,31 @@ const ocbScalarToSb3Primitive = val => {
  *
  * 产出的每个 block 经 sanitizeSb3Block 对齐 schema 字段类型。
  */
+/**
+ * sb3 opcode → {OCB 菜单键: sb3 field 名}：这些菜单在 Scratch 里是「下拉 field」
+ * （渲染成下拉框），必须写进 block.fields[name]=[value,null]；
+ * 若误写进 block.inputs 会渲染成可编辑文本框（如「按下 space 键」而非下拉选项）。
+ * 未命中的仍走 input（兼容 sensing_keypressed 等 shadow 菜单块——同名 KEY_OPTION 却是 input）。
+ * 键为转换后的 sb3 opcode。权威样例见 Scratch 标准 block JSON。
+ */
+const SB3_FIELD_MENUS = {
+    event_whenkeypressed: {KEY_OPTION: 'KEY_OPTION'},
+    event_whenbroadcastreceived: {BROADCAST_OPTION: 'BROADCAST_OPTION'},
+    event_whenbackdropswitchesto: {BACKDROP: 'BACKDROP'},
+    event_whengreaterthan: {WHENGREATERTHAN: 'WHENGREATERTHAN'},
+    control_stop: {STOP_OPTION: 'STOP_OPTION'},
+    looks_gotofrontback: {FRONT_BACK: 'FRONT_BACK'},
+    looks_goforwardbackwardlayers: {FORWARD_BACKWARD: 'FORWARD_BACKWARD'},
+    looks_costumenumbername: {NUMBER_NAME: 'NUMBER_NAME'},
+    looks_backdropnumbername: {NUMBER_NAME: 'NUMBER_NAME'},
+    motion_setrotationstyle: {STYLE: 'STYLE'},
+    operator_mathop: {FUNC: 'OPERATOR', OPERATOR: 'OPERATOR'},
+    looks_changeeffectby: {EFFECT: 'EFFECT'},
+    looks_seteffectto: {EFFECT: 'EFFECT'},
+    sound_changeeffectby: {EFFECT: 'EFFECT'},
+    sound_seteffectto: {EFFECT: 'EFFECT'}
+};
+
 const ocbScriptsToSb3Blocks = (scripts) => {
     const out = {};
     if (!Array.isArray(scripts)) return out;
@@ -587,11 +610,17 @@ const ocbScriptsToSb3Blocks = (scripts) => {
                 block.opcode = opcode;
             }
 
-            // 菜单：反查 sb3 输入名，值反翻译回英文（TRANSLATE_REV）
+            // 菜单：field 下拉（如 event_whenkeypressed.KEY_OPTION）必须写 fields，
+            // 否则会渲染成可编辑文本框；其余走 input（shadow 菜单块场景）。
+            const fieldMenus = SB3_FIELD_MENUS[opcode] || {};
             for (const menuKey of Object.keys(ocb.menus || {})) {
-                const inputName = reverseMenuInput(opcode, menuKey);
                 const raw = untranslateMenuValue(menuKey, ocb.menus[menuKey]);
-                block.inputs[inputName] = [1, ocbScalarToSb3Primitive(raw)];
+                if (Object.prototype.hasOwnProperty.call(fieldMenus, menuKey)) {
+                    block.fields[fieldMenus[menuKey]] = [String(raw), null];
+                } else {
+                    const inputName = reverseMenuInput(opcode, menuKey);
+                    block.inputs[inputName] = [1, ocbScalarToSb3Primitive(raw)];
+                }
             }
 
             // 字段：字段名反向 + 值反翻译（VARIABLE/LIST 用名字，id 留空）
@@ -826,14 +855,14 @@ export const buildSb3FromBundle = files => {
                 rotationCenterY: c.rotationCenterY
             };
         });
-        // schema: costumes.minItems=1
+        // schema: costumes.minItems=1 —— 无造型用空 SVG（渲染为空，非红色问号块）
         if (!costumes.length) {
             const placeholderId = toHex32(`placeholder-${role.id || role.name}`);
-            const md5ext = `${placeholderId}.png`;
+            const md5ext = `${placeholderId}.svg`;
             placeholders[md5ext] = true;
             costumes.push({
                 name: 'costume', assetId: placeholderId, md5ext,
-                dataFormat: 'png', bitmapResolution: 1, rotationCenterX: 0, rotationCenterY: 0
+                dataFormat: 'svg', bitmapResolution: 1, rotationCenterX: 0, rotationCenterY: 0
             });
         }
 
@@ -913,12 +942,12 @@ export const buildSb3FromBundle = files => {
         targets.unshift({
             isStage: true, name: 'Stage', blocks: {}, comments: {}, variables: {},
             lists: {}, broadcasts: {},
-            costumes: [{name: '背景', assetId: pid, md5ext: `${pid}.png`,
-                dataFormat: 'png', bitmapResolution: 1, rotationCenterX: 240, rotationCenterY: 180}],
+            costumes: [{name: '背景', assetId: pid, md5ext: `${pid}.svg`,
+                dataFormat: 'svg', bitmapResolution: 1, rotationCenterX: 0, rotationCenterY: 0}],
             sounds: [], currentCostume: 0, volume: 100, layerOrder: 0, tempo: 60,
             videoTransparency: 50, videoState: 'off', textToSpeechLanguage: null
         });
-        placeholders[`${pid}.png`] = true;
+        placeholders[`${pid}.svg`] = true;
     }
     targets.sort((a, b) => (b.isStage ? 1 : 0) - (a.isStage ? 1 : 0));
     // 舞台一定排首位；这里只做合法性兜底，不再改动任何角色的 isStage/name。
@@ -928,12 +957,12 @@ export const buildSb3FromBundle = files => {
         targets.unshift({
             isStage: true, name: 'Stage', blocks: {}, comments: {}, variables: {},
             lists: {}, broadcasts: {},
-            costumes: [{name: '背景', assetId: pid, md5ext: `${pid}.png`,
-                dataFormat: 'png', bitmapResolution: 1, rotationCenterX: 240, rotationCenterY: 180}],
+            costumes: [{name: '背景', assetId: pid, md5ext: `${pid}.svg`,
+                dataFormat: 'svg', bitmapResolution: 1, rotationCenterX: 0, rotationCenterY: 0}],
             sounds: [], currentCostume: 0, volume: 100, layerOrder: 0, tempo: 60,
             videoTransparency: 50, videoState: 'off', textToSpeechLanguage: null
         });
-        placeholders[`${pid}.png`] = true;
+        placeholders[`${pid}.svg`] = true;
     }
     // 出口统一再清洗一次所有 target（覆盖提升为 stage 的角色 / 空包造的 stage），
     // 保证任何路径产出的 target 字段类型都合法。
@@ -959,8 +988,8 @@ export const buildSb3FromBundle = files => {
         const key = assetRenames[base] || base;
         assets[key] = toU8(files[name]);
     }
-    // 占位造型字节
-    for (const md5ext of Object.keys(placeholders)) assets[md5ext] = base64ToU8(PLACEHOLDER_PNG);
+    // 占位造型字节：全部为完全空白的 SVG（无造型目标显示为空，非红色问号块）
+    for (const md5ext of Object.keys(placeholders)) assets[md5ext] = EMPTY_SVG_BYTES;
 
     return {projectJSON, assets};
 };
