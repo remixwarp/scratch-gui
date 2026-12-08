@@ -1869,6 +1869,15 @@ window.convertToGandiSb3 = convertToGandiSb3;
   const spriteCodeFile = id => 'Sprite/Code/' + id + '.json';
   const clone = o => JSON.parse(JSON.stringify(o));
   const cnt = o => Object.keys(o || {}).length;
+  // sb3 schema 硬性要求 meta 有 semver/vm/agent；OCB 原生包常缺，补齐后再交给 vm
+  const SB3_META_DEFAULTS = {semver:'3.0.0',vm:'0.2.0',agent:'RemixWarp OCB'};
+  const normalizeSb3Meta = meta => {
+    const out=clone(meta||{});
+    if(typeof out.semver!=='string'||!out.semver) out.semver=SB3_META_DEFAULTS.semver;
+    if(typeof out.vm!=='string'||!out.vm) out.vm=SB3_META_DEFAULTS.vm;
+    if(typeof out.agent!=='string'||!out.agent) out.agent=SB3_META_DEFAULTS.agent;
+    return out;
+  };
 
   // —— 四层映射表（与 src/lib/ocb/ocb-map.js 一致）——
   const RENAME = {
@@ -2067,9 +2076,17 @@ window.convertToGandiSb3 = convertToGandiSb3;
           rotationCenterX:c.rotationCenterX,rotationCenterY:c.rotationCenterY})),
         sounds:(doc.sounds||[]).map(s=>({name:s.name,assetId:(s.md5ext||s.fileName||'').split('.')[0],
           md5ext:s.md5ext||s.fileName,dataFormat:s.dataFormat,format:s.format,rate:s.rate,sampleCount:s.sampleCount})),
-        currentCostume:doc.currentCostume,volume:doc.volume};
-      for(const k of ['visible','x','y','size','direction','draggable','rotationStyle']) if(doc[k]!==undefined) t[k]=doc[k];
-      if(doc.isStage){ for(const k of ['tempo','videoTransparency','videoState','textToSpeechLanguage']) if(doc[k]!==undefined) t[k]=doc[k];
+        currentCostume:typeof doc.currentCostume==='number'?doc.currentCostume:0,
+        volume:typeof doc.volume==='number'?doc.volume:100,
+        visible:doc.visible!==undefined?doc.visible:true,
+        x:typeof doc.x==='number'?doc.x:0,
+        y:typeof doc.y==='number'?doc.y:0,
+        size:typeof doc.size==='number'?doc.size:100,
+        direction:typeof doc.direction==='number'?doc.direction:90,
+        draggable:doc.draggable!==undefined?doc.draggable:false,
+        rotationStyle:doc.rotationStyle||'all around'};
+      if(doc.isStage){ const sd={tempo:60,videoTransparency:50,videoState:'off',textToSpeechLanguage:null};
+        for(const k of Object.keys(sd)) t[k]=doc[k]!==undefined?doc[k]:sd[k];
         t.variables=clone((projectOCB.stage||{}).variables||t.variables);
         t.lists=clone((projectOCB.stage||{}).arrays||t.lists);
         t.broadcasts=clone((projectOCB.stage||{}).broadcasts||{}); }
@@ -2079,7 +2096,7 @@ window.convertToGandiSb3 = convertToGandiSb3;
     const stage=projectOCB.stage||{};
     const projectJson={targets,monitors:clone(projectOCB.monitors||stage.monitors||[]),
       extensions:clone(projectOCB.extensions||[]),extensionURLs:clone(projectOCB.extensionURLs||{}),
-      meta:clone(projectOCB.meta||{}),resolution:clone(projectOCB.resolution||{width:480,height:360})};
+      meta:normalizeSb3Meta(projectOCB.meta),resolution:clone(projectOCB.resolution||{width:480,height:360})};
     if(stage.tempo!==undefined) projectJson.tempo=stage.tempo;
     // 素材按裸名收集
     const projectFiles={};

@@ -39,6 +39,21 @@ const clone = obj => (typeof structuredClone === 'function'
 
 const countKeys = obj => Object.keys(obj || {}).length;
 
+/**
+ * sb3 schema 硬性要求的 meta 字段。OcbEditor 原生包 / 第三方 OCB 的
+ * project.json.meta 往往只有界面设置，没有 semver/vm/agent；直接照搬会让
+ * vm.loadProject 的 sb3 校验失败（"must have required property 'semver'"）。
+ * 这里补齐必需字段，同时原样保留 OCB meta 里的其他信息（如 name）。
+ */
+const SB3_META_DEFAULTS = {semver: '3.0.0', vm: '0.2.0', agent: 'RemixWarp OCB'};
+const normalizeSb3Meta = meta => {
+    const out = clone(meta || {});
+    if (typeof out.semver !== 'string' || !out.semver) out.semver = SB3_META_DEFAULTS.semver;
+    if (typeof out.vm !== 'string' || !out.vm) out.vm = SB3_META_DEFAULTS.vm;
+    if (typeof out.agent !== 'string' || !out.agent) out.agent = SB3_META_DEFAULTS.agent;
+    return out;
+};
+
 /** 造型 / 声音在 sb3 里的真实文件名 */
 const costumeFileName = costume => costume.md5ext ||
     `${costume.assetId}.${(costume.dataFormat || 'png').toLowerCase()}`;
@@ -387,15 +402,23 @@ export const buildSb3FromBundle = files => {
                 rate: s.rate,
                 sampleCount: s.sampleCount
             })),
-            currentCostume: doc.currentCostume,
-            volume: doc.volume
+            currentCostume: typeof doc.currentCostume === 'number' ? doc.currentCostume : 0,
+            volume: typeof doc.volume === 'number' ? doc.volume : 100,
+            // sb3 schema 强制要求的字段；OCB 原生包可能缺，补默认值让校验通过
+            visible: doc.visible !== undefined ? doc.visible : true,
+            x: typeof doc.x === 'number' ? doc.x : 0,
+            y: typeof doc.y === 'number' ? doc.y : 0,
+            size: typeof doc.size === 'number' ? doc.size : 100,
+            direction: typeof doc.direction === 'number' ? doc.direction : 90,
+            draggable: doc.draggable !== undefined ? doc.draggable : false,
+            rotationStyle: doc.rotationStyle || 'all around'
         };
-        for (const key of ['visible', 'x', 'y', 'size', 'direction', 'draggable', 'rotationStyle']) {
-            if (doc[key] !== undefined) target[key] = doc[key];
-        }
         if (doc.isStage) {
-            for (const key of ['tempo', 'videoTransparency', 'videoState', 'textToSpeechLanguage']) {
-                if (doc[key] !== undefined) target[key] = doc[key];
+            const stageDefaults = {
+                tempo: 60, videoTransparency: 50, videoState: 'off', textToSpeechLanguage: null
+            };
+            for (const key of Object.keys(stageDefaults)) {
+                target[key] = doc[key] !== undefined ? doc[key] : stageDefaults[key];
             }
             // 舞台的共享变量以 project.stage 为准（避免与角色文档重复）
             target.variables = clone((projectOCB.stage || {}).variables || target.variables);
@@ -414,7 +437,8 @@ export const buildSb3FromBundle = files => {
         monitors: clone(projectOCB.monitors || stage.monitors || []),
         extensions: clone(projectOCB.extensions || []),
         extensionURLs: clone(projectOCB.extensionURLs || {}),
-        meta: clone(projectOCB.meta || {}),
+        // 关键：补齐 sb3 schema 必需的 semver/vm/agent，否则 vm.loadProject 校验失败
+        meta: normalizeSb3Meta(projectOCB.meta),
         resolution: clone(projectOCB.resolution || {width: 480, height: 360})
     };
     if (stage.tempo !== undefined) projectJSON.tempo = stage.tempo;
