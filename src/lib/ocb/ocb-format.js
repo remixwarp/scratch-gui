@@ -1,0 +1,461 @@
+/**
+ * @fileoverview
+ * sb3 ↔ OCB 工程结构互转（纯数据，无 DOM / 无 VM）。
+ *
+ * OCB 工程结构（来自《作品包-ocb.md》 + 《Scratch映射表.md》）：
+ *   project.json                 工程描述：窗口 / 模式 / 界面 / 设置 / 角色名单
+ *   Sprite/Code/<角色id>.json     每角色完整文档：积木 / 变量 / 数组 / 造型 / 声音 / 位置
+ *   Images/ Sounds/ Models/       素材真文件
+ *   Extensions/<id>.ocbex         动态扩展
+ *   Animations/<名>.ocban         骨骼动画
+ *   共享变量 / 数组 / 栈 → project.json 的 stage 对象（OCB 没有「舞台角色」）
+ *
+ * 可逆性：每个 OCB block 保留 `_sb3` 原始镜像（同 .rj prebuilt 缓存思路），
+ * 保证 sb3 → ocb → sb3 全程无损；外部编辑器产出的无镜像 OCB 也能靠反向表尽力还原。
+ */
+
+import {
+    OCB_FORMAT_ID,
+    OCB_FORMAT_VERSION,
+    OCB_MAGIC,
+    PROJECT_FILE,
+    spriteCodeFile,
+    imageFile,
+    soundFile,
+    modelFile,
+    extensionFile,
+    animationFile,
+    cleanPath
+} from './ocb-constants.js';
+import {
+    RENAME, RENAME_REV, INPUT_RENAME, FIELD_RENAME, FIELD_RENAME_REV,
+    MENU_INPUTS, MENU_VALUE_RENAME, LIST_INDEX_VALUE,
+    mapOpcode, translateMenuValue, untranslateMenuValue,
+    isKnownSameNameOpcode
+} from './ocb-map.js';
+
+const clone = obj => (typeof structuredClone === 'function'
+    ? structuredClone(obj) : JSON.parse(JSON.stringify(obj)));
+
+const countKeys = obj => Object.keys(obj || {}).length;
+
+/** 造型 / 声音在 sb3 里的真实文件名 */
+const costumeFileName = costume => costume.md5ext ||
+    `${costume.assetId}.${(costume.dataFormat || 'png').toLowerCase()}`;
+const soundFileName = sound => sound.md5ext ||
+    `${sound.assetId}.${(sound.dataFormat || 'wav').toLowerCase()}`;
+
+/**
+ * 把 sb3 的一个 block 转成 OCB block（四层映射 + 特殊规则 + 原始镜像）。
+ * @param {string} id block id
+ * @param {object} b sb3 block
+ * @returns {{block: object, warning: string|null}}
+ */
+export const mapBlock = (id, b) => {
+    const original = clone(b);
+    const scratchOpcode = b.opcode;
+    const {opcode, unmapped} = mapOpcode(scratchOpcode);
+    const warning = unmapped ? `未映射积木：${scratchOpcode}` : null;
+
+    const out = {
+        id,
+        opcode,
+        // sb3 原始镜像：无损往返的保证
+        _sb3: original
+    };
+
+    // 顶层结构字段（父子 / 阴影 / 坐标）原样保留
+    if (b.next !== undefined) out.next = b.next;
+    if (b.parent !== undefined) out.parent = b.parent;
+    if (b.shadow !== undefined) out.shadow = b.shadow;
+    if (b.x !== undefined) out.x = b.x;
+    if (b.y !== undefined) out.y = b.y;
+    if (b.mutation) out.mutation = clone(b.mutation);
+
+    const inputRename = INPUT_RENAME[scratchOpcode] || {};
+    const menuInputs = MENU_INPUTS[scratchOpcode] || {};
+    const inputs = {};
+    const menus = {};
+    const substacks = {};
+
+    for (const name of Object.keys(b.inputs || {})) {
+        const value = b.inputs[name];
+        // 子堆栈：sb3 的 [2, blockId] → OCB substacks.SUB / SUB2
+        if (name === 'SUBSTACK' || name === 'SUBSTACK2') {
+            const key = name === 'SUBSTACK' ? 'SUB' : 'SUB2';
+            const blockId = Array.isArray(value) && value[1];
+            substacks[key] = blockId || null;
+            continue;
+        }
+        // 菜单输入：移到 menus（渲染层只读 menus），并按菜单值表翻译
+        if (Object.prototype.hasOwnProperty.call(menuInputs, name)) {
+            const menuKey = menuInputs[name];
+            menus[menuKey] = translateMenuValue(menuKey, extractMenuValue(value));
+            continue;
+        }
+        // 普通输入：槽名重命名
+        const slot = inputRename[name] || name;
+        inputs[slot] = clone(value);
+    }
+
+    if (countKeys(inputs)) out.inputs = inputs;
+    if (countKeys(menus)) out.menus = menus;
+    if (countKeys(substacks)) out.substacks = substacks;
+
+    // field 映射：VARIABLE/LIST 的值取 field[0]（名字），不能取 id
+    const fields = {};
+    for (const name of Object.keys(b.fields || {})) {
+        const fieldVal = b.fields[name];
+        const ocbName = FIELD_RENAME[name] || name;
+        if (Array.isArray(fieldVal)) {
+            fields[ocbName] = translateMenuValue(ocbName, fieldVal[0]);
+        } else {
+            fields[ocbName] = translateMenuValue(ocbName, fieldVal);
+        }
+    }
+    if (countKeys(fields)) out.fields = fields;
+
+    // 特殊规则：方向角 -90（Scratch 90=右/0=上，OCB 0=右）
+    if (scratchOpcode === 'motion_pointindirection' && out.inputs && out.inputs.DEG) {
+        out.inputs.DEG = shiftNumericInput(out.inputs.DEG, -90);
+    }
+    // 特殊规则：sound_playuntildone → audio_play，补 SEC=0
+    if (scratchOpcode === 'sound_playuntildone') {
+        out.inputs = out.inputs || {};
+        if (!out.inputs.SEC) out.inputs.SEC = [1, 0];
+    }
+
+    return {block: out, warning};
+};
+
+/** 从 sb3 input 值里取菜单值（下拉是 [1, 值] 或字段式） */
+const extractMenuValue = value => {
+    if (Array.isArray(value)) {
+        if (value[0] === 1 || value[0] === 2) return value[1];
+        return value[1] !== undefined ? value[1] : value[0];
+    }
+    return value;
+};
+
+/** 对 sb3 input [type, value, shadow] 的数值做平移 */
+const shiftNumericInput = (input, delta) => {
+    if (!Array.isArray(input)) return input;
+    const copy = clone(input);
+    const v = copy[1];
+    if (typeof v === 'number' && !isNaN(v)) copy[1] = v + delta;
+    else if (typeof v === 'string' && !isNaN(Number(v))) copy[1] = String(Number(v) + delta);
+    return copy;
+};
+
+/**
+ * OCB block → sb3 block（优先用 _sb3 无损镜像，否则反向表尽力还原）。
+ * @param {string} id
+ * @param {object} ocbBlock
+ * @returns {object} sb3 block
+ */
+export const unmapBlock = (id, ocbBlock) => {
+    // 无损镜像：直接还原（含 all 字段、原始槽名、英文菜单值）
+    if (ocbBlock._sb3) return clone(ocbBlock._sb3);
+
+    const out = {id, opcode: RENAME_REV[ocbBlock.opcode] || ocbBlock.opcode};
+    for (const key of ['next', 'parent', 'shadow', 'x', 'y', 'mutation']) {
+        if (ocbBlock[key] !== undefined) out[key] = clone(ocbBlock[key]);
+    }
+    const inputs = {};
+    for (const slot of Object.keys(ocbBlock.inputs || {})) {
+        const oldName = reverseSlotName(out.opcode, slot);
+        inputs[oldName] = clone(ocbBlock.inputs[slot]);
+    }
+    // substacks → SUBSTACK / SUBSTACK2
+    if (ocbBlock.substacks) {
+        if (ocbBlock.substacks.SUB) inputs.SUBSTACK = [2, ocbBlock.substacks.SUB];
+        if (ocbBlock.substacks.SUB2) inputs.SUBSTACK2 = [2, ocbBlock.substacks.SUB2];
+        if (out.opcode === 'control_if' && ocbBlock.substacks.SUB2) out.opcode = 'control_if_else';
+    }
+    // menus → 填回 sb3 的菜单 input（用反向表找输入名）
+    for (const menuKey of Object.keys(ocbBlock.menus || {})) {
+        const inputName = reverseMenuInput(out.opcode, menuKey);
+        const raw = untranslateMenuValue(menuKey, ocbBlock.menus[menuKey]);
+        if (inputName) inputs[inputName] = [1, raw];
+    }
+    if (countKeys(inputs)) out.inputs = inputs;
+
+    const fields = {};
+    for (const name of Object.keys(ocbBlock.fields || {})) {
+        const oldName = FIELD_RENAME_REV[name] || name;
+        const val = ocbBlock.fields[name];
+        // 变量 / 列表字段在 sb3 是 [名字, id]，id 未知时留空字符串
+        fields[oldName] = (oldName === 'VARIABLE' || oldName === 'LIST')
+            ? [val, ''] : [untranslateMenuValue(name, val), null];
+    }
+    if (countKeys(fields)) out.fields = fields;
+
+    // 方向角逆平移（此分支槽名已还原为 sb3 的 DEGREES）
+    if (out.opcode === 'motion_pointindirection') {
+        const dirKey = inputs.DEGREES ? 'DEGREES' : (inputs.DEG ? 'DEG' : null);
+        if (dirKey) inputs[dirKey] = shiftNumericInput(inputs[dirKey], 90);
+    }
+    return out;
+};
+
+/** 反向槽名：OCB slot → sb3 输入名 */
+const reverseSlotName = (scratchOpcode, slot) => {
+    const map = INPUT_RENAME[scratchOpcode] || {};
+    for (const k of Object.keys(map)) if (map[k] === slot) return k;
+    return slot;
+};
+
+/** 反向菜单输入：OCB menus 键 → sb3 输入名 */
+const reverseMenuInput = (scratchOpcode, menuKey) => {
+    const map = MENU_INPUTS[scratchOpcode] || {};
+    for (const k of Object.keys(map)) if (map[k] === menuKey) return k;
+    // 未命中时用 OCB 键当输入名（同名直通）
+    return menuKey;
+};
+
+/**
+ * 把 sb3 完整 project.json + 资源表拆成 OCB 工程条目列表。
+ * @param {object} projectJSON 标准 sb3 project.json
+ * @param {Object<string, Uint8Array>} assets 资源表 {文件名: 字节}
+ * @param {string} title 作品标题
+ * @returns {{entries: Array<{path, content}>, warnings: string[]}}
+ */
+export const buildOCBBundle = (projectJSON, assets, title) => {
+    const targets = projectJSON.targets || [];
+    const warnings = [];
+    const entries = [];
+
+    // ---- 角色文档 + 资源重命名 ----
+    const roles = [];
+    const usedIds = {};
+    for (const target of targets) {
+        const isStage = !!target.isStage;
+        const rawId = target.id || `sprite-${roles.length}`;
+        let id = String(rawId).replace(/[^\w-]/g, '_');
+        if (usedIds[id]) id = `${id}-${roles.length}`;
+        usedIds[id] = true;
+
+        // 积木映射
+        const blocks = {};
+        for (const blockId of Object.keys(target.blocks || {})) {
+            const {block, warning} = mapBlock(blockId, target.blocks[blockId]);
+            blocks[blockId] = block;
+            if (warning) warnings.push(warning);
+        }
+        const comments = clone(target.comments || {});
+
+        // 造型 / 声音：转成 OCB 角色内描述（fileName 指向 Images/Sounds）
+        const costumes = (target.costumes || []).map(c => ({
+            name: c.name,
+            fileName: costumeFileName(c),
+            dataFormat: c.dataFormat,
+            bitmapResolution: c.bitmapResolution,
+            rotationCenterX: c.rotationCenterX,
+            rotationCenterY: c.rotationCenterY,
+            md5ext: c.md5ext
+        }));
+        const sounds = (target.sounds || []).map(s => ({
+            name: s.name,
+            fileName: soundFileName(s),
+            dataFormat: s.dataFormat,
+            format: s.format,
+            rate: s.rate,
+            sampleCount: s.sampleCount,
+            md5ext: s.md5ext
+        }));
+
+        const roleDoc = {
+            id,
+            name: target.name,
+            isStage,
+            blocks,
+            comments,
+            variables: clone(target.variables || {}),
+            arrays: clone(target.lists || {}),
+            costumes,
+            sounds,
+            currentCostume: target.currentCostume,
+            volume: target.volume
+        };
+        // 角色位置 / 外观（舞台角色跳过）
+        for (const key of ['visible', 'x', 'y', 'size', 'direction', 'draggable', 'rotationStyle']) {
+            if (target[key] !== undefined) roleDoc[key] = target[key];
+        }
+        if (isStage) {
+            for (const key of ['tempo', 'videoTransparency', 'videoState', 'textToSpeechLanguage']) {
+                if (target[key] !== undefined) roleDoc[key] = target[key];
+            }
+        }
+
+        entries.push({path: spriteCodeFile(id), content: roleDoc});
+        roles.push({id, name: target.name, isStage, file: spriteCodeFile(id)});
+
+        // 素材真文件
+        for (const c of (target.costumes || [])) {
+            const fn = costumeFileName(c);
+            if (assets[fn]) entries.push({path: imageFile(fn), binary: assets[fn]});
+        }
+        for (const s of (target.sounds || [])) {
+            const fn = soundFileName(s);
+            if (assets[fn]) entries.push({path: soundFile(fn), binary: assets[fn]});
+        }
+    }
+
+    // ---- 共享变量 / 数组 / 栈 → project.json.stage ----
+    // Scratch 把全局变量挂在 stage target 上；OCB 另存到 project.stage。
+    const stageTarget = targets.find(t => t.isStage) || {};
+    const sharedVars = clone(stageTarget.variables || {});
+    const sharedLists = clone(stageTarget.lists || {});
+    const sharedBroadcasts = clone(stageTarget.broadcasts || {});
+
+    const project = {
+        format: OCB_FORMAT_ID,
+        formatVersion: OCB_FORMAT_VERSION,
+        magic: OCB_MAGIC,
+        meta: clone(projectJSON.meta || {}),
+        stage: {
+            variables: sharedVars,
+            arrays: sharedLists,
+            broadcasts: sharedBroadcasts,
+            monitors: clone(projectJSON.monitors || []),
+            tempo: stageTarget.tempo,
+            videoTransparency: stageTarget.videoTransparency,
+            videoState: stageTarget.videoState,
+            textToSpeechLanguage: stageTarget.textToSpeechLanguage
+        },
+        roles,
+        extensions: clone(projectJSON.extensions || []),
+        extensionURLs: clone(projectJSON.extensionURLs || {}),
+        monitors: clone(projectJSON.monitors || []),
+        resolution: clone(projectJSON.resolution || {width: 480, height: 360})
+    };
+    if (title && !project.meta.name) project.meta.name = title;
+
+    // project.json 放最前（网页版约定）
+    entries.unshift({path: PROJECT_FILE, content: project});
+
+    // ---- 动态扩展 / 动画（若 resources 里带了）----
+    for (const name of Object.keys(assets)) {
+        if (/\.ocbex$/i.test(name)) {
+            entries.push({path: extensionFile(name.replace(/\.ocbex$/i, '')), binary: assets[name]});
+        } else if (/\.ocban$/i.test(name)) {
+            entries.push({path: animationFile(name.replace(/\.ocban$/i, '')), binary: assets[name]});
+        } else if (/\.(glb|gltf|ocb3d)$/i.test(name)) {
+            entries.push({path: modelFile(name), binary: assets[name]});
+        }
+    }
+
+    return {entries, warnings};
+};
+
+/**
+ * OCB 工程条目列表 → 标准 sb3 {projectJSON, assets}，供 vm.loadProject 使用。
+ * @param {Object<string, Uint8Array|string>} files 已解包的 {路径: 内容}
+ * @returns {{projectJSON: object, assets: Object<string, Uint8Array>}}
+ */
+export const buildSb3FromBundle = files => {
+    const projectOCB = JSON.parse(decode(files[PROJECT_FILE]));
+    const roles = projectOCB.roles || [];
+    const targets = [];
+
+    for (const role of roles) {
+        const path = cleanPath(role.file || spriteCodeFile(role.id));
+        const doc = JSON.parse(decode(files[path]));
+        const target = {
+            isStage: !!doc.isStage,
+            name: doc.name,
+            blocks: {},
+            comments: clone(doc.comments || {}),
+            variables: clone(doc.variables || {}),
+            lists: clone(doc.arrays || {}),
+            broadcasts: {},
+            costumes: (doc.costumes || []).map(c => ({
+                name: c.name,
+                assetId: (c.md5ext || c.fileName || '').split('.')[0],
+                md5ext: c.md5ext || c.fileName,
+                dataFormat: c.dataFormat,
+                bitmapResolution: c.bitmapResolution,
+                rotationCenterX: c.rotationCenterX,
+                rotationCenterY: c.rotationCenterY
+            })),
+            sounds: (doc.sounds || []).map(s => ({
+                name: s.name,
+                assetId: (s.md5ext || s.fileName || '').split('.')[0],
+                md5ext: s.md5ext || s.fileName,
+                dataFormat: s.dataFormat,
+                format: s.format,
+                rate: s.rate,
+                sampleCount: s.sampleCount
+            })),
+            currentCostume: doc.currentCostume,
+            volume: doc.volume
+        };
+        for (const key of ['visible', 'x', 'y', 'size', 'direction', 'draggable', 'rotationStyle']) {
+            if (doc[key] !== undefined) target[key] = doc[key];
+        }
+        if (doc.isStage) {
+            for (const key of ['tempo', 'videoTransparency', 'videoState', 'textToSpeechLanguage']) {
+                if (doc[key] !== undefined) target[key] = doc[key];
+            }
+            // 舞台的共享变量以 project.stage 为准（避免与角色文档重复）
+            target.variables = clone((projectOCB.stage || {}).variables || target.variables);
+            target.lists = clone((projectOCB.stage || {}).arrays || target.lists);
+            target.broadcasts = clone((projectOCB.stage || {}).broadcasts || {});
+        }
+        for (const bid of Object.keys(doc.blocks || {})) {
+            target.blocks[bid] = unmapBlock(bid, doc.blocks[bid]);
+        }
+        targets.push(target);
+    }
+
+    const stage = projectOCB.stage || {};
+    const projectJSON = {
+        targets,
+        monitors: clone(projectOCB.monitors || stage.monitors || []),
+        extensions: clone(projectOCB.extensions || []),
+        extensionURLs: clone(projectOCB.extensionURLs || {}),
+        meta: clone(projectOCB.meta || {}),
+        resolution: clone(projectOCB.resolution || {width: 480, height: 360})
+    };
+    if (stage.tempo !== undefined) projectJSON.tempo = stage.tempo;
+
+    // 素材：把 Images/ Sounds/ Models/ 下的文件按裸名收集（供 sb3 扁平资源表）
+    const assets = {};
+    for (const name of Object.keys(files)) {
+        if (!/\.(png|jpg|jpeg|gif|svg|bmp|wav|mp3|ogg|glb|gltf|ocb3d)$/i.test(name)) continue;
+        const base = name.split('/').pop();
+        assets[base] = toU8(files[name]);
+    }
+
+    return {projectJSON, assets};
+};
+
+/** 解包内容 → Uint8Array */
+const toU8 = data => {
+    if (data instanceof Uint8Array) return data;
+    if (data instanceof ArrayBuffer) return new Uint8Array(data);
+    if (typeof data === 'string') return new TextEncoder().encode(data);
+    return new Uint8Array(data);
+};
+
+/** 内容 → 字符串 */
+const decode = data => {
+    if (typeof data === 'string') return data;
+    return new TextDecoder().decode(toU8(data));
+};
+
+/**
+ * 把 sb3 的 {project.json, 资源} 打成一个可喂给 vm.saveProjectSb3 风格的 sb3 zip 结构
+ * 这里返回 {projectJSON, assets} 的扁平对象，组装 zip 由 index.js / 单页面负责。
+ */
+export const sb3PartsFromSb3Files = files => {
+    const projectJSON = JSON.parse(decode(files[PROJECT_FILE]));
+    const assets = {};
+    for (const name of Object.keys(files)) {
+        if (name === PROJECT_FILE) continue;
+        assets[name.split('/').pop()] = toU8(files[name]);
+    }
+    return {projectJSON, assets};
+};
+
+export {clone};

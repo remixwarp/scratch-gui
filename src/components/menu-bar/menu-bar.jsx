@@ -29,6 +29,7 @@ import ProjectTitleInput from './project-title-input.jsx';
 import AuthorInfo from './author-info.jsx';
 import SB3Downloader from '../../containers/sb3-downloader.jsx';
 import RJDownloader from '../../containers/rj-downloader.jsx';
+import OCBDownloader from '../../containers/ocb-downloader.jsx';
 import DeletionRestorer from '../../containers/deletion-restorer.jsx';
 import TurboMode from '../../containers/turbo-mode.jsx';
 import FramerateChanger from '../../containers/tw-framerate-changer.jsx';
@@ -544,7 +545,8 @@ class MenuBar extends React.Component {
             'Bilup': { name: 'Bilup', url: 'https://com.bilup.org/' },
             'Gandi': { name: 'Gandi', url: 'https://getgandi.com/' },
             'RemixWarpRJ': { name: 'RemixWarp', url: 'https://github.com/RemixWarp' },
-            'RemixWarpRJ2': { name: 'RemixWarp', url: 'https://github.com/RemixWarp' }
+            'RemixWarpRJ2': { name: 'RemixWarp', url: 'https://github.com/RemixWarp' },
+            'OcbEditor': { name: 'OcbEditor', url: 'https://github.com/RemixWarp' }
         };
         return platforms[agentName] || { name: agentName.toLowerCase(), url: '' };
     }
@@ -580,6 +582,37 @@ class MenuBar extends React.Component {
                 emitStep(1, 'success', `.${ext} 下载完成`);
             } catch (error) {
                 console.error(`Error during .${ext} compatibility save:`, error);
+                this.showAlert('Error', `Failed to convert project: ${error.message}`);
+            }
+            return;
+        }
+        // OcbEditor 原生作品包（.ocb）：直接从 VM 序列化成 OCB 工程结构，
+        // 积木按映射表转换，不走 sb3 meta 改写 / 扩展检测。
+        if (agentName === 'OcbEditor' && this.props.vm) {
+            try {
+                const emitStep = (index, status, message) => {
+                    if (typeof this._gandiStepListener === 'function') {
+                        try {
+                            this._gandiStepListener({index, status, message, stepCount: 2});
+                        } catch (e) { /* ignore */ }
+                    }
+                };
+                emitStep(0, 'running', '正在转换为 OCB 工程结构（积木四层映射）…');
+                const ocb = await import('../../lib/ocb/index.js');
+                const title = (this.props.projectTitle && this.props.projectTitle !== '') ?
+                    this.props.projectTitle : null;
+                const result = await ocb.saveProjectAsOCB(this.props.vm, title);
+                if (result.warnings && result.warnings.length) {
+                    console.warn('[ocb] 转换警告：', result.warnings);
+                }
+                emitStep(0, 'success', `OCB 工程生成完成（${result.warnings.length} 条未映射提示）`);
+                emitStep(1, 'running', '正在打包 .ocb（project.json + Sprite/Code + 素材）…');
+                const downloadBlob = require('../../lib/utils/download-blob').default;
+                const name = (title || 'project-ocbeditor') + '.ocb';
+                downloadBlob(name, result.content);
+                emitStep(1, 'success', '.ocb 下载完成');
+            } catch (error) {
+                console.error('Error during .ocb compatibility save:', error);
                 this.showAlert('Error', `Failed to convert project: ${error.message}`);
             }
             return;
@@ -1063,6 +1096,12 @@ class MenuBar extends React.Component {
                 {id: 'split', label: isRJ2 ?
                     '1. 把积木序列化为 XML 分片（含 x/y 位置）' : '1. 拆分作品为 JSON 分片'},
                 {id: 'download', label: isRJ2 ? '2. 打包 .rj2 并下载' : '2. 打包 .rj 并下载'}
+            ];
+        }
+        if (agentName === 'OcbEditor') {
+            return [
+                {id: 'convert', label: '1. 转换为 OCB 工程结构（积木四层映射）'},
+                {id: 'download', label: '2. 打包 .ocb 并下载'}
             ];
         }
         // 其他平台：Scratch / TurboWarp / 02Engine / AstraEditor / Bilup …
@@ -3786,6 +3825,20 @@ class MenuBar extends React.Component {
                                                         </React.Fragment>
                                                     )}
                                                 </RJDownloader>
+                                                <OCBDownloader>
+                                                    {(_ocbClassName, saveAsOCB) => (
+                                                        <MenuItem
+                                                            isRtl={this.props.isRtl}
+                                                            onClick={this.getSaveToComputerHandler(saveAsOCB)}
+                                                        >
+                                                            <FormattedMessage
+                                                                defaultMessage=".ocb (OcbEditor project)"
+                                                                description="Save as ocb menu item"
+                                                                id="tw.menuBar.saveAsFmt.ocb"
+                                                            />
+                                                        </MenuItem>
+                                                    )}
+                                                </OCBDownloader>
                                             </Submenu>
                                         </MenuItem>
                                     </MenuSection>

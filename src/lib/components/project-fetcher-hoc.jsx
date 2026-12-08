@@ -333,6 +333,15 @@ const ProjectFetcherHOC = function (WrappedComponent) {
          */
         async maybeConvertRJUrlBuffer (buffer) {
             if (!buffer || typeof buffer.byteLength !== 'number') return buffer;
+            // ?project_url= 指向 .ocb 作品包时，先转成标准 sb3 buffer。
+            try {
+                const ocb = await import('../ocb/index.js');
+                if (await ocb.isOCBContent(buffer)) {
+                    return await ocb.ocbToSb3Buffer(buffer);
+                }
+            } catch (e) {
+                log.warn('[ocb] project_url 内容嗅探/转换失败，按原样交给后续流程：', e);
+            }
             try {
                 const [deserialize2, deserialize, rjStore] = await Promise.all([
                     import('../rj/deserialize2.js'),

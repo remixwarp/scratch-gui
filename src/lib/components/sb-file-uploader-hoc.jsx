@@ -11,6 +11,8 @@ import {loadRJIntoVMProgressive} from '../rj/rj-lazy-loader.js';
 import {isRJFilename} from '../rj/constants.js';
 import {createRJProgressReporter} from '../rj/progress.js';
 import {clearCurrentRJ} from '../rj/rj-store.js';
+import {isOCBFilename, getProjectTitleFromOCBFilename} from '../ocb/ocb-constants.js';
+import {loadOCBIntoVM} from '../ocb/index.js';
 import {setLoadingProgress, resetLoadingProgress} from '../../reducers/loading-progress';
 
 import {
@@ -92,7 +94,7 @@ const SBFileUploaderHOC = function (WrappedComponent) {
                                     accept: {
                                         // Using application/x.scratch.sb3 as done in scratch-vm causes file pickers
                                         // to disallow picking any items in Chrome 133 on Android.
-                                        'application/octet-stream': ['.sb', '.sb2', '.sb3', '.rj', '.rj2'],
+                                        'application/octet-stream': ['.sb', '.sb2', '.sb3', '.rj', '.rj2', '.ocb'],
                                         'text/html': ['.html']
                                     }
                                 }
@@ -117,7 +119,7 @@ const SBFileUploaderHOC = function (WrappedComponent) {
             } else {
                 // create <input> element and add it to DOM
                 this.inputElement = document.createElement('input');
-                this.inputElement.accept = '.sb,.sb2,.sb3,.html,.rj,.rj2';
+                this.inputElement.accept = '.sb,.sb2,.sb3,.html,.rj,.rj2,.ocb';
                 this.inputElement.style = 'display: none;';
                 this.inputElement.type = 'file';
                 this.inputElement.onchange = this.handleChange; // connects to step 3
@@ -190,8 +192,8 @@ const SBFileUploaderHOC = function (WrappedComponent) {
         getProjectTitleFromFilename (fileInputFilename) {
             if (!fileInputFilename) return '';
             // only parse title with valid scratch project extensions
-            // (.sb, .sb2, .sb3, .rj, .rj2, or .html)
-            const matches = fileInputFilename.match(/^(.*)\.(?:sb[23]?|rj2?|html)$/);
+            // (.sb, .sb2, .sb3, .rj, .rj2, .ocb, or .html)
+            const matches = fileInputFilename.match(/^(.*)\.(?:sb[23]?|rj2?|ocb|html)$/);
             if (!matches) return '';
             return matches[1].substring(0, 100); // truncate project title to max 100 chars
         }
@@ -257,6 +259,38 @@ const SBFileUploaderHOC = function (WrappedComponent) {
                         return;
                     } catch (error) {
                         log.error('Failed to load .rj project file:', error);
+                        this.props.onLoadingFailed(error);
+                        this.props.onLoadingFinished(this.props.loadingState, false);
+                        this.removeFileObjects();
+                        return;
+                    }
+                }
+
+                // .ocb 是 OcbEditor 原生作品包（zip + project.json + Sprite/Code + 素材）。
+                // 读取时解包并按映射表转成标准 sb3 后装进 VM。
+                if (filename && isOCBFilename(filename)) {
+                    try {
+                        const zh = this.props.locale === 'zh-cn';
+                        const report = p => {
+                            this.props.onLoadingProgress({
+                                source: 'file',
+                                phase: 'readFile',
+                                detail: zh ?
+                                    `正在读取 .ocb 作品包（${p.stage}）……` :
+                                    `Reading .ocb (${p.stage}) …`,
+                                percent: typeof p.percent === 'number' ? p.percent : 20
+                            });
+                        };
+                        await loadOCBIntoVM(this.props.vm, projectData, {onProgress: report});
+                        if (filename) {
+                            this.props.onSetProjectTitle(getProjectTitleFromOCBFilename(filename));
+                        }
+                        this.props.vm.renderer.draw();
+                        this.props.onLoadingFinished(this.props.loadingState, true);
+                        this.removeFileObjects();
+                        return;
+                    } catch (error) {
+                        log.error('Failed to load .ocb project file:', error);
                         this.props.onLoadingFailed(error);
                         this.props.onLoadingFinished(this.props.loadingState, false);
                         this.removeFileObjects();

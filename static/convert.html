@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>兼容性转换 · RemixWarp</title>
-<meta name="description" content="上传 RemixWarp / TurboWarp / Scratch .sb3 作品，一键转换为 Scratch、TurboWarp、02Engine、AstraEditor、Bilup、Gandi 可直接打开的作品文件，或导出为 RemixWarp .rj / .rj2 分片式作品文件。">
+<meta name="description" content="上传 RemixWarp / TurboWarp / Scratch .sb3 作品，一键转换为 Scratch、TurboWarp、02Engine、AstraEditor、Bilup、Gandi 可直接打开的作品文件，或导出为 RemixWarp .rj / .rj2 分片式作品文件、OcbEditor .ocb 作品包。">
 <link rel="icon" type="image/x-icon" href="/static/favicon.ico">
 <style>
   :root {
@@ -296,7 +296,7 @@
 <header>
   <div class="wrap">
     <h1>兼容性转换</h1>
-    <p>上传 .sb3 文件，转换为目标编辑器可直接打开的作品；选择 RemixWarp (.rj / .rj2) 则导出分片式作品文件。</p>
+    <p>上传 .sb3 文件，转换为目标编辑器可直接打开的作品；选择 RemixWarp (.rj / .rj2) 导出分片式作品文件，选择 OcbEditor (.ocb) 导出 OCB 作品包。也支持把 .rj / .rj2 / .ocb 作为输入作品转换。</p>
   </div>
 </header>
 
@@ -338,12 +338,12 @@
           <line x1="12" y1="3" x2="12" y2="15"/>
         </svg>
         <span class="primary" id="upload-primary">点击选择文件</span>
-        <small>支持 .sb3 / .zip / .rj / .rj2，本地浏览器处理，不会上传到任何服务器</small>
+        <small>支持 .sb3 / .zip / .rj / .rj2 / .ocb，本地浏览器处理，不会上传到任何服务器</small>
       </button>
       <button id="remove-btn" class="remove-btn" type="button" style="display:none;">× 移除文件</button>
     </div>
 
-    <input id="hidden-input" type="file" accept=".sb3,.zip,.rj,.rj2">
+    <input id="hidden-input" type="file" accept=".sb3,.zip,.rj,.rj2,.ocb">
   </section>
 
   <section class="card">
@@ -1856,11 +1856,251 @@ window.convertToGandiSb3 = convertToGandiSb3;
 })();
 </script>
 <script>
+/*
+ * convertToOCB / unpackOCBProject —— 单页面兼容性转换里的 .ocb 支持。
+ * 与 src/lib/ocb/ 核心逻辑等价的内联实现（本页是独立 HTML，无法 import src）。
+ * 遵循《作品包-ocb.md》：标准 ZIP + 根 project.json + Sprite/Code + 素材目录；
+ * 积木按《Scratch映射表.md》四层映射，并保留 _sb3 镜像保证无损往返。
+ */
+(() => {
+  const JSZip = window.JSZip;
+  const PROJECT_FILE = 'project.json';
+  const OCB_MAGIC = 'OcbEditor-Project';
+  const spriteCodeFile = id => 'Sprite/Code/' + id + '.json';
+  const clone = o => JSON.parse(JSON.stringify(o));
+  const cnt = o => Object.keys(o || {}).length;
+
+  // —— 四层映射表（与 src/lib/ocb/ocb-map.js 一致）——
+  const RENAME = {
+    event_whenflagclicked:'event_when_run', control_if_else:'control_if',
+    motion_gotoxy:'motion_set_xy', motion_setx:'motion_set_x', motion_sety:'motion_set_y',
+    motion_changexby:'motion_add_x', motion_changeyby:'motion_add_y',
+    motion_turnright:'motion_turn_right', motion_turnleft:'motion_turn_left',
+    motion_xposition:'motion_x', motion_yposition:'motion_y',
+    motion_pointindirection:'motion_set_rotation', looks_setsizeto:'looks_set_size',
+    looks_switchcostumeto:'looks_switch_costume', sensing_mousex:'sensing_mouse_x',
+    sensing_mousey:'sensing_mouse_y', sensing_mousedown:'sensing_mouse_down',
+    tw_getButtonIsDown:'sensing_mouse_down', sensing_keypressed:'sensing_key',
+    sensing_current:'sensing_current_time', sensing_resettimer:'sensing_reset_timer',
+    sensing_touchingobject:'sensing_touching', sensing_touchingcolor:'sensing_color',
+    data_variable:'data_var_get', data_setvariableto:'data_set_var',
+    data_changevariableby:'data_change_var', data_addtolist:'data_list_add',
+    data_deletealloflist:'data_list_clear', data_deleteoflist:'data_list_delete',
+    data_listcontainsitem:'data_list_contains', data_itemoflist:'data_list_item',
+    data_itemnumoflist:'data_list_indexof', data_insertatlist:'data_list_insert',
+    data_lengthoflist:'data_list_length', data_replaceitemoflist:'data_list_replace',
+    data_listcontents:'data_list_get', operator_equals:'operator_eq',
+    operator_join:'string_join', operator_letter_of:'string_letter',
+    operator_length:'string_length', operator_random:'string_random',
+    operator_mathop:'operator_math', operator_contains:'string_contains',
+    pen_penDown:'pen_pen_down', pen_penUp:'pen_pen_up',
+    pen_setPenColorToColor:'pen_set_color', pen_setPenSizeTo:'pen_set_size',
+    pen_changePenSizeBy:'pen_change_size', sound_play:'audio_play',
+    sound_playuntildone:'audio_play', sound_setvolumeto:'audio_set_volume',
+    sound_changevolumeby:'audio_change_volume', sound_volume:'audio_volume',
+    sound_stopallsounds:'audio_stop_all', sound_pauseall:'audio_pause_all',
+    sound_unpauseall:'audio_resume_all', procedures_call:'func_call',
+    procedures_return:'func_return', procedures_definition:'func_define',
+    argument_reporter_string_number:'func_arg', argument_reporter_boolean:'func_arg'
+  };
+  const RENAME_REV = Object.fromEntries(Object.entries(RENAME).map(([k,v])=>[v,k]));
+  const INPUT_RENAME = {
+    control_if:{CONDITION:'COND'}, control_repeat_until:{CONDITION:'COND'},
+    control_wait_until:{CONDITION:'COND'}, control_while:{CONDITION:'COND'},
+    control_wait:{DURATION:'SEC'}, motion_setx:{X:'VALUE'}, motion_sety:{Y:'VALUE'},
+    motion_changexby:{DX:'VALUE'}, motion_changeyby:{DY:'VALUE'},
+    motion_turnright:{DEGREES:'DEG'}, motion_turnleft:{DEGREES:'DEG'},
+    motion_pointindirection:{DEGREES:'DEG'},
+    operator_gt:{OPERAND1:'A',OPERAND2:'B'}, operator_lt:{OPERAND1:'A',OPERAND2:'B'},
+    operator_equals:{OPERAND1:'A',OPERAND2:'B'}, operator_and:{OPERAND1:'A',OPERAND2:'B'},
+    operator_or:{OPERAND1:'A',OPERAND2:'B'}, operator_not:{OPERAND:'A'},
+    operator_add:{NUM1:'A',NUM2:'B'}, operator_subtract:{NUM1:'A',NUM2:'B'},
+    operator_multiply:{NUM1:'A',NUM2:'B'}, operator_divide:{NUM1:'A',NUM2:'B'},
+    operator_mod:{NUM1:'A',NUM2:'B'}, operator_mathop:{NUM:'A'},
+    operator_join:{STRING1:'A',STRING2:'B'}, operator_letter_of:{STRING:'TEXT',LETTER:'I'},
+    operator_length:{STRING:'TEXT'}, data_deleteoflist:{INDEX:'IDX'},
+    data_itemoflist:{INDEX:'IDX'}, data_insertatlist:{INDEX:'IDX'},
+    data_replaceitemoflist:{INDEX:'IDX'}, sound_setvolumeto:{VOLUME:'VOL'},
+    sound_changevolumeby:{VOLUME:'VOL'}, sound_play:{SOUND_MENU:'ADDR'},
+    sound_playuntildone:{SOUND_MENU:'ADDR'}, tw_getButtonIsDown:{MOUSE_BUTTON:'BUTTON'}
+  };
+  const FIELD_RENAME = {VARIABLE:'NAME',LIST:'NAME',OPERATOR:'FUNC',VALUE:'NAME',CURRENTMENU:'WHAT'};
+  const FIELD_RENAME_REV = Object.fromEntries(Object.entries(FIELD_RENAME).map(([k,v])=>[v,k]));
+  const MENU_INPUTS = {
+    sensing_touchingobject:{TOUCHINGOBJECTMENU:'WHAT'}, sensing_keypressed:{KEY_OPTION:'KEY'},
+    sensing_distanceto:{DISTANCETOMENU:'DISTANCETOMENU'}, motion_goto:{TO:'TO'},
+    motion_glideto:{TO:'TO'}, motion_pointtowards:{TOWARDS:'TOWARDS'},
+    looks_switchcostumeto:{COSTUME:'COSTUME'}, control_create_clone_of:{CLONE_OPTION:'CLONE_OPTION'}
+  };
+  const MVR = {
+    KEY_OPTION:{'space':'空格','up arrow':'上箭头','down arrow':'下箭头','left arrow':'左箭头','right arrow':'右箭头','enter':'回车'},
+    KEY:{'space':'空格','up arrow':'上箭头','down arrow':'下箭头','left arrow':'左箭头','right arrow':'右箭头','enter':'回车'},
+    FUNC:{'abs':'绝对值','round':'四舍五入','ceiling':'向上取整','floor':'向下取整','sqrt':'平方根'},
+    PROPERTY:{'x position':'x 坐标','y position':'y 坐标','direction':'方向','costume #':'造型编号','size':'大小','volume':'音量'},
+    WHAT:{'mouse-pointer':'鼠标指针','edge':'屏幕边缘','YEAR':'年','MONTH':'月','DATE':'日','DAYOFWEEK':'星期','HOUR':'时','MINUTE':'分','SECOND':'秒'},
+    TO:{'_random_':'随机位置','_mouse_':'鼠标指针'}, TOWARDS:{_mouse_:'鼠标指针'},
+    DISTANCETOMENU:{_mouse_:'鼠标指针'}, CLONE_OPTION:{_myself_:'自己'},
+    WHENGREATERTHAN:{LOUDNESS:'响度',TIMER:'计时器'}
+  };
+  const IDX = {last:'最后',random:'随机',all:'全部'};
+  const inv = o => Object.fromEntries(Object.entries(o).map(([k,v])=>[v,k]));
+  const MVR_REV = Object.fromEntries(Object.entries(MVR).map(([k,v])=>[k,inv(v)]));
+  const IDX_REV = inv(IDX);
+  const menuVal = (k,v) => (MVR[k] && Object.prototype.hasOwnProperty.call(MVR[k],v)) ? MVR[k][v] : (k==='IDX'&&IDX[v]?IDX[v]:v);
+  const unmenuVal = (k,v) => (MVR_REV[k] && Object.prototype.hasOwnProperty.call(MVR_REV[k],v)) ? MVR_REV[k][v] : (k==='IDX'&&IDX_REV[v]?IDX_REV[v]:v);
+  const shift = (input,d) => { if(!Array.isArray(input)) return input; const c=clone(input),v=c[1];
+    if(typeof v==='number'&&!isNaN(v)) c[1]=v+d; else if(typeof v==='string'&&!isNaN(Number(v))) c[1]=String(Number(v)+d); return c; };
+  const menuFromInput = v => Array.isArray(v) ? (v[1]!==undefined?v[1]:v[0]) : v;
+
+  const mapBlock = (id,b) => {
+    const out = {id, opcode: RENAME[b.opcode]||b.opcode, _sb3: clone(b)};
+    for(const k of ['next','parent','shadow','x','y','mutation']) if(b[k]!==undefined) out[k]=clone(b[k]);
+    const ir=INPUT_RENAME[b.opcode]||{}, mi=MENU_INPUTS[b.opcode]||{};
+    const inputs={}, menus={}, substacks={};
+    for(const name of Object.keys(b.inputs||{})){
+      const val=b.inputs[name];
+      if(name==='SUBSTACK'||name==='SUBSTACK2'){ substacks[name==='SUBSTACK'?'SUB':'SUB2']=(Array.isArray(val)&&val[1])||null; continue; }
+      if(Object.prototype.hasOwnProperty.call(mi,name)){ menus[mi[name]]=menuVal(mi[name],menuFromInput(val)); continue; }
+      inputs[ir[name]||name]=clone(val);
+    }
+    if(cnt(inputs)) out.inputs=inputs; if(cnt(menus)) out.menus=menus; if(cnt(substacks)) out.substacks=substacks;
+    const fields={};
+    for(const name of Object.keys(b.fields||{})){ const fv=b.fields[name], on=FIELD_RENAME[name]||name;
+      fields[on]=menuVal(on, Array.isArray(fv)?fv[0]:fv); }
+    if(cnt(fields)) out.fields=fields;
+    if(b.opcode==='motion_pointindirection'&&out.inputs&&out.inputs.DEG) out.inputs.DEG=shift(out.inputs.DEG,-90);
+    if(b.opcode==='sound_playuntildone'){ out.inputs=out.inputs||{}; if(!out.inputs.SEC) out.inputs.SEC=[1,0]; }
+    return out;
+  };
+  const unmapBlock = (id,o) => {
+    if(o._sb3) return clone(o._sb3);
+    const out={id,opcode:RENAME_REV[o.opcode]||o.opcode};
+    for(const k of ['next','parent','shadow','x','y','mutation']) if(o[k]!==undefined) out[k]=clone(o[k]);
+    const inputs={};
+    const revSlot=(op,s)=>{ const m=INPUT_RENAME[op]||{}; for(const k of Object.keys(m)) if(m[k]===s) return k; return s; };
+    const revMenu=(op,k)=>{ const m=MENU_INPUTS[op]||{}; for(const x of Object.keys(m)) if(m[x]===k) return x; return k; };
+    for(const slot of Object.keys(o.inputs||{})) inputs[revSlot(out.opcode,slot)]=clone(o.inputs[slot]);
+    if(o.substacks){
+      if(o.substacks.SUB) inputs.SUBSTACK=[2,o.substacks.SUB];
+      if(o.substacks.SUB2){ inputs.SUBSTACK2=[2,o.substacks.SUB2]; if(out.opcode==='control_if') out.opcode='control_if_else'; }
+    }
+    for(const mk of Object.keys(o.menus||{})){ const name=revMenu(out.opcode,mk); if(name) inputs[name]=[1,unmenuVal(mk,o.menus[mk])]; }
+    if(cnt(inputs)) out.inputs=inputs;
+    const fields={};
+    for(const name of Object.keys(o.fields||{})){ const on=FIELD_RENAME_REV[name]||name, val=o.fields[name];
+      fields[on]=(on==='VARIABLE'||on==='LIST')?[val,'']:[unmenuVal(name,val),null]; }
+    if(cnt(fields)) out.fields=fields;
+    if(out.opcode==='motion_pointindirection'){ const dk=inputs.DEGREES?'DEGREES':(inputs.DEG?'DEG':null); if(dk) inputs[dk]=shift(inputs[dk],90); }
+    return out;
+  };
+
+  const cfn = c => c.md5ext || (c.assetId+'.'+(c.dataFormat||'png').toLowerCase());
+  const sfn = s => s.md5ext || (s.assetId+'.'+(s.dataFormat||'wav').toLowerCase());
+
+  // sb3 {projectJson, projectFiles} → .ocb bytes
+  const convertToOCB = async input => {
+    const {projectJson, projectFiles, onStep, title} = input;
+    const emit=(i,s,m)=>{ if(typeof onStep==='function') onStep({index:i,status:s,message:m}); };
+    emit(0,'running','转换为 OCB 工程结构（积木四层映射）');
+    const targets=projectJson.targets||[], entries=[], used={}, warnings=[];
+    const roles=[];
+    for(const t of targets){
+      let id=String(t.id||('sprite-'+roles.length)).replace(/[^\w-]/g,'_');
+      if(used[id]) id=id+'-'+roles.length; used[id]=true;
+      const blocks={};
+      for(const bid of Object.keys(t.blocks||{})) blocks[bid]=mapBlock(bid,t.blocks[bid]);
+      const doc={id,name:t.name,isStage:!!t.isStage,blocks,comments:clone(t.comments||{}),
+        variables:clone(t.variables||{}),arrays:clone(t.lists||{}),
+        costumes:(t.costumes||[]).map(c=>({name:c.name,fileName:cfn(c),dataFormat:c.dataFormat,
+          bitmapResolution:c.bitmapResolution,rotationCenterX:c.rotationCenterX,rotationCenterY:c.rotationCenterY,md5ext:c.md5ext})),
+        sounds:(t.sounds||[]).map(s=>({name:s.name,fileName:sfn(s),dataFormat:s.dataFormat,
+          format:s.format,rate:s.rate,sampleCount:s.sampleCount,md5ext:s.md5ext})),
+        currentCostume:t.currentCostume,volume:t.volume};
+      for(const k of ['visible','x','y','size','direction','draggable','rotationStyle']) if(t[k]!==undefined) doc[k]=t[k];
+      if(t.isStage) for(const k of ['tempo','videoTransparency','videoState','textToSpeechLanguage']) if(t[k]!==undefined) doc[k]=t[k];
+      entries.push({path:spriteCodeFile(id),json:doc});
+      roles.push({id,name:t.name,isStage:!!t.isStage,file:spriteCodeFile(id)});
+      for(const c of (t.costumes||[])){ const fn=cfn(c); if(projectFiles[fn]) entries.push({path:'Images/'+fn,bin:projectFiles[fn]}); }
+      for(const s of (t.sounds||[])){ const fn=sfn(s); if(projectFiles[fn]) entries.push({path:'Sounds/'+fn,bin:projectFiles[fn]}); }
+    }
+    const stage=targets.find(t=>t.isStage)||{};
+    const project={format:'ocb',formatVersion:1,magic:OCB_MAGIC,meta:clone(projectJson.meta||{}),
+      stage:{variables:clone(stage.variables||{}),arrays:clone(stage.lists||{}),
+        broadcasts:clone(stage.broadcasts||{}),monitors:clone(projectJson.monitors||[]),
+        tempo:stage.tempo,videoTransparency:stage.videoTransparency,videoState:stage.videoState,textToSpeechLanguage:stage.textToSpeechLanguage},
+      roles,extensions:clone(projectJson.extensions||[]),extensionURLs:clone(projectJson.extensionURLs||{}),
+      monitors:clone(projectJson.monitors||[]),resolution:clone(projectJson.resolution||{width:480,height:360})};
+    if(title&&!project.meta.name) project.meta.name=title;
+    entries.unshift({path:PROJECT_FILE,json:project});
+    emit(0,'success','OCB 工程生成完成（'+roles.length+' 个角色）');
+    emit(1,'running','打包 .ocb（project.json + Sprite/Code + 素材）');
+    const zip=new JSZip();
+    const fixedDate=new Date(1980,0,1,0,0,0);
+    for(const e of entries) zip.file(e.path, e.bin!==undefined?e.bin:JSON.stringify(e.json), {date:fixedDate,createFolders:false,compression:'DEFLATE',compressionOptions:{level:6}});
+    const content=await zip.generateAsync({type:'uint8array',mimeType:'application/octet-stream',compression:'DEFLATE',compressionOptions:{level:6}});
+    emit(1,'success','.ocb 打包完成');
+    return {content,filename:'project-ocbeditor.ocb',finalProjectJson:projectJson,
+      finalFiles:Object.assign({},projectFiles),warnings};
+  };
+  convertToOCB.stepLabels=[
+    {label:'1. 转换为 OCB 工程结构（积木四层映射）'},
+    {label:'2. 打包 .ocb 并下载'}
+  ];
+  window.convertToOCB=convertToOCB;
+
+  // .ocb → {projectJson, projectFiles}（让本页也能把 .ocb 当输入）
+  const unpackOCBProject = async buf => {
+    const zip=await JSZip.loadAsync(buf);
+    const files={};
+    for(const name of Object.keys(zip.files).sort()){ const e=zip.files[name]; if(e.dir) continue;
+      const top=name.split('/')[0]; if(['Variables','Arrays','Logs'].indexOf(top)!==-1) continue;
+      files[name]=await e.async('uint8array'); }
+    if(!files[PROJECT_FILE]) throw new Error('这个 .ocb 里没有 project.json');
+    const projectOCB=JSON.parse(new TextDecoder().decode(files[PROJECT_FILE]));
+    const targets=[];
+    for(const role of (projectOCB.roles||[])){
+      const doc=JSON.parse(new TextDecoder().decode(files[role.file||spriteCodeFile(role.id)]));
+      const t={isStage:!!doc.isStage,name:doc.name,blocks:{},comments:clone(doc.comments||{}),
+        variables:clone(doc.variables||{}),lists:clone(doc.arrays||{}),broadcasts:{},
+        costumes:(doc.costumes||[]).map(c=>({name:c.name,assetId:(c.md5ext||c.fileName||'').split('.')[0],
+          md5ext:c.md5ext||c.fileName,dataFormat:c.dataFormat,bitmapResolution:c.bitmapResolution,
+          rotationCenterX:c.rotationCenterX,rotationCenterY:c.rotationCenterY})),
+        sounds:(doc.sounds||[]).map(s=>({name:s.name,assetId:(s.md5ext||s.fileName||'').split('.')[0],
+          md5ext:s.md5ext||s.fileName,dataFormat:s.dataFormat,format:s.format,rate:s.rate,sampleCount:s.sampleCount})),
+        currentCostume:doc.currentCostume,volume:doc.volume};
+      for(const k of ['visible','x','y','size','direction','draggable','rotationStyle']) if(doc[k]!==undefined) t[k]=doc[k];
+      if(doc.isStage){ for(const k of ['tempo','videoTransparency','videoState','textToSpeechLanguage']) if(doc[k]!==undefined) t[k]=doc[k];
+        t.variables=clone((projectOCB.stage||{}).variables||t.variables);
+        t.lists=clone((projectOCB.stage||{}).arrays||t.lists);
+        t.broadcasts=clone((projectOCB.stage||{}).broadcasts||{}); }
+      for(const bid of Object.keys(doc.blocks||{})) t.blocks[bid]=unmapBlock(bid,doc.blocks[bid]);
+      targets.push(t);
+    }
+    const stage=projectOCB.stage||{};
+    const projectJson={targets,monitors:clone(projectOCB.monitors||stage.monitors||[]),
+      extensions:clone(projectOCB.extensions||[]),extensionURLs:clone(projectOCB.extensionURLs||{}),
+      meta:clone(projectOCB.meta||{}),resolution:clone(projectOCB.resolution||{width:480,height:360})};
+    if(stage.tempo!==undefined) projectJson.tempo=stage.tempo;
+    // 素材按裸名收集
+    const projectFiles={};
+    for(const name of Object.keys(files)){
+      if(/\.(png|jpg|jpeg|gif|svg|bmp|wav|mp3|ogg|glb|gltf|ocb3d)$/i.test(name)){
+        projectFiles[name.split('/').pop()]=files[name];
+      }
+    }
+    return {projectJson,projectFiles};
+  };
+  window.unpackOCBProject=unpackOCBProject;
+})();
+</script>
+
+<script>
   (() => {
     const JSZip = window.JSZip;
     const convertToGandiSb3 = window.convertToGandiSb3;
     const convertToRJ = window.convertToRJ;
     const convertToRJ2 = window.convertToRJ2;
+    const convertToOCB = window.convertToOCB;
 
     // --- Editor list (matches CompatibilityModal) -----------------------
     const PLATFORMS = [
@@ -1884,6 +2124,12 @@ window.convertToGandiSb3 = convertToGandiSb3;
         id: 'RemixWarpRJ2', name: 'RemixWarp (.rj2)',
         url: 'https://github.com/RemixWarp',
         agent: 'RemixWarp', ext: 'rj2', keepMeta: true
+      },
+      // OcbEditor 原生作品包：project.json + Sprite/Code + 素材，积木四层映射
+      {
+        id: 'OcbEditor', name: 'OcbEditor (.ocb)',
+        url: 'https://github.com/RemixWarp',
+        agent: 'OcbEditor', ext: 'ocb', keepMeta: true
       }
     ];
 
@@ -2015,20 +2261,35 @@ window.convertToGandiSb3 = convertToGandiSb3;
       try {
         // Load sb3 / .rj / .rj2（unpackRJProject 会把分片格式装配成 sb3 形态）
         const buf = await currentFile.arrayBuffer();
-        const unpack = window.unpackRJProject;
-        const loaded = unpack ?
-          await unpack(buf) : await (async () => {
-            const z = await JSZip.loadAsync(buf);
-            const projectFiles = {};
-            let projectJson = null;
-            for (const [name, entry] of Object.entries(z.files)) {
-              if (entry.dir) continue;
-              const data = await entry.async('uint8array');
-              if (name === 'project.json') projectJson = JSON.parse(new TextDecoder().decode(data));
-              projectFiles[name] = data;
-            }
-            return {projectJson, projectFiles};
-          })();
+        // 嗅探 .ocb：根 project.json 带 format='ocb' / magic
+        let isOCB = false;
+        try {
+          const zprobe = await JSZip.loadAsync(buf);
+          const pj = zprobe.file('project.json');
+          if (pj) {
+            const p = JSON.parse(await pj.async('string'));
+            isOCB = !!(p && (p.format === 'ocb' || p.magic === 'OcbEditor-Project'));
+          }
+        } catch (e) { /* 不是 zip，按普通处理 */ }
+        let loaded;
+        if (isOCB && window.unpackOCBProject) {
+          loaded = await window.unpackOCBProject(buf);
+        } else {
+          const unpack = window.unpackRJProject;
+          loaded = unpack ?
+            await unpack(buf) : await (async () => {
+              const z = await JSZip.loadAsync(buf);
+              const projectFiles = {};
+              let projectJson = null;
+              for (const [name, entry] of Object.entries(z.files)) {
+                if (entry.dir) continue;
+                const data = await entry.async('uint8array');
+                if (name === 'project.json') projectJson = JSON.parse(new TextDecoder().decode(data));
+                projectFiles[name] = data;
+              }
+              return {projectJson, projectFiles};
+            })();
+        }
         const projectJson = loaded.projectJson;
         const projectFiles = loaded.projectFiles;
         if (!projectJson) throw new Error('找不到 project.json — 这不是有效的作品文件');
@@ -2062,6 +2323,24 @@ window.convertToGandiSb3 = convertToGandiSb3;
           filename = res.filename;
           resultInfo.textContent =
             '角色: ' + (res.finalProjectJson.targets ? res.finalProjectJson.targets.length : 0) +
+            ' · 输出: ' + fmtBytes(res.content.length);
+        } else if (selectedPlatform === 'OcbEditor') {
+          // OcbEditor 原生作品包（.ocb），积木四层映射
+          STEP_LABELS = convertToOCB.stepLabels;
+          renderSteps();
+          const baseTitle = (currentFile.name || '').replace(/\.(sb3|zip|rj2?|ocb)$/i, '');
+          if (baseTitle && !projectJson.meta.name) projectJson.meta.name = baseTitle;
+          const res = await convertToOCB({
+            projectJson, projectFiles, onStep, title: baseTitle
+          });
+          content = res.content;
+          filename = res.filename;
+          if (res.warnings && res.warnings.length) {
+            onStep({index: 0, status: 'success',
+              message: '完成（' + res.warnings.length + ' 条未映射提示）'});
+          }
+          resultInfo.textContent =
+            '角色: ' + (projectJson.targets ? projectJson.targets.length : 0) +
             ' · 输出: ' + fmtBytes(res.content.length);
         } else if (selectedPlatform === 'Gandi') {
           STEP_LABELS = convertToGandiSb3.stepLabels;

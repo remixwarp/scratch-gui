@@ -690,7 +690,7 @@ const GUIComponent = props => {
             
             // Check if the file is a Scratch project file
             // eslint-disable-next-line max-len
-            if (file.name.endsWith('.sb3') || file.name.endsWith('.sb2') || file.name.endsWith('.sb') || file.name.endsWith('.html') || file.name.endsWith('.rj') || file.name.endsWith('.rj2')) {
+            if (file.name.endsWith('.sb3') || file.name.endsWith('.sb2') || file.name.endsWith('.sb') || file.name.endsWith('.html') || file.name.endsWith('.rj') || file.name.endsWith('.rj2') || file.name.endsWith('.ocb')) {
                 console.log('Scratch project file detected:', file.name);
                 
                 // Directly handle the file upload
@@ -706,6 +706,7 @@ const GUIComponent = props => {
                     // Read the file
                     const reader = new FileReader();
                     const isRJFile = /\.rj2?$/i.test(file.name || '');
+                    const isOCBFile = /\.ocb$/i.test(file.name || '');
                     dispatch(setLoadingProgress({
                         source: 'file',
                         phase: 'readFile',
@@ -713,8 +714,8 @@ const GUIComponent = props => {
                             `正在从硬盘读取作品文件（${file.name}）……` :
                             `Reading project file from disk (${file.name}) …`,
                         percent: 2,
-                        // .rj / .rj2 从读盘起就用紧凑角标，避免浅色主题下白字全屏遮罩挡住编辑器
-                        compact: isRJFile
+                        // .rj / .rj2 / .ocb 从读盘起就用紧凑角标，避免浅色主题下白字全屏遮罩挡住编辑器
+                        compact: isRJFile || isOCBFile
                     }));
                     reader.onload = () => {
                         console.log('File read successfully');
@@ -727,7 +728,7 @@ const GUIComponent = props => {
                         // .rj / .rj2：载入一开始就清空 VM 里上一个作品的残留（默认猫咪、
                         // 旧角色 / 造型 / 声音 / 积木），让编辑器从空白开始随分片逐步长出。
                         // 之后 beginProgressiveLoad 还会 clear 一次，重复调用无害。
-                        if (filename && /\.rj2?$/i.test(filename)) {
+                        if (filename && (/\.rj2?$/i.test(filename) || /\.ocb$/i.test(filename))) {
                             vm.clear();
                         }
 
@@ -780,6 +781,35 @@ const GUIComponent = props => {
                                 })
                                 .catch(error => {
                                     console.error('Failed to load .rj file:', error);
+                                    onLoadingFailed(error);
+                                    onLoadingFinished(loadingState, false);
+                                });
+                        } else if (filename && filename.endsWith('.ocb')) {
+                            // .ocb = OcbEditor 原生作品包，解包 + 积木映射 → 标准 sb3 → VM
+                            console.log('OCB file detected, converting and loading into VM');
+                            import('../../lib/ocb/index.js')
+                                .then(({loadOCBIntoVM}) => {
+                                    const report = p => dispatch(setLoadingProgress({
+                                        source: 'file',
+                                        phase: 'readFile',
+                                        detail: locale === 'zh-cn' ?
+                                            `正在解析 .ocb 作品包（${p.stage}）……` :
+                                            `Parsing .ocb (${p.stage}) …`,
+                                        percent: typeof p.percent === 'number' ? p.percent : 20,
+                                        compact: true
+                                    }));
+                                    return loadOCBIntoVM(vm, projectData, {onProgress: report});
+                                })
+                                .then(() => {
+                                    if (filename) {
+                                        const titleMatch = filename.match(/^(.*)\.(?:sb[23]?|rj2?|ocb|html)$/i);
+                                        if (titleMatch) onSetProjectTitle(titleMatch[1].substring(0, 100));
+                                    }
+                                    if (vm.renderer) vm.renderer.draw();
+                                    onLoadingFinished(loadingState, true);
+                                })
+                                .catch(error => {
+                                    console.error('Failed to load .ocb file:', error);
                                     onLoadingFailed(error);
                                     onLoadingFinished(loadingState, false);
                                 });

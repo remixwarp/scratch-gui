@@ -73,7 +73,9 @@ const platforms = [
     {id: 'Gandi', name: 'Gandi', url: 'https://getgandi.com/', extension: '.sb3'},
     // RemixWarp 原生分片格式：.rj（JSON 分片）/ .rj2（XML 积木分片）
     {id: 'RemixWarpRJ', name: 'RemixWarp (.rj)', url: 'https://github.com/RemixWarp', extension: '.rj'},
-    {id: 'RemixWarpRJ2', name: 'RemixWarp (.rj2)', url: 'https://github.com/RemixWarp', extension: '.rj2'}
+    {id: 'RemixWarpRJ2', name: 'RemixWarp (.rj2)', url: 'https://github.com/RemixWarp', extension: '.rj2'},
+    // OcbEditor 原生作品包：project.json + Sprite/Code + 素材，积木四层映射
+    {id: 'OcbEditor', name: 'OcbEditor (.ocb)', url: 'https://github.com/RemixWarp', extension: '.ocb'}
 ];
 
 class CompatibilityModal extends React.Component {

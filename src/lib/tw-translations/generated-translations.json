@@ -1662,7 +1662,8 @@
         "mw.settings.loader.customTypewriterHelp": "Custom typewriter text, one per line. Leave this empty to use the built-in text.",
         "tw.menuBar.saveAsFmt.sb3": ".sb3 (Scratch project)",
         "tw.menuBar.saveAsFmt.rj": ".rj (RemixWarp project)",
-        "tw.menuBar.saveAsFmt.rj2": ".rj2 (XML blocks project)"
+        "tw.menuBar.saveAsFmt.rj2": ".rj2 (XML blocks project)",
+        "tw.menuBar.saveAsFmt.ocb": ".ocb (OcbEditor project)"
     },
     "geng": {
         "mw.multiWorkspaces.targetStage": "舞台",
@@ -3960,7 +3961,8 @@
         "mw.settings.loader.customTypewriterHelp": "Custom typewriter text, one per line. Leave this empty to use the built-in text.",
         "tw.menuBar.saveAsFmt.sb3": ".sb3（Scratch 作品嗷）",
         "tw.menuBar.saveAsFmt.rj": ".rj（RemixWarp 作品嗷）",
-        "tw.menuBar.saveAsFmt.rj2": ".rj2（XML 积木作品嗷）"
+        "tw.menuBar.saveAsFmt.rj2": ".rj2（XML 积木作品嗷）",
+        "tw.menuBar.saveAsFmt.ocb": ".ocb（OcbEditor 作品嗷）"
     },
     "wenyan": {
         "mw.multiWorkspaces.targetStage": "舞臺",
@@ -6065,7 +6067,8 @@
         "mw.settings.loader.customTypewriterHelp": "Custom typewriter text, one per line. Leave this empty to use the built-in text.",
         "tw.menuBar.saveAsFmt.sb3": ".sb3（Scratch 之作）",
         "tw.menuBar.saveAsFmt.rj": ".rj（RemixWarp 之作）",
-        "tw.menuBar.saveAsFmt.rj2": ".rj2（XML 積木之作）"
+        "tw.menuBar.saveAsFmt.rj2": ".rj2（XML 積木之作）",
+        "tw.menuBar.saveAsFmt.ocb": ".ocb（OcbEditor 之作）"
     },
     "zh-cn": {
         "mw.multiWorkspaces.targetStage": "舞台",
@@ -8360,7 +8363,8 @@
         "mw.settings.loader.customTypewriterHelp": "自定义打字机文字，每行一段。留空则使用内置文字。",
         "tw.menuBar.saveAsFmt.sb3": ".sb3（Scratch 作品）",
         "tw.menuBar.saveAsFmt.rj": ".rj（RemixWarp 作品）",
-        "tw.menuBar.saveAsFmt.rj2": ".rj2（XML 积木作品）"
+        "tw.menuBar.saveAsFmt.rj2": ".rj2（XML 积木作品）",
+        "tw.menuBar.saveAsFmt.ocb": ".ocb（OcbEditor 作品）"
     },
     "zh-geng": {
         "mw.multiWorkspaces.targetStage": "舞台",
@@ -10348,7 +10352,8 @@
         "mw.settings.loader.customTypewriterHelp": "Custom typewriter text, one per line. Leave this empty to use the built-in text.",
         "tw.menuBar.saveAsFmt.sb3": ".sb3（Scratch 作品嗷）",
         "tw.menuBar.saveAsFmt.rj": ".rj（RemixWarp 作品嗷）",
-        "tw.menuBar.saveAsFmt.rj2": ".rj2（XML 积木作品嗷）"
+        "tw.menuBar.saveAsFmt.rj2": ".rj2（XML 积木作品嗷）",
+        "tw.menuBar.saveAsFmt.ocb": ".ocb（OcbEditor 作品嗷）"
     },
     "zh_geng": {
         "mw.multiWorkspaces.targetStage": "舞台",
@@ -12216,7 +12221,8 @@
         "mw.settings.loader.customTypewriterHelp": "Custom typewriter text, one per line. Leave this empty to use the built-in text.",
         "tw.menuBar.saveAsFmt.sb3": ".sb3（Scratch 作品嗷）",
         "tw.menuBar.saveAsFmt.rj": ".rj（RemixWarp 作品嗷）",
-        "tw.menuBar.saveAsFmt.rj2": ".rj2（XML 积木作品嗷）"
+        "tw.menuBar.saveAsFmt.rj2": ".rj2（XML 积木作品嗷）",
+        "tw.menuBar.saveAsFmt.ocb": ".ocb（OcbEditor 作品嗷）"
     },
     "gdzx": {
         "gui.soundEditor.studio.selectEditor": "用 Scratch、Pulsegrid 或 Sonora 编辑当前声音",
@@ -14511,7 +14517,8 @@
         "mw.settings.loader.customTypewriterHelp": "自定义打字机文字，每行一段。留空则使用内置文字。",
         "tw.menuBar.saveAsFmt.sb3": ".sb3（Scratch 作品）",
         "tw.menuBar.saveAsFmt.rj": ".rj（RemixWarp 作品）",
-        "tw.menuBar.saveAsFmt.rj2": ".rj2（XML 积木作品）"
+        "tw.menuBar.saveAsFmt.rj2": ".rj2（XML 积木作品）",
+        "tw.menuBar.saveAsFmt.ocb": ".ocb（OcbEditor 作品）"
     },
     "wyw": {
         "gui.soundEditor.studio.selectEditor": "用 Scratch、Pulsegrid 或 Sonora 编辑当前声音",
@@ -16806,6 +16813,7 @@
         "mw.settings.loader.customTypewriterHelp": "自定义打字机文字，每行一段。留空则使用内置文字。",
         "tw.menuBar.saveAsFmt.sb3": ".sb3（Scratch 作品）",
         "tw.menuBar.saveAsFmt.rj": ".rj（RemixWarp 作品）",
-        "tw.menuBar.saveAsFmt.rj2": ".rj2（XML 积木作品）"
+        "tw.menuBar.saveAsFmt.rj2": ".rj2（XML 积木作品）",
+        "tw.menuBar.saveAsFmt.ocb": ".ocb（OcbEditor 之作）"
     }
 }
