@@ -537,6 +537,100 @@ const normalizeSb3Blocks = (rawBlocks, depth = 0) => {
 };
 
 /**
+ * 把任意值归一为「字典对象」（schema 要求 comments/variables/lists/broadcasts 必为 object）。
+ * OCB 原生包这些字段常塞成数组 / 字符串 / null，clone(doc.x || {}) 会原样保留非法类型，
+ * 触发 "must be object"。这里统一转成 {} 并逐条清洗。
+ */
+const asSb3Dict = (raw, itemSanitizer) => {
+    const out = {};
+    if (!isPlainObject(raw)) return out; // 数组/字符串/null → 空对象
+    for (const key of Object.keys(raw)) {
+        const val = raw[key];
+        if (itemSanitizer) {
+            const clean = itemSanitizer(val);
+            if (clean !== null && clean !== undefined) out[key] = clean;
+        } else {
+            out[key] = val;
+        }
+    }
+    return out;
+};
+
+/** comment 子项：必须是对象且有字符串 text（schema required: text） */
+const sanitizeSb3Comment = v => {
+    if (!isPlainObject(v)) return null;
+    if (typeof v.text !== 'string') return null;
+    const out = {text: v.text};
+    if (typeof v.blockId === 'string' || v.blockId === null) out.blockId = v.blockId;
+    if (typeof v.minimized === 'boolean') out.minimized = v.minimized;
+    for (const k of ['x', 'y', 'width', 'height']) {
+        if (typeof v[k] === 'number' && isFinite(v[k])) out[k] = v[k];
+    }
+    return out;
+};
+
+/** variable 子项：[name, scalarVal]，scalarVal 为 string/number/bool */
+const sanitizeSb3Variable = v => {
+    if (!Array.isArray(v) || v.length < 2 || typeof v[0] !== 'string') return null;
+    const val = v[1];
+    if (!(typeof val === 'string' || typeof val === 'number' || typeof val === 'boolean')) return null;
+    const out = [v[0], val];
+    if (v[2] === true) out.push(true); // 云变量
+    return out;
+};
+
+/** list 子项：[name, [scalarVal...]] */
+const sanitizeSb3List = v => {
+    if (!Array.isArray(v) || v.length < 2 || typeof v[0] !== 'string' || !Array.isArray(v[1])) return null;
+    const contents = v[1].filter(x => typeof x === 'string' || typeof x === 'number' || typeof x === 'boolean');
+    return [v[0], contents];
+};
+
+/** broadcast 子项：字符串 */
+const sanitizeSb3Broadcast = v => (typeof v === 'string' ? v : null);
+
+/** 归一为数组（costumes / sounds） */
+const asSb3Array = v => (Array.isArray(v) ? clone(v) : []);
+
+/**
+ * 通用 target 规范化层——在 buildSb3FromBundle 出口对整个 target 的所有字段做类型清洗，
+ * 一次性规避所有 target 级 schema 错误（comments/variables/lists/broadcasts 必须是 object、
+ * costumes/sounds 必须是 array、数值/枚举字段类型）。与前一轮的 normalizeSb3Blocks 配套，
+ * 从此不再针对单个字段打补丁。
+ */
+const sanitizeSb3Target = target => {
+    if (!isPlainObject(target)) return null;
+    // 四个必为 object 的字典字段（本次报错 comments 就是这里）
+    target.comments = asSb3Dict(target.comments, sanitizeSb3Comment);
+    target.variables = asSb3Dict(target.variables, sanitizeSb3Variable);
+    target.lists = asSb3Dict(target.lists, sanitizeSb3List);
+    target.broadcasts = asSb3Dict(target.broadcasts, sanitizeSb3Broadcast);
+    // blocks 已是 normalizeSb3Blocks 产出的对象，兜底保证
+    if (!isPlainObject(target.blocks)) target.blocks = {};
+    // 两个必为 array 的字段；costumes.minItems=1
+    target.costumes = asSb3Array(target.costumes);
+    target.sounds = asSb3Array(target.sounds);
+    // 数值字段：整数 / 有限数
+    if (!Number.isInteger(target.currentCostume) || target.currentCostume < 0) target.currentCostume = 0;
+    if (typeof target.volume !== 'number' || !isFinite(target.volume)) target.volume = 100;
+    if (target.isStage) {
+        if (typeof target.tempo !== 'number' || !isFinite(target.tempo)) target.tempo = 60;
+        if (typeof target.videoTransparency !== 'number' || !isFinite(target.videoTransparency)) target.videoTransparency = 50;
+        if (VIDEO_STATES.indexOf(target.videoState) === -1) target.videoState = 'off';
+    } else {
+        for (const k of ['x', 'y', 'size', 'direction']) {
+            if (typeof target[k] !== 'number' || !isFinite(target[k])) {
+                target[k] = (k === 'size' ? 100 : (k === 'direction' ? 90 : 0));
+            }
+        }
+        if (ROTATION_STYLES.indexOf(target.rotationStyle) === -1) target.rotationStyle = 'all around';
+        if (typeof target.visible !== 'boolean') target.visible = true;
+        if (typeof target.draggable !== 'boolean') target.draggable = false;
+    }
+    return target;
+};
+
+/**
  * OCB 工程条目列表 → 标准 sb3 {projectJSON, assets}，供 vm.loadProject 使用。
  * 全面对齐 scratch-parser sb3 schema：targets[0] 必为 stage、stage.name='Stage'、
  * isStage 布尔枚举、assetId/md5ext 正则、rotationStyle/videoState 枚举、costumes≥1。
@@ -637,7 +731,7 @@ export const buildSb3FromBundle = files => {
         // 通用规范化：展开容器 / 过滤无 opcode 条目 / 对齐 block schema 字段类型，
         // 一次性规避 blocks['scripts'] 等所有 block 级 schema 错误。
         Object.assign(target.blocks, normalizeSb3Blocks(doc.blocks));
-        targets.push(target);
+        targets.push(sanitizeSb3Target(target));
     }
 
     // 关键兜底：sb3 schema 要求 targets[0] 必为 stage 且名为 'Stage'。
@@ -671,6 +765,9 @@ export const buildSb3FromBundle = files => {
         targets[0].isStage = true;
         targets[0].name = 'Stage';
     }
+    // 出口统一再清洗一次所有 target（覆盖提升为 stage 的角色 / 空包造的 stage），
+    // 保证任何路径产出的 target 字段类型都合法。
+    for (let i = 0; i < targets.length; i++) targets[i] = sanitizeSb3Target(targets[i]);
 
     const stage = projectOCB.stage || {};
     const projectJSON = {

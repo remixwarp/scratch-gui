@@ -2096,6 +2096,45 @@ window.convertToGandiSb3 = convertToGandiSb3;
     return out;
   };
 
+  // 通用 target 规范化层（与 src/lib/ocb/ocb-format.js 同步）：
+  // 把 dict 字段（comments/variables/lists/broadcasts）归一为 object、子项结构清洗，
+  // 数组字段归一、数值/枚举字段对齐 sb3 schema，一次性规避所有 target 级类型错误。
+  const asSb3Dict=(raw,item)=>{const out={};if(!isPlainObj(raw))return out;
+    for(const k of Object.keys(raw)){const v=raw[k];if(item){const c=item(v);if(c!==null&&c!==undefined)out[k]=c;}else out[k]=v;}return out;};
+  const sanitizeSb3Comment=v=>{if(!isPlainObj(v))return null;if(typeof v.text!=='string')return null;
+    const out={text:v.text};if(typeof v.blockId==='string'||v.blockId===null)out.blockId=v.blockId;
+    if(typeof v.minimized==='boolean')out.minimized=v.minimized;
+    for(const k of ['x','y','width','height'])if(typeof v[k]==='number'&&isFinite(v[k]))out[k]=v[k];return out;};
+  const sanitizeSb3Variable=v=>{if(!Array.isArray(v)||v.length<2||typeof v[0]!=='string')return null;
+    const val=v[1];if(!(typeof val==='string'||typeof val==='number'||typeof val==='boolean'))return null;
+    const out=[v[0],val];if(v[2]===true)out.push(true);return out;};
+  const sanitizeSb3List=v=>{if(!Array.isArray(v)||v.length<2||typeof v[0]!=='string'||!Array.isArray(v[1]))return null;
+    return [v[0],v[1].filter(x=>typeof x==='string'||typeof x==='number'||typeof x==='boolean')];};
+  const sanitizeSb3Broadcast=v=>(typeof v==='string'?v:null);
+  const asSb3Array=v=>(Array.isArray(v)?clone(v):[]);
+  const sanitizeSb3Target=t=>{
+    if(!isPlainObj(t))return null;
+    t.comments=asSb3Dict(t.comments,sanitizeSb3Comment);
+    t.variables=asSb3Dict(t.variables,sanitizeSb3Variable);
+    t.lists=asSb3Dict(t.lists,sanitizeSb3List);
+    t.broadcasts=asSb3Dict(t.broadcasts,sanitizeSb3Broadcast);
+    if(!isPlainObj(t.blocks))t.blocks={};
+    t.costumes=asSb3Array(t.costumes); t.sounds=asSb3Array(t.sounds);
+    if(!Number.isInteger(t.currentCostume)||t.currentCostume<0)t.currentCostume=0;
+    if(typeof t.volume!=='number'||!isFinite(t.volume))t.volume=100;
+    if(t.isStage){
+      if(typeof t.tempo!=='number'||!isFinite(t.tempo))t.tempo=60;
+      if(typeof t.videoTransparency!=='number'||!isFinite(t.videoTransparency))t.videoTransparency=50;
+      if(VIDEO_STATES.indexOf(t.videoState)===-1)t.videoState='off';
+    }else{
+      for(const k of ['x','y','size','direction'])if(typeof t[k]!=='number'||!isFinite(t[k]))t[k]=(k==='size'?100:(k==='direction'?90:0));
+      if(ROT_STYLES.indexOf(t.rotationStyle)===-1)t.rotationStyle='all around';
+      if(typeof t.visible!=='boolean')t.visible=true;
+      if(typeof t.draggable!=='boolean')t.draggable=false;
+    }
+    return t;
+  };
+
   const cfn = c => c.md5ext || (c.assetId+'.'+(c.dataFormat||'png').toLowerCase());
   const sfn = s => s.md5ext || (s.assetId+'.'+(s.dataFormat||'wav').toLowerCase());
 
@@ -2193,7 +2232,7 @@ window.convertToGandiSb3 = convertToGandiSb3;
         t.lists=clone((projectOCB.stage||{}).arrays||t.lists);
         t.broadcasts=clone((projectOCB.stage||{}).broadcasts||{}); }
       Object.assign(t.blocks, normalizeSb3Blocks(doc.blocks));
-      targets.push(t);
+      targets.push(sanitizeSb3Target(t));
     }
     // 兜底：确保至少有一个 stage（原生 OCB 包常缺舞台标记）
     if(!targets.some(t=>t.isStage)){
@@ -2207,6 +2246,7 @@ window.convertToGandiSb3 = convertToGandiSb3;
     // sb3 schema：targets[0] 必须是 stage
     targets.sort((a,b)=>(b.isStage?1:0)-(a.isStage?1:0));
     if(targets[0]){targets[0].isStage=true;targets[0].name='Stage';}
+    for(let i=0;i<targets.length;i++) targets[i]=sanitizeSb3Target(targets[i]);
     const stage=projectOCB.stage||{};
     const projectJson={targets,monitors:clone(projectOCB.monitors||stage.monitors||[]),
       extensions:clone(projectOCB.extensions||[]),extensionURLs:clone(projectOCB.extensionURLs||{}),
