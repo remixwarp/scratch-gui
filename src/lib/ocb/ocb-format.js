@@ -597,8 +597,25 @@ const SB3_DROPDOWN = {
         ADDR: {shadow: 'sound_sounds_menu', input: 'SOUND_MENU', field: 'SOUND_MENU'},
         SOUND_MENU: {shadow: 'sound_sounds_menu', input: 'SOUND_MENU', field: 'SOUND_MENU'}
     },
+    // 广播消息：官方 OCB 把 shadow 菜单块 event_broadcast_menu 的 field 摊平成字符串，
+    // 放进主块的 inputs.BROADCAST_INPUT（同名直通 opcode event_broadcast(andwait)）。
+    // 逆向必须还原成 event_broadcast_menu shadow 块，否则渲染成文本框显示消息名。
     event_broadcast: {
-        BROADCAST_OPTION: {shadow: 'event_broadcast_menu', input: 'BROADCAST_OPTION', field: 'BROADCAST_OPTION'}
+        BROADCAST_INPUT: {shadow: 'event_broadcast_menu', input: 'BROADCAST_INPUT', field: 'BROADCAST_OPTION'},
+        BROADCAST_OPTION: {shadow: 'event_broadcast_menu', input: 'BROADCAST_INPUT', field: 'BROADCAST_OPTION'}
+    },
+    event_broadcastandwait: {
+        BROADCAST_INPUT: {shadow: 'event_broadcast_menu', input: 'BROADCAST_INPUT', field: 'BROADCAST_OPTION'},
+        BROADCAST_OPTION: {shadow: 'event_broadcast_menu', input: 'BROADCAST_INPUT', field: 'BROADCAST_OPTION'}
+    },
+    // 切换背景：官方 OCB 把 looks_backdrops 菜单块摊平成字符串放 inputs.BACKDROP。
+    looks_switchbackdropto: {
+        BACKDROP: {shadow: 'looks_backdrops', input: 'BACKDROP', field: 'BACKDROP'}
+    },
+    // TurboWarp「按下 [左键/中键/右键]?」：官方 OCB 把 tw_menu_mouseButton 摊平，
+    // 数字值翻成中文存进 menus.BUTTON。逆向还原成 shadow 块并把中文翻回数字。
+    tw_getButtonIsDown: {
+        BUTTON: {shadow: 'tw_menu_mouseButton', input: 'MOUSE_BUTTON', field: 'mouseButton', translate: 'BUTTON'}
     },
     sensing_of: {
         OBJECT: {shadow: 'sensing_of_object_menu', input: 'OBJECT', field: 'OBJECT'},
@@ -633,6 +650,16 @@ const SB3_VAR_FIELDS = {
     data_itemnumoflist: 'LIST', data_lengthoflist: 'LIST', data_listcontainsitem: 'LIST',
     data_listcontents: 'LIST',
     argument_reporter_string_number: 'VALUE', argument_reporter_boolean: 'VALUE'
+};
+
+/**
+ * sb3 里作为 shadow reporter 存在的块：值写在 field 上、块本身 shadow=true。
+ * 官方 OCB 正向用 convertReporter 把它们转成普通块 + menus.<field>（ colours 就是
+ * {opcode:'colour_picker', menus:{COLOUR:'#ff0000'}}）——逆向若不特判，menus 会走兜底
+ * 写成文本 input，颜色框就显示成 16 进制文本而非预览色。以后发现同类 shadow 块加这里即可。
+ */
+const SB3_SHADOW_FIELDS = {
+    colour_picker: 'COLOUR'
 };
 
 /** 菜单值 → 字符串（OCB 里偶尔是 {text,value} 对象或数组，不能变成 "[object Object]"） */
@@ -731,12 +758,23 @@ const ocbScriptsToSb3Blocks = (scripts) => {
             // invert 后 RENAME_REV['audio_play'] 落在后者；OCB 的 audio_play 带 SEC 参数，
             // 逆向按普通播放 sound_play 处理（「等待播完」语义官方就没保留）。
             if (ocb.opcode === 'audio_play' && opcode === 'sound_playuntildone') opcode = 'sound_play';
+            // 正向表里 sensing_mousedown 与 tw_getButtonIsDown 都映射到 OCB 的 sensing_mouse_down，
+            // invert 后 RENAME_REV 落在后者 → 原生「按下鼠标?」(无 BUTTON) 被错逆成 TurboWarp
+            // 「按下 [按钮]?」空下拉块。按有无 BUTTON 菜单/输入精确区分：
+            //   有 BUTTON → tw_getButtonIsDown；无 BUTTON → 原生 sensing_mousedown。
+            if (ocb.opcode === 'sensing_mouse_down') {
+                const hasButton = (ocb.menus && ocb.menus.BUTTON !== undefined) ||
+                    (ocb.inputs && ocb.inputs.BUTTON !== undefined);
+                opcode = hasButton ? 'tw_getButtonIsDown' : 'sensing_mousedown';
+            }
+            // 颜色拾取块在 sb3 是 shadow 块（值在 field COLOUR），正向 OCB 转成普通块 + menus.COLOUR。
+            const shadowField = SB3_SHADOW_FIELDS[opcode];
             const block = {
                 id,
                 opcode,
                 parent: prevId,
                 next: null,
-                shadow: false,
+                shadow: !!shadowField,
                 topLevel: false,
                 inputs: {},
                 fields: {}
@@ -756,6 +794,12 @@ const ocbScriptsToSb3Blocks = (scripts) => {
                 const varField = SB3_VAR_FIELDS[opcode] || null;
                 for (const menuKey of Object.keys(ocb.menus || {})) {
                     const val = ocb.menus[menuKey];
+                    // 颜色拾取块：值在 field COLOUR（不是 input primitive），块本身 shadow=true，
+                    // 这样 scratch-blocks 才渲染成颜色预览框，而不是显示 #rrggbb 文本框。
+                    if (shadowField && menuKey === shadowField) {
+                        block.fields[shadowField] = [menuValueString(val), null];
+                        continue;
+                    }
                     const rule = dropdown[menuKey];
                     if (rule && rule.shadow) {
                         // 下拉框：生成 sb3 shadow 块（如 sensing_keyoptions），

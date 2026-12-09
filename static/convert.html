@@ -1971,7 +1971,9 @@ window.convertToGandiSb3 = convertToGandiSb3;
     WHAT:{'mouse-pointer':'鼠标指针','edge':'屏幕边缘','YEAR':'年','MONTH':'月','DATE':'日','DAYOFWEEK':'星期','HOUR':'时','MINUTE':'分','SECOND':'秒'},
     TO:{'_random_':'随机位置','_mouse_':'鼠标指针'}, TOWARDS:{_mouse_:'鼠标指针'},
     DISTANCETOMENU:{_mouse_:'鼠标指针'}, CLONE_OPTION:{_myself_:'自己'},
-    WHENGREATERTHAN:{LOUDNESS:'响度',TIMER:'计时器'}
+    WHENGREATERTHAN:{LOUDNESS:'响度',TIMER:'计时器'},
+    // TurboWarp「按下 [左键/中键/右键]?」按钮值：官方正向把数字翻成中文存 menus.BUTTON，逆向翻回数字
+    BUTTON:{'0':'左键','1':'中键','2':'右键'}
   };
   const IDX = {last:'最后',random:'随机',all:'全部'};
   const inv = o => Object.fromEntries(Object.entries(o).map(([k,v])=>[v,k]));
@@ -2127,7 +2129,11 @@ window.convertToGandiSb3 = convertToGandiSb3;
     looks_switchcostumeto:{COSTUME:{shadow:'looks_costume',input:'COSTUME',field:'COSTUME'}},
     control_create_clone_of:{CLONE_OPTION:{shadow:'control_create_clone_of_menu',input:'CLONE_OPTION',field:'CLONE_OPTION',translate:'CLONE_OPTION'}},
     sound_play:{ADDR:{shadow:'sound_sounds_menu',input:'SOUND_MENU',field:'SOUND_MENU'},SOUND_MENU:{shadow:'sound_sounds_menu',input:'SOUND_MENU',field:'SOUND_MENU'}},
-    event_broadcast:{BROADCAST_OPTION:{shadow:'event_broadcast_menu',input:'BROADCAST_OPTION',field:'BROADCAST_OPTION'}},
+    // 广播：官方 OCB 把 event_broadcast_menu 摊平到 inputs.BROADCAST_INPUT，还原成 shadow 下拉框
+    event_broadcast:{BROADCAST_INPUT:{shadow:'event_broadcast_menu',input:'BROADCAST_INPUT',field:'BROADCAST_OPTION'},BROADCAST_OPTION:{shadow:'event_broadcast_menu',input:'BROADCAST_INPUT',field:'BROADCAST_OPTION'}},
+    event_broadcastandwait:{BROADCAST_INPUT:{shadow:'event_broadcast_menu',input:'BROADCAST_INPUT',field:'BROADCAST_OPTION'},BROADCAST_OPTION:{shadow:'event_broadcast_menu',input:'BROADCAST_INPUT',field:'BROADCAST_OPTION'}},
+    looks_switchbackdropto:{BACKDROP:{shadow:'looks_backdrops',input:'BACKDROP',field:'BACKDROP'}},
+    tw_getButtonIsDown:{BUTTON:{shadow:'tw_menu_mouseButton',input:'MOUSE_BUTTON',field:'mouseButton',translate:'BUTTON'}},
     sensing_of:{OBJECT:{shadow:'sensing_of_object_menu',input:'OBJECT',field:'OBJECT'},PROPERTY:{field:'PROPERTY',translate:'PROPERTY'}},
     operator_mathop:{FUNC:{field:'OPERATOR',translate:'FUNC'},OPERATOR:{field:'OPERATOR',translate:'FUNC'}},
     sensing_current:{WHAT:{field:'CURRENTMENU',translate:'WHAT'},CURRENTMENU:{field:'CURRENTMENU',translate:'WHAT'}},
@@ -2143,6 +2149,9 @@ window.convertToGandiSb3 = convertToGandiSb3;
     event_whengreaterthan:{WHENGREATERTHAN:{field:'WHENGREATERTHAN',translate:'WHENGREATERTHAN'}},
     event_whenbackdropswitchesto:{BACKDROP:{field:'BACKDROP'}}
   };
+  // sb3 里作为 shadow reporter 的值块：值在 field、块 shadow=true。colour_picker 正向被 OCB
+  // 转成普通块 + menus.COLOUR，逆向要还原成颜色预览框（field COLOUR），不是 16 进制文本框。
+  const SB3_SHADOW_FIELDS={colour_picker:'COLOUR'};
   const SB3_VAR_FIELDS={data_variable:'VARIABLE',data_setvariableto:'VARIABLE',data_changevariableby:'VARIABLE',data_showvariable:'VARIABLE',data_hidevariable:'VARIABLE',
     data_addtolist:'LIST',data_deleteoflist:'LIST',data_deletealloflist:'LIST',data_insertatlist:'LIST',data_replaceitemoflist:'LIST',data_itemoflist:'LIST',data_itemnumoflist:'LIST',data_lengthoflist:'LIST',data_listcontainsitem:'LIST',data_listcontents:'LIST',
     argument_reporter_string_number:'VALUE',argument_reporter_boolean:'VALUE'};
@@ -2222,14 +2231,23 @@ window.convertToGandiSb3 = convertToGandiSb3;
       const hat=restoreEventHat(ocb);
       let opcode=hat?hat.opcode:(ocb.opcode==='control_if'?'control_if':(RENAME_REV[ocb.opcode]||ocb.opcode));
       if(ocb.opcode==='audio_play'&&opcode==='sound_playuntildone')opcode='sound_play';
-      const block={id,opcode,parent:parentId||null,next:null,shadow:false,topLevel:false,inputs:{},fields:{}};
+      // sensing_mousedown 与 tw_getButtonIsDown 都映射到 OCB sensing_mouse_down：有 BUTTON→TW 块，否则原生鼠标块
+      if(ocb.opcode==='sensing_mouse_down'){
+        const hasButton=(ocb.menus&&ocb.menus.BUTTON!==undefined)||(ocb.inputs&&ocb.inputs.BUTTON!==undefined);
+        opcode=hasButton?'tw_getButtonIsDown':'sensing_mousedown';
+      }
+      const shadowField=SB3_SHADOW_FIELDS[opcode];
+      const block={id,opcode,parent:parentId||null,next:null,shadow:!!shadowField,topLevel:false,inputs:{},fields:{}};
       if(hat){ for(const f of Object.keys(hat.fields||{})) block.fields[f]=clone(hat.fields[f]);
         for(const k of Object.keys(hat.extraInputs||{})) block.inputs[k]=clone(hat.extraInputs[k]); }
       if(!hat){
         const dropdown=SB3_DROPDOWN[opcode]||{};
         const varField=SB3_VAR_FIELDS[opcode]||null;
         for(const mk of Object.keys(ocb.menus||{})){
-          const val=ocb.menus[mk], rule=dropdown[mk];
+          const val=ocb.menus[mk];
+          // 颜色块：值在 field COLOUR（颜色预览框），不是文本 input
+          if(shadowField&&mk===shadowField){ block.fields[shadowField]=[menuValueString(val),null]; continue; }
+          const rule=dropdown[mk];
           if(rule&&rule.shadow){
             const raw=rule.translate?unmenuVal(rule.translate,menuValueString(val)):menuValueString(val);
             block.inputs[rule.input]=[1,addShadow(id,rule,raw)];

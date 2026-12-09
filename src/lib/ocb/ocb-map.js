@@ -167,7 +167,11 @@ export const MENU_VALUE_RENAME = {
     TOWARDS: {'_mouse_': '鼠标指针'},
     DISTANCETOMENU: {'_mouse_': '鼠标指针'},
     CLONE_OPTION: {'_myself_': '自己'},
-    WHENGREATERTHAN: {'LOUDNESS': '响度', 'TIMER': '计时器'}
+    WHENGREATERTHAN: {'LOUDNESS': '响度', 'TIMER': '计时器'},
+    // TurboWarp「按下 [左键/中键/右键]?」的按钮值：官方正向把数字 '0'/'1'/'2'
+    // 翻成中文存进 menus.BUTTON（见官方 convert-core.js 的 applyProcedures），
+    // 逆向必须能翻回数字，否则 sb3 的 tw_menu_mouseButton 下拉拿到中文值变空。
+    BUTTON: {'0': '左键', '1': '中键', '2': '右键'}
 };
 
 /** 数组下标输入值（last/random/all） */
