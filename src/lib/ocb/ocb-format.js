@@ -673,14 +673,29 @@ const menuValueString = v => {
     return v == null ? '' : String(v);
 };
 
-/** OCB 标量 → sb3 input [1, primitive]（数字字符串用 4，其余用 10） */
-const primitiveFromOcbScalar = v => {
+/**
+ * 颜色输入槽：sb3 里画笔/碰颜色的颜色值是 primitive type 9（[9,'#rrggbb']），
+ * scratch-blocks 才会渲染成颜色预览框。官方正向把 [1,[9,'#ff0000']] 读成字符串
+ * '#ff0000' 存进 OCB 的 inputs.COLOR —— 逆向若按普通字符串输出 type 10 就变成
+ * 16 进制文本框（用户报的「碰到颜色框显示16进制」真正根因）。颜色块形态
+ * （{opcode:'colour_picker',menus.COLOUR}）另由 SB3_SHADOW_FIELDS 处理。
+ */
+const SB3_COLOR_SLOT = {
+    pen_setPenColorToColor: 'COLOR',
+    sensing_touchingcolor: 'COLOR',
+    sensing_coloristouchingcolor: 'COLOR'
+};
+const isOcbColorString = s => typeof s === 'string' && /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(s);
+
+/** OCB 标量 → sb3 input [1, primitive]（数字字符串用 4，其余用 10；颜色槽用 9） */
+const primitiveFromOcbScalar = (v, colorSlot) => {
     if (Array.isArray(v)) {
         if (v[0] === 1 || v[0] === 2 || v[0] === 3) return normalizeSb3Input(v);
         if (SB3_PRIMITIVE_TYPES.indexOf(v[0]) !== -1) return [1, clone(v)];
         return [1, ocbScalarToSb3Primitive(menuValueString(v))];
     }
     const s = menuValueString(v);
+    if (colorSlot && isOcbColorString(s)) return [1, [9, s]];
     if (s !== '' && isFinite(Number(s))) return [1, [4, s]];
     return [1, [10, s]];
 };
@@ -732,6 +747,35 @@ const restoreEventHat = ocb => {
     return null;
 };
 
+/**
+ * 从 OCB func_define 的输入重建 sb3 自制积木的参数信息。
+ * OCB 正向把定义块的 NAME / P1..Pn（参数名）/ T1..Tn（类型 n/b）摊进 inputs，
+ * 逆向要还原成 sb3 的 mutation（proccode / argumentids / argumentnames / warp）
+ * 并补一个 procedures_prototype 影子块——否则 scratch-vm 渲染出的「定义」块
+ * 缺参数槽、调用块对不上（用户报的「自制积木显示错误」）。
+ */
+const restoreProcMeta = ocb => {
+    const name = menuValueString((ocb.inputs || {}).NAME !== undefined
+        ? (ocb.inputs || {}).NAME : (ocb.menus || {}).NAME) || '我的积木';
+    const names = [], types = [];
+    for (let i = 1; i <= 16; i++) {
+        const p = (ocb.inputs || {})[`P${i}`];
+        const t = (ocb.inputs || {})[`T${i}`];
+        if (p === undefined) break;
+        names.push(menuValueString(p));
+        types.push(String(t === undefined ? 'n' : menuValueString(t)).toLowerCase().charAt(0) === 'b' ? 'b' : 'n');
+    }
+    const args = names.map((n, i) => `%${types[i]}`).join(' ');
+    const proccode = args ? `${name} ${args}` : name;
+    const argumentids = names.map((_, i) => `arg_${toHex32(`${name}-${i}`).slice(0, 10)}`);
+    const mutation = {
+        tagName: 'mutation', children: [], proccode,
+        argumentids: clone(argumentids), argumentnames: clone(names),
+        argumentdefaults: names.map(() => ''), warp: 'false'
+    };
+    return {name, names, types, proccode, argumentids, mutation};
+};
+
 const ocbScriptsToSb3Blocks = (scripts) => {
     const out = {};
     if (!Array.isArray(scripts)) return out;
@@ -767,6 +811,16 @@ const ocbScriptsToSb3Blocks = (scripts) => {
                     (ocb.inputs && ocb.inputs.BUTTON !== undefined);
                 opcode = hasButton ? 'tw_getButtonIsDown' : 'sensing_mousedown';
             }
+            // 正向表里 argument_reporter_string_number 与 argument_reporter_boolean 都映射到
+            // OCB 的 func_arg，invert 后 RENAME_REV['func_arg'] 落在后者 → 所有参数取值块都被
+            // 错逆成 boolean 块（自制积木里数字参数显示错误）。按 OCB 是否带 T1/类型标记区分：
+            //   func_arg 带 menus.TYPE='b'/'boolean' → boolean；否则 → string_number。
+            if (ocb.opcode === 'func_arg') {
+                const t = String((ocb.menus && (ocb.menus.TYPE || ocb.menus.T)) ||
+                    (ocb.inputs && ocb.inputs.TYPE) || '').toLowerCase();
+                opcode = (t === 'b' || t === 'boolean') ? 'argument_reporter_boolean'
+                    : 'argument_reporter_string_number';
+            }
             // 颜色拾取块在 sb3 是 shadow 块（值在 field COLOUR），正向 OCB 转成普通块 + menus.COLOUR。
             const shadowField = SB3_SHADOW_FIELDS[opcode];
             const block = {
@@ -787,12 +841,39 @@ const ocbScriptsToSb3Blocks = (scripts) => {
 
             // 记录已被菜单/shadow 逻辑消费的槽，避免普通输入重复写入。
             const consumedInputs = new Set();
+            // 自制积木：sb3 的定义块必须带 mutation + procedures_prototype 影子块，
+            // 调用块必须带 mutation（proccode/argumentids），否则参数槽全丢、显示错误。
+            let procMeta = null;
+            if (!hat && ocb.opcode === 'func_define') {
+                procMeta = restoreProcMeta(ocb);
+                block.mutation = clone(procMeta.mutation);
+                const protoId = freshId('proto');
+                out[protoId] = sanitizeSb3Block({
+                    id: protoId, opcode: 'procedures_prototype', parent: id, next: null,
+                    shadow: true, topLevel: false, inputs: {}, fields: {},
+                    mutation: {
+                        tagName: 'mutation', children: [], proccode: procMeta.proccode,
+                        argumentids: clone(procMeta.argumentids), argumentnames: clone(procMeta.names),
+                        argumentdefaults: procMeta.names.map(() => ''), warp: 'false'
+                    }
+                });
+                block.inputs.custom_block = [1, protoId];
+                consumedInputs.add('NAME');
+            } else if (!hat && ocb.opcode === 'func_call') {
+                procMeta = restoreProcMeta(ocb);
+                block.mutation = {
+                    tagName: 'mutation', children: [], proccode: procMeta.proccode,
+                    argumentids: clone(procMeta.argumentids), warp: 'false'
+                };
+                consumedInputs.add('NAME');
+            }
 
             if (!hat) {
                 // ---- 菜单（menus）→ sb3 的 shadow input / field / 变量 field ----
                 const dropdown = SB3_DROPDOWN[opcode] || {};
                 const varField = SB3_VAR_FIELDS[opcode] || null;
                 for (const menuKey of Object.keys(ocb.menus || {})) {
+                    if (consumedInputs.has(menuKey)) continue;
                     const val = ocb.menus[menuKey];
                     // 颜色拾取块：值在 field COLOUR（不是 input primitive），块本身 shadow=true，
                     // 这样 scratch-blocks 才渲染成颜色预览框，而不是显示 #rrggbb 文本框。
@@ -838,9 +919,17 @@ const ocbScriptsToSb3Blocks = (scripts) => {
                 // 官方把「通过 MENU_FIELDS 取值的下拉」也放进了 inputs（如 sound_play 的 ADDR、event_broadcast 的 BROADCAST_OPTION），
                 // 这些槽在 SB3_DROPDOWN 里定义了 shadow，也要还原成 shadow 块。
                 for (const slot of Object.keys(ocb.inputs || {})) {
+                    if (consumedInputs.has(slot)) continue;
                     const val = ocb.inputs[slot];
                     const rule = dropdown[slot];
-                    const name = rule && rule.shadow ? rule.input : reverseSlotName(opcode, slot);
+                    // func_call 的实参 OCB 存成 V0/V1…，sb3 调用块按 mutation.argumentids 命名
+                    let name = rule && rule.shadow ? rule.input : reverseSlotName(opcode, slot);
+                    if (opcode === 'procedures_call' && procMeta && /^V\d+$/.test(slot)) {
+                        const idx = Number(slot.slice(1));
+                        if (procMeta.argumentids[idx]) name = procMeta.argumentids[idx];
+                    }
+                    // 定义块的参数槽 P1../T1.. 已搬进 mutation/prototype，别再写成普通 input
+                    if (opcode === 'procedures_definition' && /^[PT]\d+$/.test(slot)) continue;
                     if (rule && rule.shadow && !looksLikeOcbBlock(val)) {
                         const raw = rule.translate
                             ? untranslateMenuValue(rule.translate, menuValueString(val))
@@ -860,7 +949,9 @@ const ocbScriptsToSb3Blocks = (scripts) => {
                         const norm = normalizeSb3Input(val);
                         if (norm) block.inputs[name] = norm;
                     } else if (val !== null && val !== undefined) {
-                        block.inputs[name] = primitiveFromOcbScalar(val);
+                        // 颜色槽的字符串值必须输出 sb3 type 9（颜色预览框），否则显示 16 进制文本框
+                        const colorSlot = SB3_COLOR_SLOT[opcode];
+                        block.inputs[name] = primitiveFromOcbScalar(val, colorSlot && slot === colorSlot ? colorSlot : null);
                     }
                 }
             }
@@ -891,12 +982,19 @@ const ocbScriptsToSb3Blocks = (scripts) => {
                 }
             }
 
-            // ---- 方向角逆平移（OCB 0=右，sb3 90=右）----
+            // ---- 面向方向：sb3 标准是 input 名 DIRECTION（OCB 存 DEG/DEGREES）----
+            // 名字不匹配会让 scratch-vm 读不到参数 → 参数框空白（用户报的「运动积木没有可输入参数」）。
             if (opcode === 'motion_pointindirection') {
                 const dirKey = block.inputs.DEGREES ? 'DEGREES' : (block.inputs.DEG ? 'DEG' : null);
                 if (dirKey) {
                     const p = block.inputs[dirKey][1];
+                    // 老格式：字面量旋转角（OCB 0=右）→ sb3 方向（90=右）要 +90
                     if (Array.isArray(p) && p[0] === 4) p[1] = String((Number(p[1]) || 0) + 90);
+                    // 统一改成 sb3 标准 input 名 DIRECTION
+                    if (dirKey !== 'DIRECTION') {
+                        block.inputs.DIRECTION = block.inputs[dirKey];
+                        delete block.inputs[dirKey];
+                    }
                 }
             }
 

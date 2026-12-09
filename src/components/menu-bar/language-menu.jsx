@@ -15,7 +15,7 @@ import styles from './settings-menu.css';
 
 import ChevronDown from './ChevronDown.jsx';
 
-import {Check, Globe, Upload, HelpCircle, X, FileJson, Download} from 'lucide-react';
+import {Check, Globe, X, FileJson, Download} from 'lucide-react';
 
 import languageService from '../../services/LanguageService.js';
 
@@ -372,40 +372,6 @@ class LanguageMenu extends React.PureComponent {
                     className={styles.languageSubmenu}
                     place={this.props.isRtl ? 'left' : 'right'}
                 >
-                    <div className={styles.languagePackageRow}>
-                        <MenuItem
-                            className={classNames(styles.languageMenuItem, styles.uploadButton)}
-                            onClick={() => {
-                                this.handleUploadLanguagePackage();
-                            }}
-                        >
-                            <Upload size={15} />
-                            <span style={{paddingLeft: '8px'}}>
-                                {isChinese ? '上传语言包' : 'Upload Language Pack'}
-                            </span>
-                        </MenuItem>
-                        <MenuItem
-                            className={classNames(styles.languageMenuItem, styles.testButton)}
-                            onClick={() => {
-                                this.handleDownloadTestPackage();
-                            }}
-                            title={isChinese ? '下载测试语言包' : 'Download Test Package'}
-                        >
-                            <Download size={15} />
-                            <span style={{paddingLeft: '8px'}}>
-                                {isChinese ? '测试语言包' : 'Test Package'}
-                            </span>
-                        </MenuItem>
-                        <MenuItem
-                            className={classNames(styles.languageMenuItem, styles.helpButton)}
-                            onClick={() => {
-                                this.showHelpModal();
-                            }}
-                            title={isChinese ? '语言包使用说明' : 'Language Pack Help'}
-                        >
-                            <HelpCircle size={15} />
-                        </MenuItem>
-                    </div>
                     {
                         Object.keys(this.state.availableLocales)
                             .map(locale => (

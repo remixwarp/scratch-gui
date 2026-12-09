@@ -2152,6 +2152,9 @@ window.convertToGandiSb3 = convertToGandiSb3;
   // sb3 里作为 shadow reporter 的值块：值在 field、块 shadow=true。colour_picker 正向被 OCB
   // 转成普通块 + menus.COLOUR，逆向要还原成颜色预览框（field COLOUR），不是 16 进制文本框。
   const SB3_SHADOW_FIELDS={colour_picker:'COLOUR'};
+  // 颜色字符串槽：官方把 [1,[9,'#ff0000']] 读成字符串存 OCB inputs.COLOR，逆向要输出 type 9（颜色预览框）
+  const SB3_COLOR_SLOT={pen_setPenColorToColor:'COLOR',sensing_touchingcolor:'COLOR',sensing_coloristouchingcolor:'COLOR'};
+  const isOcbColorString=s=>typeof s==='string'&&/^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(s);
   const SB3_VAR_FIELDS={data_variable:'VARIABLE',data_setvariableto:'VARIABLE',data_changevariableby:'VARIABLE',data_showvariable:'VARIABLE',data_hidevariable:'VARIABLE',
     data_addtolist:'LIST',data_deleteoflist:'LIST',data_deletealloflist:'LIST',data_insertatlist:'LIST',data_replaceitemoflist:'LIST',data_itemoflist:'LIST',data_itemnumoflist:'LIST',data_lengthoflist:'LIST',data_listcontainsitem:'LIST',data_listcontents:'LIST',
     argument_reporter_string_number:'VALUE',argument_reporter_boolean:'VALUE'};
@@ -2160,11 +2163,13 @@ window.convertToGandiSb3 = convertToGandiSb3;
       if('value' in v)return String(v.value==null?'':v.value); if('text' in v)return String(v.text==null?'':v.text); return ''; }
     return v==null?'':String(v);
   };
-  const primitiveFromOcbScalar=v=>{
+  const primitiveFromOcbScalar=(v,colorSlot)=>{
     if(Array.isArray(v)){ if(v[0]===1||v[0]===2||v[0]===3)return normalizeSb3InputInline(v);
       if([4,5,6,7,8,9,10,11,12,13].indexOf(v[0])!==-1)return [1,clone(v)];
       return [1,ocbPrim(menuValueString(v))]; }
-    const s=menuValueString(v); if(s!==''&&isFinite(Number(s)))return [1,[4,s]]; return [1,[10,s]];
+    const s=menuValueString(v);
+    if(colorSlot&&isOcbColorString(s))return [1,[9,s]];
+    if(s!==''&&isFinite(Number(s)))return [1,[4,s]]; return [1,[10,s]];
   };
   const restoreEventHat=ocb=>{
     if(ocb.opcode!=='event_whencondition')return null;
@@ -2215,6 +2220,19 @@ window.convertToGandiSb3 = convertToGandiSb3;
     }
     return o;
   }
+  // 自制积木：从 OCB func_define 的 NAME/P1../T1.. 重建 sb3 mutation（proccode/argumentids）
+  const restoreProcMetaInline=ocb=>{
+    const inp=ocb.inputs||{},men=ocb.menus||{};
+    const name=menuValueString(inp.NAME!==undefined?inp.NAME:men.NAME)||'我的积木';
+    const names=[],types=[];
+    for(let i=1;i<=16;i++){ const p=inp['P'+i],t=inp['T'+i]; if(p===undefined)break;
+      names.push(menuValueString(p)); types.push(String(t===undefined?'n':menuValueString(t)).toLowerCase().charAt(0)==='b'?'b':'n'); }
+    const args=names.map((n,i)=>'%'+types[i]).join(' ');
+    const proccode=args?(name+' '+args):name;
+    const argumentids=names.map((_,i)=>'arg_'+toHex32(name+'-'+i).slice(0,10));
+    const mutation={tagName:'mutation',children:[],proccode,argumentids:clone(argumentids),argumentnames:clone(names),argumentdefaults:names.map(()=>''),warp:'false'};
+    return {name,names,types,proccode,argumentids,mutation};
+  };
   const ocbScriptsToSb3Blocks=scripts=>{
     const out={};
     if(!Array.isArray(scripts)) return out;
@@ -2236,14 +2254,34 @@ window.convertToGandiSb3 = convertToGandiSb3;
         const hasButton=(ocb.menus&&ocb.menus.BUTTON!==undefined)||(ocb.inputs&&ocb.inputs.BUTTON!==undefined);
         opcode=hasButton?'tw_getButtonIsDown':'sensing_mousedown';
       }
+      // func_arg 两 opcode 都映射到 func_arg：默认 string_number，带 TYPE=b 才 boolean
+      if(ocb.opcode==='func_arg'){
+        const t=String((ocb.menus&&(ocb.menus.TYPE||ocb.menus.T))||(ocb.inputs&&ocb.inputs.TYPE)||'').toLowerCase();
+        opcode=(t==='b'||t==='boolean')?'argument_reporter_boolean':'argument_reporter_string_number';
+      }
       const shadowField=SB3_SHADOW_FIELDS[opcode];
       const block={id,opcode,parent:parentId||null,next:null,shadow:!!shadowField,topLevel:false,inputs:{},fields:{}};
       if(hat){ for(const f of Object.keys(hat.fields||{})) block.fields[f]=clone(hat.fields[f]);
         for(const k of Object.keys(hat.extraInputs||{})) block.inputs[k]=clone(hat.extraInputs[k]); }
+      // 自制积木：定义块补 mutation+procedures_prototype；调用块补 mutation
+      const consumed=new Set(); let procMeta=null;
+      if(!hat&&ocb.opcode==='func_define'){
+        procMeta=restoreProcMetaInline(ocb);
+        block.mutation=clone(procMeta.mutation);
+        const pid=freshId('proto');
+        out[pid]=sanitizeSb3Block({id:pid,opcode:'procedures_prototype',parent:id,next:null,shadow:true,topLevel:false,inputs:{},fields:{},
+          mutation:{tagName:'mutation',children:[],proccode:procMeta.proccode,argumentids:clone(procMeta.argumentids),argumentnames:clone(procMeta.names),argumentdefaults:procMeta.names.map(()=>''),warp:'false'}});
+        block.inputs.custom_block=[1,pid]; consumed.add('NAME');
+      } else if(!hat&&ocb.opcode==='func_call'){
+        procMeta=restoreProcMetaInline(ocb);
+        block.mutation={tagName:'mutation',children:[],proccode:procMeta.proccode,argumentids:clone(procMeta.argumentids),warp:'false'};
+        consumed.add('NAME');
+      }
       if(!hat){
         const dropdown=SB3_DROPDOWN[opcode]||{};
         const varField=SB3_VAR_FIELDS[opcode]||null;
         for(const mk of Object.keys(ocb.menus||{})){
+          if(consumed.has(mk)) continue;
           const val=ocb.menus[mk];
           // 颜色块：值在 field COLOUR（颜色预览框），不是文本 input
           if(shadowField&&mk===shadowField){ block.fields[shadowField]=[menuValueString(val),null]; continue; }
@@ -2264,14 +2302,22 @@ window.convertToGandiSb3 = convertToGandiSb3;
           }
         }
         for(const slot of Object.keys(ocb.inputs||{})){
+          if(consumed.has(slot)) continue;
           const val=ocb.inputs[slot], rule=dropdown[slot];
-          const name=rule&&rule.shadow?rule.input:revSlot(opcode,slot);
+          let name=rule&&rule.shadow?rule.input:revSlot(opcode,slot);
+          if(opcode==='procedures_call'&&procMeta&&/^V\d+$/.test(slot)){
+            const idx=Number(slot.slice(1)); if(procMeta.argumentids[idx]) name=procMeta.argumentids[idx];
+          }
+          if(opcode==='procedures_definition'&&/^[PT]\d+$/.test(slot)) continue;
           if(rule&&rule.shadow&&!looksLikeOcbBlock(val)){
             const raw=rule.translate?unmenuVal(rule.translate,menuValueString(val)):menuValueString(val);
             block.inputs[name]=[1,addShadow(id,rule,raw)];
           } else if(looksLikeOcbBlock(val)){ const cid=convertOne(val,id); if(cid) block.inputs[name]=[1,cid]; }
           else if(Array.isArray(val)){ const norm=normalizeSb3InputInline(val); if(norm) block.inputs[name]=norm; }
-          else if(val!==null&&val!==undefined) block.inputs[name]=primitiveFromOcbScalar(val);
+          else if(val!==null&&val!==undefined){
+            const cs=SB3_COLOR_SLOT[opcode];
+            block.inputs[name]=primitiveFromOcbScalar(val,cs&&slot===cs?cs:null);
+          }
         }
       }
       const subs=isPlainObj(ocb.substacks)?ocb.substacks:{};
@@ -2282,9 +2328,13 @@ window.convertToGandiSb3 = convertToGandiSb3;
         const on=FIELD_RENAME_REV[name]||name, val=ocb.fields[name];
         block.fields[on]=(on==='VARIABLE'||on==='LIST')?[menuValueString(val),'']:[unmenuVal(name,menuValueString(val)),null];
       }
+      // 面向方向：sb3 标准是 input DIRECTION（OCB 存 DEG/DEGREES），名字错→参数框空白
       if(opcode==='motion_pointindirection'){
         const dk=block.inputs.DEGREES?'DEGREES':(block.inputs.DEG?'DEG':null);
-        if(dk){ const p=block.inputs[dk][1]; if(Array.isArray(p)&&p[0]===4) p[1]=String((Number(p[1])||0)+90); }
+        if(dk){ const p=block.inputs[dk][1];
+          if(Array.isArray(p)&&p[0]===4) p[1]=String((Number(p[1])||0)+90);
+          if(dk!=='DIRECTION'){ block.inputs.DIRECTION=block.inputs[dk]; delete block.inputs[dk]; }
+        }
       }
       const clean=sanitizeSb3Block(block);
       if(clean) out[id]=clean;
