@@ -551,6 +551,160 @@ const SB3_FIELD_MENUS = {
     sound_seteffectto: {EFFECT: 'EFFECT'}
 };
 
+/**
+ * sb3 下拉菜单还原表（OCB → sb3）——严格按官方 convert-core.js 的
+ * MENU_FIELDS / MENU_INPUTS / FIELD_RENAME 逆向。
+ *
+ * OCB 原生包把 sb3 的下拉摊平成 menus（中文值）或 inputs（字符串值）；直接写回
+ * sb3 会渲染成「文本框」而非下拉框（用户报的「按下某键显示成字符」就是这个）。
+ * 这里把每个下拉还原成它在 sb3 里的真实形态：
+ *   - shadow   ：sb3 用 [1, shadowId]，shadow 块 opcode + 一个 field
+ *   - field    ：sb3 直接写在 block.fields[name]
+ *   - varField ：变量/列表 field，值为 [name, id]（见 SB3_VAR_FIELDS）
+ *
+ * 键是转换后的 sb3 opcode；每条的 k 是 OCB 侧的菜单键 / 槽名。
+ * translate 指定菜单值反翻译表（中文→英文）。
+ */
+const SB3_DROPDOWN = {
+    // ---- shadow 块下拉（渲染为下拉框，不是文本框）----
+    sensing_keypressed: {
+        KEY: {shadow: 'sensing_keyoptions', input: 'KEY_OPTION', field: 'KEY_OPTION', translate: 'KEY'},
+        KEY_OPTION: {shadow: 'sensing_keyoptions', input: 'KEY_OPTION', field: 'KEY_OPTION', translate: 'KEY'}
+    },
+    sensing_touchingobject: {
+        WHAT: {shadow: 'sensing_touchingobjectmenu', input: 'TOUCHINGOBJECTMENU', field: 'TOUCHINGOBJECTMENU', translate: 'WHAT'},
+        TOUCHINGOBJECTMENU: {shadow: 'sensing_touchingobjectmenu', input: 'TOUCHINGOBJECTMENU', field: 'TOUCHINGOBJECTMENU', translate: 'WHAT'}
+    },
+    sensing_distanceto: {
+        DISTANCETOMENU: {shadow: 'sensing_distancetomenu', input: 'DISTANCETOMENU', field: 'DISTANCETOMENU', translate: 'DISTANCETOMENU'}
+    },
+    motion_goto: {
+        TO: {shadow: 'motion_goto_menu', input: 'TO', field: 'TO', translate: 'TO'}
+    },
+    motion_glideto: {
+        TO: {shadow: 'motion_glidetomenu', input: 'TO', field: 'TO', translate: 'TO'}
+    },
+    motion_pointtowards: {
+        TOWARDS: {shadow: 'motion_pointtowards_menu', input: 'TOWARDS', field: 'TOWARDS', translate: 'TOWARDS'}
+    },
+    looks_switchcostumeto: {
+        COSTUME: {shadow: 'looks_costume', input: 'COSTUME', field: 'COSTUME'}
+    },
+    control_create_clone_of: {
+        CLONE_OPTION: {shadow: 'control_create_clone_of_menu', input: 'CLONE_OPTION', field: 'CLONE_OPTION', translate: 'CLONE_OPTION'}
+    },
+    sound_play: {
+        ADDR: {shadow: 'sound_sounds_menu', input: 'SOUND_MENU', field: 'SOUND_MENU'},
+        SOUND_MENU: {shadow: 'sound_sounds_menu', input: 'SOUND_MENU', field: 'SOUND_MENU'}
+    },
+    event_broadcast: {
+        BROADCAST_OPTION: {shadow: 'event_broadcast_menu', input: 'BROADCAST_OPTION', field: 'BROADCAST_OPTION'}
+    },
+    sensing_of: {
+        OBJECT: {shadow: 'sensing_of_object_menu', input: 'OBJECT', field: 'OBJECT'},
+        PROPERTY: {field: 'PROPERTY', translate: 'PROPERTY'}
+    },
+    // ---- field 下拉 ----
+    operator_mathop: {FUNC: {field: 'OPERATOR', translate: 'FUNC'}, OPERATOR: {field: 'OPERATOR', translate: 'FUNC'}},
+    sensing_current: {WHAT: {field: 'CURRENTMENU', translate: 'WHAT'}, CURRENTMENU: {field: 'CURRENTMENU', translate: 'WHAT'}},
+    event_whenbroadcastreceived: {BROADCAST_OPTION: {field: 'BROADCAST_OPTION'}},
+    control_stop: {STOP_OPTION: {field: 'STOP_OPTION'}},
+    looks_gotofrontback: {FRONT_BACK: {field: 'FRONT_BACK'}},
+    looks_goforwardbackwardlayers: {FORWARD_BACKWARD: {field: 'FORWARD_BACKWARD'}},
+    looks_costumenumbername: {NUMBER_NAME: {field: 'NUMBER_NAME'}},
+    looks_backdropnumbername: {NUMBER_NAME: {field: 'NUMBER_NAME'}},
+    motion_setrotationstyle: {STYLE: {field: 'STYLE'}},
+    looks_changeeffectby: {EFFECT: {field: 'EFFECT'}},
+    looks_seteffectto: {EFFECT: {field: 'EFFECT'}},
+    sound_changeeffectby: {EFFECT: {field: 'EFFECT'}},
+    sound_seteffectto: {EFFECT: {field: 'EFFECT'}},
+    // 老帽子 field（兼容老包；官方新包会 rewrite 成 event_whencondition）
+    event_whenkeypressed: {KEY_OPTION: {field: 'KEY_OPTION', translate: 'KEY_OPTION'}, KEY: {field: 'KEY_OPTION', translate: 'KEY'}},
+    event_whengreaterthan: {WHENGREATERTHAN: {field: 'WHENGREATERTHAN', translate: 'WHENGREATERTHAN'}},
+    event_whenbackdropswitchesto: {BACKDROP: {field: 'BACKDROP'}}
+};
+
+/** 变量/列表 field：OCB 把这些 field 统一存进 menus.NAME，还原时按 sb3 opcode 判定字段名 */
+const SB3_VAR_FIELDS = {
+    data_variable: 'VARIABLE', data_setvariableto: 'VARIABLE', data_changevariableby: 'VARIABLE',
+    data_showvariable: 'VARIABLE', data_hidevariable: 'VARIABLE',
+    data_addtolist: 'LIST', data_deleteoflist: 'LIST', data_deletealloflist: 'LIST',
+    data_insertatlist: 'LIST', data_replaceitemoflist: 'LIST', data_itemoflist: 'LIST',
+    data_itemnumoflist: 'LIST', data_lengthoflist: 'LIST', data_listcontainsitem: 'LIST',
+    data_listcontents: 'LIST',
+    argument_reporter_string_number: 'VALUE', argument_reporter_boolean: 'VALUE'
+};
+
+/** 菜单值 → 字符串（OCB 里偶尔是 {text,value} 对象或数组，不能变成 "[object Object]"） */
+const menuValueString = v => {
+    if (v && typeof v === 'object') {
+        if (Array.isArray(v)) return menuValueString(v[0]);
+        if ('value' in v) return String(v.value == null ? '' : v.value);
+        if ('text' in v) return String(v.text == null ? '' : v.text);
+        return '';
+    }
+    return v == null ? '' : String(v);
+};
+
+/** OCB 标量 → sb3 input [1, primitive]（数字字符串用 4，其余用 10） */
+const primitiveFromOcbScalar = v => {
+    if (Array.isArray(v)) {
+        if (v[0] === 1 || v[0] === 2 || v[0] === 3) return normalizeSb3Input(v);
+        if (SB3_PRIMITIVE_TYPES.indexOf(v[0]) !== -1) return [1, clone(v)];
+        return [1, ocbScalarToSb3Primitive(menuValueString(v))];
+    }
+    const s = menuValueString(v);
+    if (s !== '' && isFinite(Number(s))) return [1, [4, s]];
+    return [1, [10, s]];
+};
+
+/**
+ * 官方 convert-core.js 的 rewriteEventHat 把四个 sb3 老帽子改写成
+ * event_whencondition + COND 嵌套块。这里按官方规则逆向还原，否则
+ * event_whencondition 在 sb3 里没有对应 opcode → 积木缺失（灰块/消失）。
+ * @returns {{opcode, fields, extraInputs}|null} 可还原结果；null 表示不是可还原的 whencondition
+ */
+const restoreEventHat = ocb => {
+    if (ocb.opcode !== 'event_whencondition') return null;
+    const cond = looksLikeOcbBlock((ocb.inputs || {}).COND) ? ocb.inputs.COND : null;
+    if (!cond) return null;
+    const cm = cond.menus || {}, ci = cond.inputs || {};
+    // 当 <按下 [KEY] 键?> → event_whenkeypressed
+    if (cond.opcode === 'sensing_key') {
+        const keyRaw = cm.KEY !== undefined ? cm.KEY : ci.KEY;
+        const key = untranslateMenuValue('KEY', menuValueString(keyRaw));
+        if (!key || key === 'any' || key === '任意') return null;
+        return {opcode: 'event_whenkeypressed', fields: {KEY_OPTION: [key, null]}, extraInputs: {}};
+    }
+    // 当 <<自己> 被点击?> → event_whenthisspriteclicked
+    if (cond.opcode === 'sensing_clicked') {
+        return {opcode: 'event_whenthisspriteclicked', fields: {}, extraInputs: {}};
+    }
+    // 当 <[响度/计时器]> (n) → event_whengreaterthan
+    if (cond.opcode === 'operator_gt') {
+        const src = looksLikeOcbBlock(ci.A) ? ci.A : null;
+        let what = null;
+        if (cm.WHENGREATERTHAN !== undefined) what = untranslateMenuValue('WHENGREATERTHAN', menuValueString(cm.WHENGREATERTHAN));
+        else if (src) {
+            if (src.opcode === 'sensing_loudness' || src.opcode === 'sensing_loudness_value') what = 'LOUDNESS';
+            else if (src.opcode === 'sensing_timer') what = 'TIMER';
+        }
+        if (!what) return null;
+        const value = primitiveFromOcbScalar(ci.B);
+        return {opcode: 'event_whengreaterthan', fields: {WHENGREATERTHAN: [what, null]}, extraInputs: value ? {VALUE: value} : {}};
+    }
+    // 当背景换成 (x)：COND = operator_eq{A:sensing_of{...}, B:backdrop}
+    if (cond.opcode === 'operator_eq') {
+        const of = looksLikeOcbBlock(ci.A) ? ci.A : null;
+        if (of && of.opcode === 'sensing_of') {
+            const backdrop = menuValueString(ci.B);
+            if (!backdrop) return null;
+            return {opcode: 'event_whenbackdropswitchesto', fields: {BACKDROP: [backdrop, null]}, extraInputs: {}};
+        }
+    }
+    return null;
+};
+
 const ocbScriptsToSb3Blocks = (scripts) => {
     const out = {};
     if (!Array.isArray(scripts)) return out;
@@ -563,12 +717,20 @@ const ocbScriptsToSb3Blocks = (scripts) => {
         for (const ocb of (Array.isArray(ocbBlocks) ? ocbBlocks : [])) {
             if (!looksLikeOcbBlock(ocb)) continue;
             const id = (typeof ocb.id === 'string' && ocb.id) || freshId('b');
+
+            // 官方 rewriteEventHat 的四个老帽子被改写为 event_whencondition，
+            // 先按 COND 子块逆向还原成 sb3 原生帽子 opcode（否则积木缺失成灰块）。
+            const hat = restoreEventHat(ocb);
+
             // control_if 在 OCB 里同时表示单分支 if 和 if-else（靠 SUB2 区分），
-            // 不能直接用 RENAME_REV（正向表里 control_if_else→control_if 会误伤），
-            // 保留原名，稍后按 SUBSTACK2 是否存在决定。
-            let opcode = ocb.opcode === 'control_if'
+            // 不能直接用 RENAME_REV（正向表里 control_if_else→control_if 会误伤）。
+            let opcode = hat ? hat.opcode : (ocb.opcode === 'control_if'
                 ? 'control_if'
-                : (RENAME_REV[ocb.opcode] || ocb.opcode);
+                : (RENAME_REV[ocb.opcode] || ocb.opcode));
+            // 正向表里 sound_play / sound_playuntildone 都映射到 audio_play，
+            // invert 后 RENAME_REV['audio_play'] 落在后者；OCB 的 audio_play 带 SEC 参数，
+            // 逆向按普通播放 sound_play 处理（「等待播完」语义官方就没保留）。
+            if (ocb.opcode === 'audio_play' && opcode === 'sound_playuntildone') opcode = 'sound_play';
             const block = {
                 id,
                 opcode,
@@ -579,23 +741,87 @@ const ocbScriptsToSb3Blocks = (scripts) => {
                 inputs: {},
                 fields: {}
             };
+            // 还原出的帽子字段 / 输入（如 KEY_OPTION field、WHENGREATERTHAN + VALUE）
+            if (hat) {
+                for (const f of Object.keys(hat.fields || {})) block.fields[f] = clone(hat.fields[f]);
+                for (const k of Object.keys(hat.extraInputs || {})) block.inputs[k] = clone(hat.extraInputs[k]);
+            }
 
-            // 普通输入：标量 → [1, primitive]；嵌套 block → 递归成 [1, childId]
-            for (const slot of Object.keys(ocb.inputs || {})) {
-                const name = reverseSlotName(opcode, slot);
-                const val = ocb.inputs[slot];
-                if (looksLikeOcbBlock(val)) {
-                    const childId = convertOneBlock(val, id);
-                    if (childId) block.inputs[name] = [1, childId];
-                } else if (Array.isArray(val)) {
-                    const norm = normalizeSb3Input(val);
-                    if (norm) block.inputs[name] = norm;
-                } else if (val !== null && val !== undefined) {
-                    block.inputs[name] = [1, ocbScalarToSb3Primitive(val)];
+            // 记录已被菜单/shadow 逻辑消费的槽，避免普通输入重复写入。
+            const consumedInputs = new Set();
+
+            if (!hat) {
+                // ---- 菜单（menus）→ sb3 的 shadow input / field / 变量 field ----
+                const dropdown = SB3_DROPDOWN[opcode] || {};
+                const varField = SB3_VAR_FIELDS[opcode] || null;
+                for (const menuKey of Object.keys(ocb.menus || {})) {
+                    const val = ocb.menus[menuKey];
+                    const rule = dropdown[menuKey];
+                    if (rule && rule.shadow) {
+                        // 下拉框：生成 sb3 shadow 块（如 sensing_keyoptions），
+                        // 主块 input 写成 [1, shadowId]，而不是文本 primitive。
+                        const raw = rule.translate
+                            ? untranslateMenuValue(rule.translate, menuValueString(val))
+                            : menuValueString(val);
+                        const shadowId = freshId('shadow');
+                        out[shadowId] = sanitizeSb3Block({
+                            id: shadowId, opcode: rule.shadow, parent: id, next: null,
+                            shadow: true, topLevel: false, inputs: {},
+                            fields: {[rule.field]: [raw, null]}
+                        });
+                        block.inputs[rule.input] = [1, shadowId];
+                    } else if (rule && rule.field) {
+                        const raw = rule.translate
+                            ? untranslateMenuValue(rule.translate, menuValueString(val))
+                            : menuValueString(val);
+                        block.fields[rule.field] = [raw, null];
+                    } else if (varField && (menuKey === 'NAME' || menuKey === varField || menuKey === 'VARIABLE' || menuKey === 'LIST')) {
+                        // 变量 / 列表取值：OCB 存 menus.NAME=名字，sb3 是 field [名字, id]
+                        block.fields[varField] = [menuValueString(val), ''];
+                    } else {
+                        // 兜底：老逻辑（SB3_FIELD_MENUS 或普通 input）
+                        const raw = untranslateMenuValue(menuKey, menuValueString(val));
+                        const fieldMenus = SB3_FIELD_MENUS[opcode] || {};
+                        if (Object.prototype.hasOwnProperty.call(fieldMenus, menuKey)) {
+                            block.fields[fieldMenus[menuKey]] = [String(raw), null];
+                        } else {
+                            block.inputs[reverseMenuInput(opcode, menuKey)] = [1, ocbScalarToSb3Primitive(raw)];
+                        }
+                    }
+                }
+
+                // ---- 普通输入：标量 → [1, primitive]；嵌套 block → 递归成 [1, childId] ----
+                // 官方把「通过 MENU_FIELDS 取值的下拉」也放进了 inputs（如 sound_play 的 ADDR、event_broadcast 的 BROADCAST_OPTION），
+                // 这些槽在 SB3_DROPDOWN 里定义了 shadow，也要还原成 shadow 块。
+                for (const slot of Object.keys(ocb.inputs || {})) {
+                    const val = ocb.inputs[slot];
+                    const rule = dropdown[slot];
+                    const name = rule && rule.shadow ? rule.input : reverseSlotName(opcode, slot);
+                    if (rule && rule.shadow && !looksLikeOcbBlock(val)) {
+                        const raw = rule.translate
+                            ? untranslateMenuValue(rule.translate, menuValueString(val))
+                            : menuValueString(val);
+                        const shadowId = freshId('shadow');
+                        out[shadowId] = sanitizeSb3Block({
+                            id: shadowId, opcode: rule.shadow, parent: id, next: null,
+                            shadow: true, topLevel: false, inputs: {},
+                            fields: {[rule.field]: [raw, null]}
+                        });
+                        block.inputs[name] = [1, shadowId];
+                        consumedInputs.add(slot);
+                    } else if (looksLikeOcbBlock(val)) {
+                        const childId = convertOneBlock(val, id);
+                        if (childId) block.inputs[name] = [1, childId];
+                    } else if (Array.isArray(val)) {
+                        const norm = normalizeSb3Input(val);
+                        if (norm) block.inputs[name] = norm;
+                    } else if (val !== null && val !== undefined) {
+                        block.inputs[name] = primitiveFromOcbScalar(val);
+                    }
                 }
             }
 
-            // 子堆栈：SUB / SUB2 → SUBSTACK / SUBSTACK2（递归成子链）
+            // ---- 子堆栈：SUB / SUB2 → SUBSTACK / SUBSTACK2（递归成子链）----
             const subs = isPlainObject(ocb.substacks) ? ocb.substacks : {};
             if (Array.isArray(subs.SUB) && subs.SUB.length) {
                 const childId = convertChain(subs.SUB, id);
@@ -610,31 +836,18 @@ const ocbScriptsToSb3Blocks = (scripts) => {
                 block.opcode = opcode;
             }
 
-            // 菜单：field 下拉（如 event_whenkeypressed.KEY_OPTION）必须写 fields，
-            // 否则会渲染成可编辑文本框；其余走 input（shadow 菜单块场景）。
-            const fieldMenus = SB3_FIELD_MENUS[opcode] || {};
-            for (const menuKey of Object.keys(ocb.menus || {})) {
-                const raw = untranslateMenuValue(menuKey, ocb.menus[menuKey]);
-                if (Object.prototype.hasOwnProperty.call(fieldMenus, menuKey)) {
-                    block.fields[fieldMenus[menuKey]] = [String(raw), null];
-                } else {
-                    const inputName = reverseMenuInput(opcode, menuKey);
-                    block.inputs[inputName] = [1, ocbScalarToSb3Primitive(raw)];
-                }
-            }
-
-            // 字段：字段名反向 + 值反翻译（VARIABLE/LIST 用名字，id 留空）
+            // ---- 直接携带 fields 的 OCB 块（少见的包）----
             for (const name of Object.keys(ocb.fields || {})) {
                 const oldName = FIELD_RENAME_REV[name] || name;
                 const val = ocb.fields[name];
                 if (oldName === 'VARIABLE' || oldName === 'LIST') {
-                    block.fields[oldName] = [String(val), ''];
+                    block.fields[oldName] = [menuValueString(val), ''];
                 } else {
-                    block.fields[oldName] = [untranslateMenuValue(name, val), null];
+                    block.fields[oldName] = [untranslateMenuValue(name, menuValueString(val)), null];
                 }
             }
 
-            // 方向角逆平移（OCB 0=右，sb3 90=右）
+            // ---- 方向角逆平移（OCB 0=右，sb3 90=右）----
             if (opcode === 'motion_pointindirection') {
                 const dirKey = block.inputs.DEGREES ? 'DEGREES' : (block.inputs.DEG ? 'DEG' : null);
                 if (dirKey) {

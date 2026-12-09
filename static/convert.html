@@ -2116,6 +2116,74 @@ window.convertToGandiSb3 = convertToGandiSb3;
     looks_changeeffectby:{EFFECT:'EFFECT'},looks_seteffectto:{EFFECT:'EFFECT'},
     sound_changeeffectby:{EFFECT:'EFFECT'},sound_seteffectto:{EFFECT:'EFFECT'}
   };
+  // sb3 下拉菜单还原表（OCB → sb3）——严格按官方 convert-core.js 逆向。
+  const SB3_DROPDOWN={
+    sensing_keypressed:{KEY:{shadow:'sensing_keyoptions',input:'KEY_OPTION',field:'KEY_OPTION',translate:'KEY'},KEY_OPTION:{shadow:'sensing_keyoptions',input:'KEY_OPTION',field:'KEY_OPTION',translate:'KEY'}},
+    sensing_touchingobject:{WHAT:{shadow:'sensing_touchingobjectmenu',input:'TOUCHINGOBJECTMENU',field:'TOUCHINGOBJECTMENU',translate:'WHAT'},TOUCHINGOBJECTMENU:{shadow:'sensing_touchingobjectmenu',input:'TOUCHINGOBJECTMENU',field:'TOUCHINGOBJECTMENU',translate:'WHAT'}},
+    sensing_distanceto:{DISTANCETOMENU:{shadow:'sensing_distancetomenu',input:'DISTANCETOMENU',field:'DISTANCETOMENU',translate:'DISTANCETOMENU'}},
+    motion_goto:{TO:{shadow:'motion_goto_menu',input:'TO',field:'TO',translate:'TO'}},
+    motion_glideto:{TO:{shadow:'motion_glidetomenu',input:'TO',field:'TO',translate:'TO'}},
+    motion_pointtowards:{TOWARDS:{shadow:'motion_pointtowards_menu',input:'TOWARDS',field:'TOWARDS',translate:'TOWARDS'}},
+    looks_switchcostumeto:{COSTUME:{shadow:'looks_costume',input:'COSTUME',field:'COSTUME'}},
+    control_create_clone_of:{CLONE_OPTION:{shadow:'control_create_clone_of_menu',input:'CLONE_OPTION',field:'CLONE_OPTION',translate:'CLONE_OPTION'}},
+    sound_play:{ADDR:{shadow:'sound_sounds_menu',input:'SOUND_MENU',field:'SOUND_MENU'},SOUND_MENU:{shadow:'sound_sounds_menu',input:'SOUND_MENU',field:'SOUND_MENU'}},
+    event_broadcast:{BROADCAST_OPTION:{shadow:'event_broadcast_menu',input:'BROADCAST_OPTION',field:'BROADCAST_OPTION'}},
+    sensing_of:{OBJECT:{shadow:'sensing_of_object_menu',input:'OBJECT',field:'OBJECT'},PROPERTY:{field:'PROPERTY',translate:'PROPERTY'}},
+    operator_mathop:{FUNC:{field:'OPERATOR',translate:'FUNC'},OPERATOR:{field:'OPERATOR',translate:'FUNC'}},
+    sensing_current:{WHAT:{field:'CURRENTMENU',translate:'WHAT'},CURRENTMENU:{field:'CURRENTMENU',translate:'WHAT'}},
+    event_whenbroadcastreceived:{BROADCAST_OPTION:{field:'BROADCAST_OPTION'}},
+    control_stop:{STOP_OPTION:{field:'STOP_OPTION'}},
+    looks_gotofrontback:{FRONT_BACK:{field:'FRONT_BACK'}},
+    looks_goforwardbackwardlayers:{FORWARD_BACKWARD:{field:'FORWARD_BACKWARD'}},
+    looks_costumenumbername:{NUMBER_NAME:{field:'NUMBER_NAME'}},looks_backdropnumbername:{NUMBER_NAME:{field:'NUMBER_NAME'}},
+    motion_setrotationstyle:{STYLE:{field:'STYLE'}},
+    looks_changeeffectby:{EFFECT:{field:'EFFECT'}},looks_seteffectto:{EFFECT:{field:'EFFECT'}},
+    sound_changeeffectby:{EFFECT:{field:'EFFECT'}},sound_seteffectto:{EFFECT:{field:'EFFECT'}},
+    event_whenkeypressed:{KEY_OPTION:{field:'KEY_OPTION',translate:'KEY_OPTION'},KEY:{field:'KEY_OPTION',translate:'KEY'}},
+    event_whengreaterthan:{WHENGREATERTHAN:{field:'WHENGREATERTHAN',translate:'WHENGREATERTHAN'}},
+    event_whenbackdropswitchesto:{BACKDROP:{field:'BACKDROP'}}
+  };
+  const SB3_VAR_FIELDS={data_variable:'VARIABLE',data_setvariableto:'VARIABLE',data_changevariableby:'VARIABLE',data_showvariable:'VARIABLE',data_hidevariable:'VARIABLE',
+    data_addtolist:'LIST',data_deleteoflist:'LIST',data_deletealloflist:'LIST',data_insertatlist:'LIST',data_replaceitemoflist:'LIST',data_itemoflist:'LIST',data_itemnumoflist:'LIST',data_lengthoflist:'LIST',data_listcontainsitem:'LIST',data_listcontents:'LIST',
+    argument_reporter_string_number:'VALUE',argument_reporter_boolean:'VALUE'};
+  const menuValueString=v=>{
+    if(v&&typeof v==='object'){ if(Array.isArray(v))return menuValueString(v[0]);
+      if('value' in v)return String(v.value==null?'':v.value); if('text' in v)return String(v.text==null?'':v.text); return ''; }
+    return v==null?'':String(v);
+  };
+  const primitiveFromOcbScalar=v=>{
+    if(Array.isArray(v)){ if(v[0]===1||v[0]===2||v[0]===3)return normalizeSb3InputInline(v);
+      if([4,5,6,7,8,9,10,11,12,13].indexOf(v[0])!==-1)return [1,clone(v)];
+      return [1,ocbPrim(menuValueString(v))]; }
+    const s=menuValueString(v); if(s!==''&&isFinite(Number(s)))return [1,[4,s]]; return [1,[10,s]];
+  };
+  const restoreEventHat=ocb=>{
+    if(ocb.opcode!=='event_whencondition')return null;
+    const cond=looksLikeOcbBlock((ocb.inputs||{}).COND)?ocb.inputs.COND:null;
+    if(!cond)return null;
+    const cm=cond.menus||{},ci=cond.inputs||{};
+    if(cond.opcode==='sensing_key'){
+      const keyRaw=cm.KEY!==undefined?cm.KEY:ci.KEY;
+      const key=unmenuVal('KEY',menuValueString(keyRaw));
+      if(!key||key==='any'||key==='任意')return null;
+      return {opcode:'event_whenkeypressed',fields:{KEY_OPTION:[key,null]},extraInputs:{}};
+    }
+    if(cond.opcode==='sensing_clicked')return {opcode:'event_whenthisspriteclicked',fields:{},extraInputs:{}};
+    if(cond.opcode==='operator_gt'){
+      const src=looksLikeOcbBlock(ci.A)?ci.A:null; let what=null;
+      if(cm.WHENGREATERTHAN!==undefined)what=unmenuVal('WHENGREATERTHAN',menuValueString(cm.WHENGREATERTHAN));
+      else if(src){ if(src.opcode==='sensing_loudness'||src.opcode==='sensing_loudness_value')what='LOUDNESS'; else if(src.opcode==='sensing_timer')what='TIMER'; }
+      if(!what)return null;
+      const value=primitiveFromOcbScalar(ci.B);
+      return {opcode:'event_whengreaterthan',fields:{WHENGREATERTHAN:[what,null]},extraInputs:value?{VALUE:value}:{}};
+    }
+    if(cond.opcode==='operator_eq'){
+      const of=looksLikeOcbBlock(ci.A)?ci.A:null;
+      if(of&&of.opcode==='sensing_of'){ const backdrop=menuValueString(ci.B);
+        if(!backdrop)return null; return {opcode:'event_whenbackdropswitchesto',fields:{BACKDROP:[backdrop,null]},extraInputs:{}}; }
+    }
+    return null;
+  };
   const ocbPrim=val=>(typeof val==='number'&&isFinite(val))?[4,String(val)]:[10,String(val==null?'':val)];
   const extractOcbScripts=doc=>{
     if(!doc) return null;
@@ -2126,33 +2194,75 @@ window.convertToGandiSb3 = convertToGandiSb3;
     if(native(doc.scripts)) return doc.scripts;
     return null;
   };
+  function normalizeSb3InputInline(v){
+    if(!Array.isArray(v)||(v[0]!==1&&v[0]!==2&&v[0]!==3)) return null;
+    const o=[v[0]];
+    for(let i=1;i<v.length;i++){ const it=v[i];
+      if(typeof it==='string'||it===null) o.push(it);
+      else if(Array.isArray(it)&&[4,5,6,7,8,9,10,11,12,13].indexOf(it[0])!==-1) o.push(clone(it));
+      else if(typeof it==='number'&&isFinite(it)) o.push([4,String(it)]);
+      else if(typeof it==='boolean') o.push([10,String(it)]);
+      else return null;
+    }
+    return o;
+  }
   const ocbScriptsToSb3Blocks=scripts=>{
     const out={};
     if(!Array.isArray(scripts)) return out;
     const freshId=p=>p+'_'+toHex32(p+'-'+Math.random()+'-'+Object.keys(out).length).slice(0,12);
+    const revSlot=(op,s)=>{ const m=INPUT_RENAME[op]||{}; for(const k of Object.keys(m)) if(m[k]===s) return k; return s; };
+    const revMenu=(op,k)=>{ const m=MENU_INPUTS[op]||{}; for(const x of Object.keys(m)) if(m[x]===k) return x; return k; };
+    const addShadow=(id,rule,raw)=>{
+      const sid=freshId('shadow');
+      out[sid]=sanitizeSb3Block({id:sid,opcode:rule.shadow,parent:id,next:null,shadow:true,topLevel:false,inputs:{},fields:{[rule.field]:[raw,null]}});
+      return sid;
+    };
     const convertOne=(ocb,parentId)=>{
       const id=(typeof ocb.id==='string'&&ocb.id)||freshId('b');
-      let opcode=ocb.opcode==='control_if'?'control_if':(RENAME_REV[ocb.opcode]||ocb.opcode);
+      const hat=restoreEventHat(ocb);
+      let opcode=hat?hat.opcode:(ocb.opcode==='control_if'?'control_if':(RENAME_REV[ocb.opcode]||ocb.opcode));
+      if(ocb.opcode==='audio_play'&&opcode==='sound_playuntildone')opcode='sound_play';
       const block={id,opcode,parent:parentId||null,next:null,shadow:false,topLevel:false,inputs:{},fields:{}};
-      for(const slot of Object.keys(ocb.inputs||{})){
-        const name=revSlot(opcode,slot), val=ocb.inputs[slot];
-        if(looksLikeOcbBlock(val)){ const cid=convertOne(val,id); if(cid) block.inputs[name]=[1,cid]; }
-        else if(Array.isArray(val)){ const norm=normalizeSb3InputInline(val); if(norm) block.inputs[name]=norm; }
-        else if(val!==null&&val!==undefined) block.inputs[name]=[1,ocbPrim(val)];
+      if(hat){ for(const f of Object.keys(hat.fields||{})) block.fields[f]=clone(hat.fields[f]);
+        for(const k of Object.keys(hat.extraInputs||{})) block.inputs[k]=clone(hat.extraInputs[k]); }
+      if(!hat){
+        const dropdown=SB3_DROPDOWN[opcode]||{};
+        const varField=SB3_VAR_FIELDS[opcode]||null;
+        for(const mk of Object.keys(ocb.menus||{})){
+          const val=ocb.menus[mk], rule=dropdown[mk];
+          if(rule&&rule.shadow){
+            const raw=rule.translate?unmenuVal(rule.translate,menuValueString(val)):menuValueString(val);
+            block.inputs[rule.input]=[1,addShadow(id,rule,raw)];
+          } else if(rule&&rule.field){
+            const raw=rule.translate?unmenuVal(rule.translate,menuValueString(val)):menuValueString(val);
+            block.fields[rule.field]=[raw,null];
+          } else if(varField&&(mk==='NAME'||mk===varField||mk==='VARIABLE'||mk==='LIST')){
+            block.fields[varField]=[menuValueString(val),''];
+          } else {
+            const raw=unmenuVal(mk,menuValueString(val));
+            const fieldMenus=SB3_FIELD_MENUS[opcode]||{};
+            if(Object.prototype.hasOwnProperty.call(fieldMenus,mk)) block.fields[fieldMenus[mk]]=[String(raw),null];
+            else { const name=revMenu(opcode,mk); block.inputs[name]=[1,ocbPrim(raw)]; }
+          }
+        }
+        for(const slot of Object.keys(ocb.inputs||{})){
+          const val=ocb.inputs[slot], rule=dropdown[slot];
+          const name=rule&&rule.shadow?rule.input:revSlot(opcode,slot);
+          if(rule&&rule.shadow&&!looksLikeOcbBlock(val)){
+            const raw=rule.translate?unmenuVal(rule.translate,menuValueString(val)):menuValueString(val);
+            block.inputs[name]=[1,addShadow(id,rule,raw)];
+          } else if(looksLikeOcbBlock(val)){ const cid=convertOne(val,id); if(cid) block.inputs[name]=[1,cid]; }
+          else if(Array.isArray(val)){ const norm=normalizeSb3InputInline(val); if(norm) block.inputs[name]=norm; }
+          else if(val!==null&&val!==undefined) block.inputs[name]=primitiveFromOcbScalar(val);
+        }
       }
       const subs=isPlainObj(ocb.substacks)?ocb.substacks:{};
       if(Array.isArray(subs.SUB)&&subs.SUB.length){ const cid=convertChain(subs.SUB,id); if(cid) block.inputs.SUBSTACK=[2,cid]; }
       if(Array.isArray(subs.SUB2)&&subs.SUB2.length){ const cid=convertChain(subs.SUB2,id); if(cid) block.inputs.SUBSTACK2=[2,cid]; }
       if(opcode==='control_if'&&block.inputs.SUBSTACK2){ opcode='control_if_else'; block.opcode=opcode; }
-      const fieldMenus=SB3_FIELD_MENUS[opcode]||{};
-      for(const mk of Object.keys(ocb.menus||{})){
-        const raw=unmenuVal(mk,ocb.menus[mk]);
-        if(Object.prototype.hasOwnProperty.call(fieldMenus,mk)) block.fields[fieldMenus[mk]]=[String(raw),null];
-        else { const name=revMenu(opcode,mk); block.inputs[name]=[1,ocbPrim(raw)]; }
-      }
       for(const name of Object.keys(ocb.fields||{})){
         const on=FIELD_RENAME_REV[name]||name, val=ocb.fields[name];
-        block.fields[on]=(on==='VARIABLE'||on==='LIST')?[String(val),'']:[unmenuVal(name,val),null];
+        block.fields[on]=(on==='VARIABLE'||on==='LIST')?[menuValueString(val),'']:[unmenuVal(name,menuValueString(val)),null];
       }
       if(opcode==='motion_pointindirection'){
         const dk=block.inputs.DEGREES?'DEGREES':(block.inputs.DEG?'DEG':null);
@@ -2174,19 +2284,6 @@ window.convertToGandiSb3 = convertToGandiSb3;
       }
       return head;
     };
-    // normalizeSb3Input 的内联等价（内联版没有独立函数）
-    function normalizeSb3InputInline(v){
-      if(!Array.isArray(v)||(v[0]!==1&&v[0]!==2&&v[0]!==3)) return null;
-      const o=[v[0]];
-      for(let i=1;i<v.length;i++){ const it=v[i];
-        if(typeof it==='string'||it===null) o.push(it);
-        else if(Array.isArray(it)&&[4,5,6,7,8,9,10,11,12,13].indexOf(it[0])!==-1) o.push(clone(it));
-        else if(typeof it==='number'&&isFinite(it)) o.push([4,String(it)]);
-        else if(typeof it==='boolean') o.push([10,String(it)]);
-        else return null;
-      }
-      return o;
-    }
     for(const script of scripts){
       if(!isPlainObj(script)) continue;
       const blocks=Array.isArray(script.blocks)?script.blocks:null;
