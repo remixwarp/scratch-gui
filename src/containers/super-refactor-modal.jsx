@@ -812,6 +812,41 @@ const messages = defineMessages({
         id: 'mw.superRefactor.rfd.legend.escape',
         defaultMessage: '自动连接；反斜杠转义 \\\\, \\\\: \\\\-',
         description: 'Legend: automatic connection and escaping'
+    },
+    fractchApplyTargetTitle: {
+        id: 'mw.superRefactor.fractch.applyTargetTitle',
+        defaultMessage: '选择应用目标',
+        description: 'Title of the dialog to choose which target the code is applied to'
+    },
+    fractchApplyTargetHint: {
+        id: 'mw.superRefactor.fractch.applyTargetHint',
+        defaultMessage: '选择要把这段代码应用到哪些角色或背景。只会替换所选目标的脚本，造型、声音等其它内容保持不变。',
+        description: 'Hint text in the apply-target dialog'
+    },
+    fractchApplyStageLabel: {
+        id: 'mw.superRefactor.fractch.applyStageLabel',
+        defaultMessage: '背景（Stage）',
+        description: 'Label for the stage in the apply-target dialog'
+    },
+    fractchApplySpritesLabel: {
+        id: 'mw.superRefactor.fractch.applySpritesLabel',
+        defaultMessage: '角色',
+        description: 'Label for sprites in the apply-target dialog'
+    },
+    fractchApplyConfirm: {
+        id: 'mw.superRefactor.fractch.applyConfirm',
+        defaultMessage: '应用到所选目标',
+        description: 'Confirm button in the apply-target dialog'
+    },
+    fractchApplyCancel: {
+        id: 'mw.superRefactor.fractch.applyCancel',
+        defaultMessage: '取消',
+        description: 'Cancel button in the apply-target dialog'
+    },
+    fractchApplyNoTarget: {
+        id: 'mw.superRefactor.fractch.applyNoTarget',
+        defaultMessage: '请先选择至少一个目标',
+        description: 'Message when no target is selected in the apply-target dialog'
     }
 });
 
@@ -1277,6 +1312,11 @@ class SuperRefactorModalContainer extends React.Component {
             fractchOutput: [],
             fractchReferenceQuery: '',
             fractchApplied: false,
+            fractchApplyTargetVisible: false, // 应用目标选择弹窗
+            fractchApplyStage: false,         // 是否应用到背景（Stage）
+            fractchApplySprites: [],          // 应用到的角色名列表
+            fractchApplyRunAfter: false,      // 应用后是否点绿旗
+            modalInstanceKey: 0,              // 每次关闭后递增，强制窗口实例重建，避免二次打不开
             // 新建文件的类型选择弹窗、文件重命名、右键菜单
             createMenuVisible: false,
             renamingFileId: null,
@@ -1301,9 +1341,13 @@ class SuperRefactorModalContainer extends React.Component {
     }
 
     componentDidUpdate (prevProps) {
-        // 关闭主窗口时同步收起设置窗口，重新打开时按已保存的偏好渲染
-        if (prevProps.visible === true && this.props.visible === false && this.state.settingsVisible) {
-            this.setState({settingsVisible: false});
+        // 关闭主窗口时：收起设置窗口，并递增 key 让 Modal 实例在下次打开时彻底重建，
+        // 规避窗口系统 hide/destroy 后复用 stale 窗口导致“再次点击打不开”的问题。
+        if (prevProps.visible === true && this.props.visible === false) {
+            this.setState(prevState => ({
+                settingsVisible: false,
+                modalInstanceKey: prevState.modalInstanceKey + 1
+            }));
         }
         if (prevProps.visible === false && this.props.visible === true) {
             // 重新打开时重建 Monaco iframe，确保内容是最新文件
@@ -3746,18 +3790,21 @@ class SuperRefactorModalContainer extends React.Component {
     }
 
     // 读取当前作品 project.json + 素材，供 FRACTCH 打包使用
-    async getProjectForFractch () {
+    async getProjectForFractch (preferVM = false) {
         const bridge = await this.getFractchBridge();
         let projectJson = null;
         let assets = new Map();
 
-        // 优先从超级重构已加载的 project.json 文件取（能反映未应用的编辑）
-        const projectFile = this.state.files.find(f => (f.originalName || f.name) === 'project.json');
-        if (projectFile && projectFile.content) {
-            try {
-                projectJson = JSON.parse(this.compressJSON(projectFile.content));
-            } catch (e) {
-                projectJson = null;
+        // 应用代码时必须用 VM 的权威 project.json（造型/声音等原始数据都在这里），
+        // 不读超级重构里可能改过的 project.json 文本，确保造型不被编辑态污染。
+        if (!preferVM) {
+            const projectFile = this.state.files.find(f => (f.originalName || f.name) === 'project.json');
+            if (projectFile && projectFile.content) {
+                try {
+                    projectJson = JSON.parse(this.compressJSON(projectFile.content));
+                } catch (e) {
+                    projectJson = null;
+                }
             }
         }
 
@@ -3792,25 +3839,105 @@ class SuperRefactorModalContainer extends React.Component {
     }
 
     // 把 FRACTCH 源码打包成 sb3 并载入 VM —— 超级重构与作品的连通核心
-    async fractchApply ({run = false} = {}) {
-        const bridge = await this.getFractchBridge();
-        const currentFileObj = this.state.files[this.state.currentFile];
+    // 点击“应用”/“运行”：先弹出目标选择弹窗，让用户决定代码应用到哪些角色/背景
+    fractchApply ({run = false} = {}) {
+        // 从当前作品读取目标列表（角色可多个，背景 Stage 唯一）
+        let stage = null;
+        const sprites = [];
         try {
-            const {projectJson, assets} = await this.getProjectForFractch();
-            const bytes = await bridge.sourceToSb3({
+            const projectFile = this.state.files.find(f => (f.originalName || f.name) === 'project.json');
+            let projectJson = null;
+            if (projectFile && projectFile.content) {
+                projectJson = JSON.parse(this.compressJSON(projectFile.content));
+            }
+            if (!projectJson && this.props.vm && this.props.vm.runtime && Array.isArray(this.props.vm.runtime.targets)) {
+                projectJson = {targets: this.props.vm.runtime.targets.map(t => ({
+                    name: t.getName ? t.getName() : t.name,
+                    isStage: !!t.isStage
+                }))};
+            }
+            for (const t of (projectJson && projectJson.targets) || []) {
+                if (t.isStage) stage = (t.name || 'Stage');
+                else if (t.name) sprites.push(t.name);
+            }
+        } catch (e) {
+            // 读取失败时仍允许手动从 VM 兜底
+        }
+        if (!stage && this.props.vm && this.props.vm.runtime && Array.isArray(this.props.vm.runtime.targets)) {
+            for (const t of this.props.vm.runtime.targets) {
+                const name = t.getName ? t.getName() : t.name;
+                if (t.isStage && !stage) stage = name || 'Stage';
+                else if (!t.isStage && name && sprites.indexOf(name) === -1) sprites.push(name);
+            }
+        }
+
+        // 默认选中当前 .fractch 文件名对应的目标；找不到则默认全选角色 + 背景
+        const currentFileObj = this.state.files[this.state.currentFile];
+        let defaultSprites = sprites.slice();
+        let defaultStage = true;
+        if (currentFileObj) {
+            const base = String(currentFileObj.name).split('/').pop().replace(/\.fractch$/i, '');
+            if (base && sprites.indexOf(base) !== -1) defaultSprites = [base];
+            else if (base && stage && base === stage) { defaultSprites = []; defaultStage = true; }
+        }
+        if (!defaultSprites.length && !defaultStage) defaultSprites = sprites.slice();
+
+        this.setState({
+            fractchApplyTargetVisible: true,
+            fractchApplyStage: defaultStage,
+            fractchApplySprites: defaultSprites,
+            fractchApplyRunAfter: !!run,
+            fractchApplyTargets: {stage, sprites}
+        });
+    }
+
+    toggleFractchApplyTarget (name, kind) {
+        if (kind === 'stage') {
+            this.setState(prev => ({fractchApplyStage: !prev.fractchApplyStage}));
+        } else {
+            this.setState(prev => ({
+                fractchApplySprites: prev.fractchApplySprites.indexOf(name) !== -1
+                    ? prev.fractchApplySprites.filter(n => n !== name)
+                    : [...prev.fractchApplySprites, name]
+            }));
+        }
+    }
+
+    closeFractchApplyDialog () {
+        this.setState({fractchApplyTargetVisible: false});
+    }
+
+    // 真正执行应用：只替换所选目标的 blocks，保留造型/声音等全部原始数据
+    async doFractchApply () {
+        const {fractchApplyStage, fractchApplySprites, fractchApplyRunAfter} = this.state;
+        const targetNames = [];
+        if (fractchApplyStage && this.state.fractchApplyTargets && this.state.fractchApplyTargets.stage) {
+            targetNames.push(this.state.fractchApplyTargets.stage);
+        }
+        for (const n of fractchApplySprites) targetNames.push(n);
+        if (!targetNames.length) {
+            this.setState({message: this.t(messages.fractchApplyNoTarget)});
+            setTimeout(() => this.setState({message: ''}), 3000);
+            return;
+        }
+
+        const bridge = await this.getFractchBridge();
+        try {
+            const {projectJson, assets} = await this.getProjectForFractch(true);
+            const bytes = await bridge.applyCodeToTargets({
                 projectJson,
                 assets,
                 source: this.state.content,
-                fileName: currentFileObj ? currentFileObj.name : ''
+                targetNames
             });
             const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
             if (this.props.vm) {
-                if (typeof this.props.vm.quit === 'function') this.props.vm.quit();
                 await this.props.vm.loadProject(buffer);
                 this.refreshStage();
             }
             this.setState({
                 fractchApplied: true,
+                fractchApplyTargetVisible: false,
                 fractchPanelOpen: true,
                 fractchPanelTab: 'output',
                 fractchOutput: [{
@@ -3822,22 +3949,18 @@ class SuperRefactorModalContainer extends React.Component {
                 message: this.t(messages.fractchApplySuccess)
             });
 
-            // 运行：应用后点击绿旗
-            if (run && this.props.vm) {
+            if (fractchApplyRunAfter && this.props.vm) {
                 try {
-                    if (typeof this.props.vm.greenFlag === 'function') {
-                        await this.props.vm.greenFlag();
-                    }
+                    if (typeof this.props.vm.greenFlag === 'function') await this.props.vm.greenFlag();
                     this.setState({message: this.t(messages.fractchRunning)});
-                } catch (e) {
-                    // 绿旗失败不影响应用成功
-                }
+                } catch (e) { /* 绿旗失败不影响应用成功 */ }
             }
             setTimeout(() => this.setState({message: ''}), 3000);
         } catch (e) {
             const problem = {severity: 'error', line: 1, column: 1, message: e.message};
             this.setState({
                 fractchProblems: [problem],
+                fractchApplyTargetVisible: false,
                 fractchPanelOpen: true,
                 fractchPanelTab: 'problems',
                 message: this.t(messages.fractchApplyFail, {reason: e.message})
@@ -3846,13 +3969,8 @@ class SuperRefactorModalContainer extends React.Component {
         }
     }
 
-    // 运行：先应用再点绿旗
+    // 运行：先应用（弹窗选目标）再点绿旗
     fractchRun () {
-        if (!this.state.fractchApplied) {
-            this.setState({message: this.t(messages.fractchNeedApplyFirst)});
-            setTimeout(() => this.setState({message: ''}), 3000);
-            return;
-        }
         this.fractchApply({run: true});
     }
 
@@ -3866,6 +3984,96 @@ class SuperRefactorModalContainer extends React.Component {
 
     clearFractchOutput () {
         this.setState({fractchOutput: []});
+    }
+
+    // 应用目标选择弹窗：角色可多选，背景（Stage）唯一可选
+    renderFractchApplyTargetDialog (colors) {
+        if (!this.state.fractchApplyTargetVisible) return null;
+        const {fractchApplyTargets, fractchApplyStage, fractchApplySprites} = this.state;
+        const stage = fractchApplyTargets && fractchApplyTargets.stage;
+        const sprites = (fractchApplyTargets && fractchApplyTargets.sprites) || [];
+        const chip = (name, checked, onClick) => (
+            <button
+                key={name}
+                onClick={onClick}
+                style={{
+                    display: 'inline-flex', alignItems: 'center', gap: '6px',
+                    padding: '7px 12px', margin: '0 6px 6px 0',
+                    border: `1px solid ${checked ? '#4d97ff' : colors.border}`,
+                    borderRadius: '16px',
+                    background: checked ? 'rgba(77,151,255,0.15)' : colors.buttonBg,
+                    color: colors.text, fontSize: '12px', cursor: 'pointer'
+                }}
+            >
+                <span style={{
+                    width: '12px', height: '12px', borderRadius: '3px',
+                    border: `1px solid ${checked ? '#4d97ff' : colors.border}`,
+                    background: checked ? '#4d97ff' : 'transparent',
+                    display: 'inline-block', flexShrink: 0
+                }}>{checked ? '✓' : ''}</span>
+                <span style={{color: checked ? '#4d97ff' : colors.text}}>{name}</span>
+            </button>
+        );
+        return (
+            <div
+                onClick={() => this.closeFractchApplyDialog()}
+                style={{
+                    position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
+                    background: 'rgba(0,0,0,0.45)', display: 'flex',
+                    alignItems: 'center', justifyContent: 'center', zIndex: 80
+                }}
+            >
+                <div
+                    onClick={e => e.stopPropagation()}
+                    style={{
+                        width: '460px', maxWidth: '92%', maxHeight: '86%', overflowY: 'auto',
+                        background: colors.background, color: colors.text,
+                        border: `1px solid ${colors.border}`, borderRadius: '8px',
+                        padding: '20px', boxShadow: '0 12px 36px rgba(0,0,0,0.35)'
+                    }}
+                >
+                    <div style={{fontSize: '16px', fontWeight: 'bold', marginBottom: '8px'}}>
+                        {this.t(messages.fractchApplyTargetTitle)}
+                    </div>
+                    <div style={{fontSize: '12px', color: colors.textSecondary, lineHeight: 1.6, marginBottom: '16px'}}>
+                        {this.t(messages.fractchApplyTargetHint)}
+                    </div>
+                    {stage && (
+                        <div style={{marginBottom: '14px'}}>
+                            <div style={{fontSize: '12px', fontWeight: 'bold', marginBottom: '6px'}}>
+                                {this.t(messages.fractchApplyStageLabel)}
+                            </div>
+                            {chip(stage, fractchApplyStage, () => this.toggleFractchApplyTarget(stage, 'stage'))}
+                        </div>
+                    )}
+                    {sprites.length > 0 && (
+                        <div style={{marginBottom: '14px'}}>
+                            <div style={{fontSize: '12px', fontWeight: 'bold', marginBottom: '6px'}}>
+                                {this.t(messages.fractchApplySpritesLabel)}
+                            </div>
+                            <div>
+                                {sprites.map(name => chip(name, fractchApplySprites.indexOf(name) !== -1,
+                                    () => this.toggleFractchApplyTarget(name, 'sprite')))}
+                            </div>
+                        </div>
+                    )}
+                    <div style={{display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '18px'}}>
+                        <button
+                            onClick={() => this.closeFractchApplyDialog()}
+                            style={{padding: '7px 16px', border: `1px solid ${colors.border}`, borderRadius: '4px', background: colors.buttonBg, color: colors.text, fontSize: '12px', cursor: 'pointer'}}
+                        >
+                            {this.t(messages.fractchApplyCancel)}
+                        </button>
+                        <button
+                            onClick={() => this.doFractchApply()}
+                            style={{padding: '7px 16px', border: 'none', borderRadius: '4px', background: '#4d97ff', color: '#fff', fontSize: '12px', cursor: 'pointer'}}
+                        >
+                            {this.t(messages.fractchApplyConfirm)}
+                        </button>
+                    </div>
+                </div>
+            </div>
+        );
     }
 
     // 点击参考条目：把代码片段插入编辑器（通过 Monaco iframe 的 content-change 机制）
@@ -4154,6 +4362,7 @@ class SuperRefactorModalContainer extends React.Component {
 
         return (
             <Modal
+                key={this.state.modalInstanceKey}
                 id="superRefactorModal"
                 contentLabel={this.t(messages.title)}
                 visible={!!visible}
@@ -4995,6 +5204,9 @@ class SuperRefactorModalContainer extends React.Component {
                         </div>
                     )}
                 </div>
+
+                {/* 应用目标选择弹窗 */}
+                {this.renderFractchApplyTargetDialog(colors)}
 
                 {/* 设置自由窗口（独立浮动窗口） */}
                 {this.state.settingsVisible && this.renderSettingsWindow()}

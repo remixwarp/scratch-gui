@@ -1689,7 +1689,14 @@
         "mw.superRefactor.fractch.running": "Running (green flag scripts)",
         "mw.superRefactor.fractch.needApplyFirst": "Apply the FRACTCH code to the project before running",
         "mw.superRefactor.fractch.problemCount": "{count} problems",
-        "mw.superRefactor.fractch.defaultSource": "when flag {\n  say \"Hello from FRACTCH!\";\n}\n"
+        "mw.superRefactor.fractch.defaultSource": "when flag {\n  say \"Hello from FRACTCH!\";\n}\n",
+        "mw.superRefactor.fractch.applyTargetTitle": "Choose where to apply",
+        "mw.superRefactor.fractch.applyTargetHint": "Choose which sprites or the backdrop this code should be applied to. Only the scripts of the selected targets are replaced; costumes, sounds and everything else stay unchanged.",
+        "mw.superRefactor.fractch.applyStageLabel": "Backdrop (Stage)",
+        "mw.superRefactor.fractch.applySpritesLabel": "Sprites",
+        "mw.superRefactor.fractch.applyConfirm": "Apply to selected targets",
+        "mw.superRefactor.fractch.applyCancel": "Cancel",
+        "mw.superRefactor.fractch.applyNoTarget": "Please select at least one target first"
     },
     "geng": {
         "mw.multiWorkspaces.targetStage": "舞台",
@@ -4014,7 +4021,14 @@
         "mw.superRefactor.fractch.running": "跑了（绿旗脚本）",
         "mw.superRefactor.fractch.needApplyFirst": "先上码再跑",
         "mw.superRefactor.fractch.problemCount": "{count}个问题",
-        "mw.superRefactor.fractch.defaultSource": "when flag {\n  say \"FRACTCH你好！\";\n}\n"
+        "mw.superRefactor.fractch.defaultSource": "when flag {\n  say \"FRACTCH你好！\";\n}\n",
+        "mw.superRefactor.fractch.applyTargetTitle": "挑个地方用代码",
+        "mw.superRefactor.fractch.applyTargetHint": "选好要把这段代码塞给哪些角色或背景。只会换掉选中目标的脚本，造型、声音啥的原封不动。",
+        "mw.superRefactor.fractch.applyStageLabel": "背景（舞台）",
+        "mw.superRefactor.fractch.applySpritesLabel": "角色们",
+        "mw.superRefactor.fractch.applyConfirm": "应用到选中的",
+        "mw.superRefactor.fractch.applyCancel": "算了",
+        "mw.superRefactor.fractch.applyNoTarget": "好歹先选一个目标啊"
     },
     "wenyan": {
         "mw.multiWorkspaces.targetStage": "舞臺",
@@ -6146,7 +6160,14 @@
         "mw.superRefactor.fractch.running": "已行（绿旗脚本）",
         "mw.superRefactor.fractch.needApplyFirst": "请先施代码于作品，再行",
         "mw.superRefactor.fractch.problemCount": "{count} 疵",
-        "mw.superRefactor.fractch.defaultSource": "when flag {\n  say \"自 FRACTCH 来问候！\";\n}\n"
+        "mw.superRefactor.fractch.defaultSource": "when flag {\n  say \"自 FRACTCH 来问候！\";\n}\n",
+        "mw.superRefactor.fractch.applyTargetTitle": "擇地而施",
+        "mw.superRefactor.fractch.applyTargetHint": "擇定此段代碼施於何角何景。唯易所擇之腳本，造型聲響悉仍舊。",
+        "mw.superRefactor.fractch.applyStageLabel": "背景（舞臺）",
+        "mw.superRefactor.fractch.applySpritesLabel": "諸角",
+        "mw.superRefactor.fractch.applyConfirm": "施於所擇",
+        "mw.superRefactor.fractch.applyCancel": "作罷",
+        "mw.superRefactor.fractch.applyNoTarget": "請先擇一目標"
     },
     "zh-cn": {
         "mw.multiWorkspaces.targetStage": "舞台",
@@ -8468,7 +8489,14 @@
         "mw.superRefactor.fractch.running": "已运行（绿旗脚本）",
         "mw.superRefactor.fractch.needApplyFirst": "请先把 FRACTCH 代码应用到作品，再运行",
         "mw.superRefactor.fractch.problemCount": "{count} 个问题",
-        "mw.superRefactor.fractch.defaultSource": "when flag {\n  say \"来自 FRACTCH 的问候！\";\n}\n"
+        "mw.superRefactor.fractch.defaultSource": "when flag {\n  say \"来自 FRACTCH 的问候！\";\n}\n",
+        "mw.superRefactor.fractch.applyTargetTitle": "选择应用目标",
+        "mw.superRefactor.fractch.applyTargetHint": "选择要把这段代码应用到哪些角色或背景。只会替换所选目标的脚本，造型、声音等其它内容保持不变。",
+        "mw.superRefactor.fractch.applyStageLabel": "背景（Stage）",
+        "mw.superRefactor.fractch.applySpritesLabel": "角色",
+        "mw.superRefactor.fractch.applyConfirm": "应用到所选目标",
+        "mw.superRefactor.fractch.applyCancel": "取消",
+        "mw.superRefactor.fractch.applyNoTarget": "请先选择至少一个目标"
     },
     "zh-geng": {
         "mw.multiWorkspaces.targetStage": "舞台",
@@ -10483,7 +10511,14 @@
         "mw.superRefactor.fractch.running": "已运行（绿旗脚本）",
         "mw.superRefactor.fractch.needApplyFirst": "先把FRACTCH代码应用到作品再运行",
         "mw.superRefactor.fractch.problemCount": "{count}个问题",
-        "mw.superRefactor.fractch.defaultSource": "when flag {\n  say \"FRACTCH你好！\";\n}\n"
+        "mw.superRefactor.fractch.defaultSource": "when flag {\n  say \"FRACTCH你好！\";\n}\n",
+        "mw.superRefactor.fractch.applyTargetTitle": "挑个地方用代码",
+        "mw.superRefactor.fractch.applyTargetHint": "选好要把这段代码塞给哪些角色或背景。只会换掉选中目标的脚本，造型、声音啥的原封不动。",
+        "mw.superRefactor.fractch.applyStageLabel": "背景（舞台）",
+        "mw.superRefactor.fractch.applySpritesLabel": "角色们",
+        "mw.superRefactor.fractch.applyConfirm": "应用到选中的",
+        "mw.superRefactor.fractch.applyCancel": "算了",
+        "mw.superRefactor.fractch.applyNoTarget": "好歹先选一个目标啊"
     },
     "zh_geng": {
         "mw.multiWorkspaces.targetStage": "舞台",
@@ -12378,7 +12413,14 @@
         "mw.superRefactor.fractch.running": "已运行（绿旗脚本）",
         "mw.superRefactor.fractch.needApplyFirst": "先把FRACTCH代码应用到作品再运行",
         "mw.superRefactor.fractch.problemCount": "{count}个问题",
-        "mw.superRefactor.fractch.defaultSource": "when flag {\n  say \"FRACTCH你好！\";\n}\n"
+        "mw.superRefactor.fractch.defaultSource": "when flag {\n  say \"FRACTCH你好！\";\n}\n",
+        "mw.superRefactor.fractch.applyTargetTitle": "挑个地方用代码",
+        "mw.superRefactor.fractch.applyTargetHint": "选好要把这段代码塞给哪些角色或背景。只会换掉选中目标的脚本，造型、声音啥的原封不动。",
+        "mw.superRefactor.fractch.applyStageLabel": "背景（舞台）",
+        "mw.superRefactor.fractch.applySpritesLabel": "角色们",
+        "mw.superRefactor.fractch.applyConfirm": "应用到选中的",
+        "mw.superRefactor.fractch.applyCancel": "算了",
+        "mw.superRefactor.fractch.applyNoTarget": "好歹先选一个目标啊"
     },
     "gdzx": {
         "gui.soundEditor.studio.selectEditor": "用 Scratch、Pulsegrid 或 Sonora 编辑当前声音",
@@ -14700,7 +14742,14 @@
         "mw.superRefactor.fractch.running": "已运行（绿旗脚本）",
         "mw.superRefactor.fractch.needApplyFirst": "请先把 FRACTCH 代码应用到作品，再运行",
         "mw.superRefactor.fractch.problemCount": "{count} 个问题",
-        "mw.superRefactor.fractch.defaultSource": "when flag {\n  say \"来自 FRACTCH 的问候！\";\n}\n"
+        "mw.superRefactor.fractch.defaultSource": "when flag {\n  say \"来自 FRACTCH 的问候！\";\n}\n",
+        "mw.superRefactor.fractch.applyTargetTitle": "择地而施",
+        "mw.superRefactor.fractch.applyTargetHint": "择定此段代码施于何角何景。唯易所择之脚本，造型声响悉仍旧。",
+        "mw.superRefactor.fractch.applyStageLabel": "背景（舞台）",
+        "mw.superRefactor.fractch.applySpritesLabel": "诸角",
+        "mw.superRefactor.fractch.applyConfirm": "施于所择",
+        "mw.superRefactor.fractch.applyCancel": "作罢",
+        "mw.superRefactor.fractch.applyNoTarget": "请先择一目标"
     },
     "wyw": {
         "gui.soundEditor.studio.selectEditor": "用 Scratch、Pulsegrid 或 Sonora 编辑当前声音",
@@ -17022,6 +17071,13 @@
         "mw.superRefactor.fractch.running": "已经运行了（绿旗脚本）",
         "mw.superRefactor.fractch.needApplyFirst": "请先把 FRACTCH 代码应用到作品里面，然后再运行",
         "mw.superRefactor.fractch.problemCount": "{count} 个问题",
-        "mw.superRefactor.fractch.defaultSource": "when flag {\n  say \"来自 FRACTCH 的问候！\";\n}\n"
+        "mw.superRefactor.fractch.defaultSource": "when flag {\n  say \"来自 FRACTCH 的问候！\";\n}\n",
+        "mw.superRefactor.fractch.applyTargetTitle": "擇地而施",
+        "mw.superRefactor.fractch.applyTargetHint": "擇定此段代碼施於何角何景。唯易所擇之腳本，造型聲響悉仍舊。",
+        "mw.superRefactor.fractch.applyStageLabel": "背景（舞臺）",
+        "mw.superRefactor.fractch.applySpritesLabel": "諸角",
+        "mw.superRefactor.fractch.applyConfirm": "施於所擇",
+        "mw.superRefactor.fractch.applyCancel": "作罷",
+        "mw.superRefactor.fractch.applyNoTarget": "請先擇一目標"
     }
 }

@@ -130,6 +130,93 @@ const sourceToSb3 = async ({projectJson, assets, source, fileName} = {}) => {
     return zip.generateAsync({type: 'uint8array', compression: 'DEFLATE'});
 };
 
+/**
+ * 只把 FRACTCH 源码编译成 blocks 应用到指定目标，完整保留造型/声音/变量/坐标等其它数据。
+ *
+ * 与 sourceToSb3 的区别：sourceToSb3 走 convert→build 整条往返并用 build 产出的
+ * manifest 直接重建作品，build 末尾的 pruneUnusedAssets / 默认造型补全 / 素材
+ * 路径重排会改动造型，导致应用后造型丢失或错位。本函数只借 build 产出正确的
+ * blocks（变量/广播/自制积木映射都在 build 内处理好了），再把 blocks 合并回
+ * 原始 project.json，其余字段一律使用原始值，最后用原始素材打包成 sb3。
+ *
+ * @param {object}   options
+ * @param {object}   options.projectJson  当前作品的原始 project.json
+ * @param {Map}      options.assets       原始素材 Map<md5ext, Uint8Array>
+ * @param {string}   options.source       编辑后的 FRACTCH 源码
+ * @param {string[]} options.targetNames  要应用到的目标名列表（角色可多个 / 背景 Stage）
+ * @returns {Promise<Uint8Array>} 新的 sb3 字节
+ */
+const applyCodeToTargets = async ({projectJson, assets, source, targetNames} = {}) => {
+    if (!projectJson || !Array.isArray(projectJson.targets)) {
+        throw new Error('作品数据无效');
+    }
+    const names = Array.isArray(targetNames) ? targetNames.filter(Boolean) : [];
+    if (!names.length) throw new Error('未选择要应用的目标');
+    const available = new Set(projectJson.targets.map(t => t.name));
+    const chosen = names.filter(n => available.has(n));
+    if (!chosen.length) throw new Error('所选目标不存在于当前作品');
+
+    // 用原始 project.json + 素材建立内存 fs，让 convert 生成完整文本树
+    const seed = new Map();
+    if (assets) for (const [md5ext, data] of assets) seed.set(md5ext, data);
+    const fs = createMemoryFS(seed);
+    const vfs = toPromiseFs(fs);
+
+    const converted = await convertProject(projectJson, {outDir: ROOT, fs, config: {}});
+
+    // 关键：把 convert 产出的原始 manifest 写入 fs，让 build 用它做目标名映射，
+    // 否则 build 只能从目录名反推目标，中文角色名会被 sanitize 成 "__1" 而错位。
+    await vfs.writeFile(`${ROOT}/manifest.json`, JSON.stringify(converted.manifest));
+
+    // 素材写到 convert 期望的 <Target>/assets/<name>.<ext>（仅为让 build 解析造型引用，
+    // 真正的素材仍全部来自原始 assets，见最后打包）
+    for (const t of projectJson.targets) {
+        const td = `${ROOT}/${sanitize(t.name)}`;
+        await vfs.mkdirp(`${td}/assets`);
+        const used = new Set();
+        for (const a of [...(t.costumes || []), ...(t.sounds || [])]) {
+            const md5ext = a.md5ext || (a.assetId && `${a.assetId}.${a.dataFormat || ''}`);
+            if (!md5ext || !assets || !assets.has(md5ext)) continue;
+            const ext = a.dataFormat || String(md5ext).split('.').pop() || 'dat';
+            const base = String(a.name === null || typeof a.name === 'undefined' ? 'asset' : a.name)
+                .replace(/[^a-zA-Z0-9-_]/g, '_') || 'asset';
+            let file = `${base}.${ext}`;
+            let n = 2;
+            while (used.has(file)) file = `${base}_${n++}.${ext}`;
+            used.add(file);
+            await vfs.writeFile(`${td}/assets/${file}`, assets.get(md5ext));
+        }
+    }
+
+    // 用同一份源码覆盖每个选中目标的 main.fractch，让 build 为每个目标产出编译后的 blocks
+    for (const name of chosen) {
+        await vfs.mkdirp(`${ROOT}/${sanitize(name)}`);
+        await vfs.writeFile(`${ROOT}/${sanitize(name)}/main.fractch`, source);
+    }
+
+    const built = await buildProjectFromBuildDir({buildDir: ROOT, fs});
+
+    // 只把编译后的 blocks 合并回原始 project.json；造型/声音/变量/坐标等全部保留原值
+    const result = JSON.parse(JSON.stringify(projectJson));
+    for (const name of chosen) {
+        const builtTarget = (built.manifest.targets || []).find(t => t.name === name);
+        const origTarget = result.targets.find(t => t.name === name);
+        if (builtTarget && origTarget) {
+            origTarget.blocks = builtTarget.blocks || {};
+        }
+    }
+
+    // 用原始素材打包：md5ext 保持原样，造型必然完整
+    const zip = new JSZip();
+    zip.file('project.json', JSON.stringify(result));
+    if (assets) {
+        for (const [md5ext, data] of assets) {
+            zip.file(md5ext, data instanceof Uint8Array ? data : new Uint8Array(data));
+        }
+    }
+    return zip.generateAsync({type: 'uint8array', compression: 'DEFLATE'});
+};
+
 /** 检查 FRACTCH 源码，返回统一格式的问题列表 */
 const checkSource = source => {
     try {
@@ -191,12 +278,14 @@ const getReference = () => REFERENCE_GROUPS;
 export {
     readSb3,
     sourceToSb3,
+    applyCodeToTargets,
     checkSource,
     getReference
 };
 export default {
     readSb3,
     sourceToSb3,
+    applyCodeToTargets,
     checkSource,
     getReference
 };
