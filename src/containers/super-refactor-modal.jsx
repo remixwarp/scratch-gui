@@ -57,6 +57,10 @@ import './super-refactor-modal.css';
 // HCML 本地映射表：不依赖网络服务，直接在浏览器内完成中文标签 -> HTML 的转换
 import {hcmlToHtml, TAG_MAP, ATTR_MAP} from '../lib/hcml/hcml-convert.js';
 
+// FRACTCH 默认代码模板含 { } " 等 ICU 特殊字符，不能放进 defineMessages，
+// 否则会被 babel-plugin-react-intl 当 ICU 模板解析导致构建失败；作为普通常量处理。
+const FRACTCH_DEFAULT_TEXT = 'when flag {\n  say "Hello from FRACTCH!";\n}\n';
+
 // 超级重构窗口的界面文案（走 react-intl，便于翻译）
 const messages = defineMessages({
     title: {
@@ -319,11 +323,6 @@ const messages = defineMessages({
         id: 'mw.superRefactor.fractch.problemCount',
         defaultMessage: '{count} 个问题',
         description: 'Problem count badge in the code mode explorer'
-    },
-    fractchDefaultSource: {
-        id: 'mw.superRefactor.fractch.defaultSource',
-        defaultMessage: 'when flag {\n  say "Hello from FRACTCH!";\n}\n',
-        description: 'Default content of a new FRACTCH file'
     },
     rootDirectory: {
         id: 'mw.superRefactor.rootDirectory',
@@ -1058,7 +1057,7 @@ const CREATE_FILE_DEFAULTS = {
     },
     fractch: {
         prefix: messages.createDefaultFractchName,
-        content: messages.fractchDefaultSource
+        content: FRACTCH_DEFAULT_TEXT
     },
     html: {
         prefix: messages.createDefaultHtmlName,
