@@ -8,13 +8,32 @@ import {
     ChevronRight,
     File,
     FileAudio,
+    CircleX,
+    AlertTriangle,
+    Info,
+    Eraser,
+    ChevronUp,
     FileCode,
     FileImage,
     FileText,
     Folder,
     FolderOpen,
-    Settings
+    Settings,
+    Terminal,
+    BookOpen,
+    ListTree,
+    Search,
+    Play
 } from 'lucide-react';
+// FRACTCH：把 Scratch 作品与人类可读文本互相转换（0.7.8 browser 导出）
+// convertProject / buildProjectFromBuildDir / toPromiseFs 与 git 工作区共用同一套 API。
+import {
+    convertProject,
+    buildProjectFromBuildDir,
+    toPromiseFs,
+    checkFractch
+} from 'fractch';
+import {getReference as getFractchReference} from '../lib/super-refactor-fractch.js';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import JSZip from '@turbowarp/jszip';
@@ -174,6 +193,137 @@ const messages = defineMessages({
         id: 'mw.superRefactor.mdEmpty',
         defaultMessage: '暂无内容',
         description: 'Shown when a Markdown file is empty'
+    },
+    // FRACTCH 代码模式（从 MistWarp code 模式移植到超级重构）
+    createTypeFractchDesc: {
+        id: 'mw.superRefactor.createType.fractchDesc',
+        defaultMessage: 'Scratch 文本源码文件（FRACTCH DSL），可编写代码并应用到作品',
+        description: 'Description of the FRACTCH option in the new file dialog'
+    },
+    createDefaultFractchName: {
+        id: 'mw.superRefactor.createDefault.fractchName',
+        defaultMessage: '新建脚本',
+        description: 'Default file name for a new FRACTCH file'
+    },
+    typeFractch: {
+        id: 'mw.superRefactor.typeFractch',
+        defaultMessage: 'FRACTCH 代码',
+        description: 'File type label for FRACTCH files'
+    },
+    fractchProblems: {
+        id: 'mw.superRefactor.fractch.problems',
+        defaultMessage: '问题',
+        description: 'Code mode panel tab listing problems in the FRACTCH source'
+    },
+    fractchOutput: {
+        id: 'mw.superRefactor.fractch.output',
+        defaultMessage: '输出',
+        description: 'Code mode panel tab listing output messages'
+    },
+    fractchReference: {
+        id: 'mw.superRefactor.fractch.reference',
+        defaultMessage: '参考',
+        description: 'Code mode panel tab listing the opcode reference'
+    },
+    fractchNoProblems: {
+        id: 'mw.superRefactor.fractch.noProblems',
+        defaultMessage: '没有发现问题',
+        description: 'Shown in the code mode Problems panel when there are none'
+    },
+    fractchNoOutput: {
+        id: 'mw.superRefactor.fractch.noOutput',
+        defaultMessage: '暂无输出',
+        description: 'Shown in the code mode Output panel when it is empty'
+    },
+    fractchRun: {
+        id: 'mw.superRefactor.fractch.run',
+        defaultMessage: '运行',
+        description: 'Button that runs the FRACTCH scripts by applying them and starting the green flag'
+    },
+    fractchApplyCode: {
+        id: 'mw.superRefactor.fractch.applyCode',
+        defaultMessage: '应用代码',
+        description: 'Button that packs the FRACTCH source into the current project'
+    },
+    fractchCheck: {
+        id: 'mw.superRefactor.fractch.check',
+        defaultMessage: '检查',
+        description: 'Button that checks the FRACTCH source for problems'
+    },
+    fractchReferenceSearch: {
+        id: 'mw.superRefactor.fractch.referenceSearch',
+        defaultMessage: '搜索积木或 opcode…',
+        description: 'Placeholder of the code mode reference search input'
+    },
+    fractchReferenceEmpty: {
+        id: 'mw.superRefactor.fractch.referenceEmpty',
+        defaultMessage: '没有匹配的积木',
+        description: 'Shown when the code mode reference search has no results'
+    },
+    fractchReferenceInsert: {
+        id: 'mw.superRefactor.fractch.referenceInsert',
+        defaultMessage: '点击插入 {name}',
+        description: 'Tooltip of a reference item that inserts the opcode into the editor'
+    },
+    fractchLineColumn: {
+        id: 'mw.superRefactor.fractch.lineColumn',
+        defaultMessage: '第 {line} 行，第 {column} 列',
+        description: 'Location of a problem in the FRACTCH source'
+    },
+    fractchClearOutput: {
+        id: 'mw.superRefactor.fractch.clearOutput',
+        defaultMessage: '清空输出',
+        description: 'Button that clears the code mode output panel'
+    },
+    fractchHidePanel: {
+        id: 'mw.superRefactor.fractch.hidePanel',
+        defaultMessage: '隐藏面板',
+        description: 'Button that hides the code mode panel'
+    },
+    fractchShowPanel: {
+        id: 'mw.superRefactor.fractch.showPanel',
+        defaultMessage: '显示面板',
+        description: 'Button that shows the code mode panel'
+    },
+    fractchApplySuccess: {
+        id: 'mw.superRefactor.fractch.applySuccess',
+        defaultMessage: '✓ 代码已应用到作品！',
+        description: 'Status message after FRACTCH code was applied to the project'
+    },
+    fractchApplyFail: {
+        id: 'mw.superRefactor.fractch.applyFail',
+        defaultMessage: '✗ 应用失败：{reason}',
+        description: 'Status message after FRACTCH code failed to apply'
+    },
+    fractchCheckOk: {
+        id: 'mw.superRefactor.fractch.checkOk',
+        defaultMessage: '✓ 检查通过，没有发现问题',
+        description: 'Status message after the FRACTCH source passed checking'
+    },
+    fractchCheckProblems: {
+        id: 'mw.superRefactor.fractch.checkProblems',
+        defaultMessage: '发现 {count} 个问题',
+        description: 'Status message showing how many problems were found'
+    },
+    fractchRunning: {
+        id: 'mw.superRefactor.fractch.running',
+        defaultMessage: '已运行（绿旗脚本）',
+        description: 'Status message after the FRACTCH scripts were run'
+    },
+    fractchNeedApplyFirst: {
+        id: 'mw.superRefactor.fractch.needApplyFirst',
+        defaultMessage: '请先把 FRACTCH 代码应用到作品，再运行',
+        description: 'Hint shown when run is pressed before applying the code'
+    },
+    fractchProblemCount: {
+        id: 'mw.superRefactor.fractch.problemCount',
+        defaultMessage: '{count} 个问题',
+        description: 'Problem count badge in the code mode explorer'
+    },
+    fractchDefaultSource: {
+        id: 'mw.superRefactor.fractch.defaultSource',
+        defaultMessage: 'when flag {\n  say "Hello from FRACTCH!";\n}\n',
+        description: 'Default content of a new FRACTCH file'
     },
     rootDirectory: {
         id: 'mw.superRefactor.rootDirectory',
@@ -706,7 +856,7 @@ const isStandardRJPath = path => path === 'manifest.json' ||
 // 后缀来匹配。命中即用对应类型渲染，其中支持预览的类型会自动出现预览按钮。
 const SUPPORTED_EXTS = {
     svg: 'svg', json: 'json', md: 'md', rjf: 'rfd', rfd: 'rfd',
-    html: 'html', htm: 'html', hcml: 'hcml',
+    html: 'html', htm: 'html', hcml: 'hcml', fractch: 'fractch',
     png: 'image', jpg: 'image', jpeg: 'image', gif: 'image', bmp: 'image', webp: 'image',
     wav: 'sound', mp3: 'sound', ogg: 'sound', m4a: 'sound',
     txt: 'text', css: 'text', js: 'text', jsx: 'text', ts: 'text', tsx: 'text',
@@ -882,6 +1032,7 @@ const CREATE_FILE_TYPES = [
     {ext: 'json', label: 'JSON', desc: messages.createTypeJsonDesc},
     {ext: 'md', label: 'Markdown', desc: messages.createTypeMdDesc},
     {ext: 'rjf', label: 'Remix Jit Flowchart', desc: messages.createTypeRfdDesc},
+    {ext: 'fractch', label: 'FRACTCH', desc: messages.createTypeFractchDesc},
     {ext: 'html', label: 'HTML', desc: messages.createTypeHtmlDesc},
     {ext: 'hcml', label: 'HCML', desc: messages.createTypeHcmlDesc}
 ];
@@ -904,6 +1055,10 @@ const CREATE_FILE_DEFAULTS = {
     rjf: {
         prefix: messages.createDefaultRfdName,
         content: RFD_DEFAULT_TEXT
+    },
+    fractch: {
+        prefix: messages.createDefaultFractchName,
+        content: messages.fractchDefaultSource
     },
     html: {
         prefix: messages.createDefaultHtmlName,
@@ -1075,7 +1230,18 @@ class SuperRefactorModalContainer extends React.Component {
             'updateRfdContent',
             'saveExtraFiles',
             'loadStoredExtraFiles',
-            'withStoredExtraFiles'
+            'withStoredExtraFiles',
+            'getFractchBridge',
+            'getProjectForFractch',
+            'fractchCheck',
+            'fractchApply',
+            'fractchRun',
+            'setFractchPanelTab',
+            'toggleFractchPanel',
+            'clearFractchOutput',
+            'insertFractchSnippet',
+            'renderFractchPanel',
+            'renderFractchEditor'
         ]);
 
         const savedSettings = loadSuperRefactorSettings();
@@ -1105,6 +1271,13 @@ class SuperRefactorModalContainer extends React.Component {
             rfdLegendOpen: true,
             rfdDisplay: 'both', // both | id | hotspot | none
             rfdPending: null, // 已点选的起点热点 {blockId, side}
+            // FRACTCH 代码模式（从 MistWarp code 模式移植）
+            fractchPanelOpen: true,
+            fractchPanelTab: 'problems', // problems | output | reference
+            fractchProblems: [],
+            fractchOutput: [],
+            fractchReferenceQuery: '',
+            fractchApplied: false,
             // 新建文件的类型选择弹窗、文件重命名、右键菜单
             createMenuVisible: false,
             renamingFileId: null,
@@ -2184,6 +2357,7 @@ class SuperRefactorModalContainer extends React.Component {
             else if (currentFileObj.name.endsWith('.js') || currentFileObj.name.endsWith('.jsx')) language = 'javascript';
             else if (currentFileObj.name.endsWith('.ts') || currentFileObj.name.endsWith('.tsx')) language = 'typescript';
             else if (currentFileObj.name.endsWith('.css')) language = 'css';
+            else if (currentFileObj.type === 'fractch') language = 'fractch';
             else if (/\.(html|htm|hcml|xml)$/i.test(currentFileObj.name)) language = 'html';
         }
         const isDarkTheme = this.props.theme && typeof this.props.theme.isDark === 'function' ? this.props.theme.isDark() : false;
@@ -2460,7 +2634,11 @@ class SuperRefactorModalContainer extends React.Component {
             files,
             currentFile: fullIndex,
             content: content,
-            rfdPending: null
+            rfdPending: null,
+            // 切换文件后需要重新应用 FRACTCH 代码
+            fractchProblems: [],
+            fractchOutput: [],
+            fractchApplied: false
         }, () => {
             // 文件切换后更新 Monaco iframe
             if (this.state.useMonacoEditor && this.state.monacoIframeReady) {
@@ -2514,6 +2692,13 @@ class SuperRefactorModalContainer extends React.Component {
         const {files, currentFile} = this.state;
         const file = files[currentFile];
         if (!file) return;
+
+        // FRACTCH 代码文件：打包成 sb3 并载入 VM（复用 code 模式的应用逻辑）
+        const isFractchFile = file.type === 'fractch' || /\.fractch$/i.test(file.name || '');
+        if (isFractchFile) {
+            this.fractchApply({});
+            return;
+        }
 
         // .rj 分片文件：把修改写回 .rj 压缩包后重新载入 VM。
         // 分片不是 sb3 形态，无法像 project.json 那样直接 loadProject。
@@ -2779,6 +2964,7 @@ class SuperRefactorModalContainer extends React.Component {
         switch (type) {
             case 'json': return <FileCode size={14} />;
             case 'rfd': case 'rjf': return <FileCode size={14} />;
+            case 'fractch': return <FileCode size={14} />;
             case 'md': return <FileText size={14} />;
             case 'image': return <FileImage size={14} />;
             case 'svg': return <FileImage size={14} />;
@@ -3550,6 +3736,315 @@ class SuperRefactorModalContainer extends React.Component {
         );
     }
 
+    // ==================== FRACTCH 代码模式（从 MistWarp code 模式移植）====================
+
+    // 懒加载桥接层，避免在未使用 FRACTCH 时增加首屏开销
+    async getFractchBridge () {
+        if (!this._fractchBridge) {
+            this._fractchBridge = await import('../lib/super-refactor-fractch.js');
+        }
+        return this._fractchBridge;
+    }
+
+    // 读取当前作品 project.json + 素材，供 FRACTCH 打包使用
+    async getProjectForFractch () {
+        const bridge = await this.getFractchBridge();
+        let projectJson = null;
+        let assets = new Map();
+
+        // 优先从超级重构已加载的 project.json 文件取（能反映未应用的编辑）
+        const projectFile = this.state.files.find(f => (f.originalName || f.name) === 'project.json');
+        if (projectFile && projectFile.content) {
+            try {
+                projectJson = JSON.parse(this.compressJSON(projectFile.content));
+            } catch (e) {
+                projectJson = null;
+            }
+        }
+
+        // 素材从 VM 当前 sb3 读取
+        if (this.props.vm && typeof this.props.vm.saveProjectSb3 === 'function') {
+            try {
+                const buffer = await this.props.vm.saveProjectSb3('arraybuffer');
+                const parsed = await bridge.readSb3(buffer);
+                if (!projectJson) projectJson = parsed.projectJson;
+                assets = parsed.assets;
+            } catch (e) {
+                // 读取失败时仍用 project.json 降级
+            }
+        }
+        if (!projectJson) throw new Error('无法读取当前作品数据');
+        return {projectJson, assets};
+    }
+
+    // 检查源码，把 Problems 填进面板
+    async fractchCheck () {
+        const bridge = await this.getFractchBridge();
+        const problems = bridge.checkSource(this.state.content);
+        this.setState({
+            fractchProblems: problems,
+            fractchPanelOpen: true,
+            fractchPanelTab: 'problems',
+            message: problems.length ?
+                this.t(messages.fractchProblemCount, {count: problems.length}) :
+                this.t(messages.fractchCheckOk)
+        });
+        setTimeout(() => this.setState({message: ''}), 3000);
+    }
+
+    // 把 FRACTCH 源码打包成 sb3 并载入 VM —— 超级重构与作品的连通核心
+    async fractchApply ({run = false} = {}) {
+        const bridge = await this.getFractchBridge();
+        const currentFileObj = this.state.files[this.state.currentFile];
+        try {
+            const {projectJson, assets} = await this.getProjectForFractch();
+            const bytes = await bridge.sourceToSb3({
+                projectJson,
+                assets,
+                source: this.state.content,
+                fileName: currentFileObj ? currentFileObj.name : ''
+            });
+            const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+            if (this.props.vm) {
+                if (typeof this.props.vm.quit === 'function') this.props.vm.quit();
+                await this.props.vm.loadProject(buffer);
+                this.refreshStage();
+            }
+            this.setState({
+                fractchApplied: true,
+                fractchPanelOpen: true,
+                fractchPanelTab: 'output',
+                fractchOutput: [{
+                    id: `apply-${Date.now()}`,
+                    text: this.t(messages.fractchApplySuccess),
+                    severity: 'info',
+                    time: Date.now()
+                }],
+                message: this.t(messages.fractchApplySuccess)
+            });
+
+            // 运行：应用后点击绿旗
+            if (run && this.props.vm) {
+                try {
+                    if (typeof this.props.vm.greenFlag === 'function') {
+                        await this.props.vm.greenFlag();
+                    }
+                    this.setState({message: this.t(messages.fractchRunning)});
+                } catch (e) {
+                    // 绿旗失败不影响应用成功
+                }
+            }
+            setTimeout(() => this.setState({message: ''}), 3000);
+        } catch (e) {
+            const problem = {severity: 'error', line: 1, column: 1, message: e.message};
+            this.setState({
+                fractchProblems: [problem],
+                fractchPanelOpen: true,
+                fractchPanelTab: 'problems',
+                message: this.t(messages.fractchApplyFail, {reason: e.message})
+            });
+            setTimeout(() => this.setState({message: ''}), 5000);
+        }
+    }
+
+    // 运行：先应用再点绿旗
+    fractchRun () {
+        if (!this.state.fractchApplied) {
+            this.setState({message: this.t(messages.fractchNeedApplyFirst)});
+            setTimeout(() => this.setState({message: ''}), 3000);
+            return;
+        }
+        this.fractchApply({run: true});
+    }
+
+    setFractchPanelTab (tab) {
+        this.setState({fractchPanelTab: tab, fractchPanelOpen: true});
+    }
+
+    toggleFractchPanel () {
+        this.setState({fractchPanelOpen: !this.state.fractchPanelOpen});
+    }
+
+    clearFractchOutput () {
+        this.setState({fractchOutput: []});
+    }
+
+    // 点击参考条目：把代码片段插入编辑器（通过 Monaco iframe 的 content-change 机制）
+    insertFractchSnippet (snippet) {
+        const next = (this.state.content || '') + (this.state.content && !/\n$/.test(this.state.content) ? '\n' : '') + snippet + '\n';
+        const files = [...this.state.files];
+        if (files[this.state.currentFile]) files[this.state.currentFile].content = next;
+        this.setState({content: next, files}, () => {
+            if (this.state.useMonacoEditor && this.state.monacoIframeReady) {
+                this.sendToMonacoIframe({type: 'monaco-set-content', content: next});
+            }
+            const currentFileObj = this.state.files[this.state.currentFile];
+            if (currentFileObj && currentFileObj.custom) this.saveExtraFiles();
+        });
+    }
+
+    // Code 模式面板：Problems / Output / Reference 三个标签
+    renderFractchPanel (colors, isDarkTheme) {
+        const {fractchPanelOpen, fractchPanelTab, fractchProblems, fractchOutput, fractchReferenceQuery} = this.state;
+        const problems = fractchProblems || [];
+        const output = fractchOutput || [];
+        const query = (fractchReferenceQuery || '').trim().toLowerCase();
+        const groups = getFractchReference().map(group => ({
+            ...group,
+            items: group.items.filter(item => !query ||
+                item.name.toLowerCase().includes(query) ||
+                item.opcode.toLowerCase().includes(query) ||
+                item.detail.toLowerCase().includes(query))
+        })).filter(group => group.items.length);
+
+        const tabButton = (tab, label, Icon) => (
+            <button
+                key={tab}
+                onClick={() => this.setFractchPanelTab(tab)}
+                style={{
+                    display: 'inline-flex', alignItems: 'center', gap: '4px',
+                    padding: '5px 10px', border: 'none',
+                    borderBottom: fractchPanelTab === tab && fractchPanelOpen ? `2px solid ${colors.primary || '#4d97ff'}` : '2px solid transparent',
+                    background: 'transparent', color: fractchPanelTab === tab ? colors.text : colors.textSecondary,
+                    fontSize: '12px', fontWeight: fractchPanelTab === tab ? 'bold' : 'normal', cursor: 'pointer'
+                }}
+            >
+                <Icon size={13} />
+                {label}
+                {tab === 'problems' && problems.length ? (
+                    <span style={{background: '#c0392b', color: '#fff', borderRadius: '8px', padding: '0 5px', fontSize: '10px'}}>
+                        {problems.length}
+                    </span>
+                ) : null}
+            </button>
+        );
+
+        const severityIcon = severity => {
+            if (severity === 'error') return <CircleX size={13} color="#e74c3c" />;
+            if (severity === 'warning') return <AlertTriangle size={13} color="#e6a700" />;
+            return <Info size={13} color="#3498db" />;
+        };
+
+        return (
+            <div style={{borderTop: `1px solid ${colors.border}`, background: colors.headerBg, flexShrink: 0}}>
+                <div style={{display: 'flex', alignItems: 'center', gap: '4px', padding: '0 6px'}}>
+                    {tabButton('problems', this.t(messages.fractchProblems), ListTree)}
+                    {tabButton('output', this.t(messages.fractchOutput), Terminal)}
+                    {tabButton('reference', this.t(messages.fractchReference), BookOpen)}
+                    <span style={{flex: 1}} />
+                    {fractchPanelOpen && fractchPanelTab === 'output' && output.length > 0 && (
+                        <button
+                            onClick={() => this.clearFractchOutput()}
+                            title={this.t(messages.fractchClearOutput)}
+                            style={{background: 'transparent', border: 'none', color: colors.textSecondary, cursor: 'pointer', padding: '4px'}}
+                        >
+                            <Eraser size={13} />
+                        </button>
+                    )}
+                    <button
+                        onClick={() => this.toggleFractchPanel()}
+                        title={this.t(fractchPanelOpen ? messages.fractchHidePanel : messages.fractchShowPanel)}
+                        style={{background: 'transparent', border: 'none', color: colors.textSecondary, cursor: 'pointer', padding: '4px'}}
+                    >
+                        {fractchPanelOpen ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
+                    </button>
+                </div>
+                {fractchPanelOpen && (
+                    <div style={{height: '150px', overflow: 'auto', background: colors.background, borderTop: `1px solid ${colors.border}`}}>
+                        {fractchPanelTab === 'problems' ? (
+                            problems.length ? (
+                                <ul style={{listStyle: 'none', margin: 0, padding: '4px 0'}}>
+                                    {problems.map((p, i) => (
+                                        <li key={i} style={{display: 'flex', alignItems: 'center', gap: '6px', padding: '3px 10px', fontSize: '12px', color: colors.text}}>
+                                            {severityIcon(p.severity)}
+                                            <span>{p.message}</span>
+                                            <span style={{marginLeft: 'auto', color: colors.textSecondary}}>
+                                                {this.t(messages.fractchLineColumn, {line: p.line, column: p.column})}
+                                            </span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            ) : (
+                                <div style={{padding: '10px', color: colors.textSecondary, fontSize: '12px'}}>
+                                    {this.t(messages.fractchNoProblems)}
+                                </div>
+                            )
+                        ) : fractchPanelTab === 'output' ? (
+                            output.length ? (
+                                <ul style={{listStyle: 'none', margin: 0, padding: '4px 0'}}>
+                                    {output.map(o => (
+                                        <li key={o.id} style={{display: 'flex', alignItems: 'center', gap: '6px', padding: '3px 10px', fontSize: '12px', color: colors.text}}>
+                                            {severityIcon(o.severity)}
+                                            <span>{o.text}</span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            ) : (
+                                <div style={{padding: '10px', color: colors.textSecondary, fontSize: '12px'}}>
+                                    {this.t(messages.fractchNoOutput)}
+                                </div>
+                            )
+                        ) : (
+                            <div style={{padding: '6px 10px'}}>
+                                <label style={{display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '6px'}}>
+                                    <Search size={13} />
+                                    <input
+                                        value={fractchReferenceQuery || ''}
+                                        onChange={e => this.setState({fractchReferenceQuery: e.target.value})}
+                                        placeholder={this.t(messages.fractchReferenceSearch)}
+                                        style={{flex: 1, padding: '4px 6px', background: colors.inputBg, color: colors.text, border: `1px solid ${colors.border}`, borderRadius: '3px', fontSize: '12px'}}
+                                    />
+                                </label>
+                                {groups.length ? groups.map(group => (
+                                    <div key={group.kind} style={{marginBottom: '6px'}}>
+                                        <div style={{fontSize: '11px', color: colors.textSecondary, textTransform: 'uppercase'}}>{group.kind}</div>
+                                        {group.items.map(item => (
+                                            <button
+                                                key={`${group.kind}:${item.opcode}`}
+                                                onClick={() => this.insertFractchSnippet(item.insert)}
+                                                title={this.t(messages.fractchReferenceInsert, {name: item.name})}
+                                                style={{display: 'flex', gap: '8px', width: '100%', textAlign: 'left', padding: '2px 6px', background: 'transparent', border: 'none', color: colors.text, cursor: 'pointer', fontSize: '12px'}}
+                                            >
+                                                <code>{item.detail}</code>
+                                                <span style={{marginLeft: 'auto', color: colors.textSecondary, fontSize: '10px'}}>{item.opcode}</span>
+                                            </button>
+                                        ))}
+                                    </div>
+                                )) : (
+                                    <div style={{color: colors.textSecondary, fontSize: '12px'}}>{this.t(messages.fractchReferenceEmpty)}</div>
+                                )}
+                            </div>
+                        )}
+                    </div>
+                )}
+            </div>
+        );
+    }
+
+    // FRACTCH 编辑器：用超级重构自带的 Monaco 代码编辑器 + 下方 code 模式面板
+    renderFractchEditor (colors, isDarkTheme) {
+        return (
+            <div style={{flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', border: `1px solid ${colors.border}`, borderRadius: '0 0 4px 4px', overflow: 'hidden'}}>
+                <div style={{flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column'}}>
+                    {this.renderTextEditorPane(colors, 'monaco-fractch')}
+                </div>
+                <div style={{display: 'flex', gap: '6px', padding: '6px', borderTop: `1px solid ${colors.border}`, background: colors.headerBg}}>
+                    <button onClick={() => this.fractchCheck()} style={{display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '5px 12px', border: `1px solid ${colors.border}`, borderRadius: '4px', background: colors.buttonBg, color: colors.text, fontSize: '12px', cursor: 'pointer'}}>
+                        {this.t(messages.fractchCheck)}
+                    </button>
+                    <button onClick={() => this.fractchApply({})} style={{display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '5px 12px', border: `1px solid ${colors.border}`, borderRadius: '4px', background: colors.buttonBg, color: colors.text, fontSize: '12px', cursor: 'pointer'}}>
+                        {this.t(messages.fractchApplyCode)}
+                    </button>
+                    <button onClick={() => this.fractchRun()} style={{display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '5px 12px', border: 'none', borderRadius: '4px', background: '#4d97ff', color: '#fff', fontSize: '12px', cursor: 'pointer'}}>
+                        <Play size={12} />
+                        {this.t(messages.fractchRun)}
+                    </button>
+                </div>
+                {this.renderFractchPanel(colors, isDarkTheme)}
+            </div>
+        );
+    }
+
     render () {
         const {visible, theme} = this.props;
         const {files, currentFile, content, message, searchQuery, filteredFiles, viewMode, wordWrap,
@@ -3583,11 +4078,13 @@ class SuperRefactorModalContainer extends React.Component {
         // 是否可以编辑（新建/导入的自定义文件按后缀处理，未知后缀当普通文本）
         const canEdit = currentFileType === 'json' || currentFileType === 'svg' ||
             currentFileType === 'rjf' || currentFileType === 'rfd' || currentFileType === 'md' ||
-            currentFileType === 'html' || currentFileType === 'hcml' ||
+            currentFileType === 'html' || currentFileType === 'hcml' || currentFileType === 'fractch' ||
             (!!currentFileObj && !!currentFileObj.custom &&
                 currentFileType !== 'image' && currentFileType !== 'sound');
-        // 是否可以应用（.rj 的 JSON 分片可写回压缩包后重新载入；新建的本地文件写入作品压缩包）
+        // 是否可以应用（.rj 的 JSON 分片可写回压缩包后重新载入；新建的本地文件写入作品压缩包；
+        // .fractch 可把文本打包成 sb3 载入 VM）
         const canApply = (!!currentFileObj && !!currentFileObj.custom) ||
+            currentFileType === 'fractch' ||
             currentOriginalName === 'project.json' ||
             (currentFileType === 'svg' && !!currentFileObj &&
                 (!!currentFileObj.costume || (currentFileObj.readOnly && hasCurrentRJ()))) ||
@@ -3600,8 +4097,10 @@ class SuperRefactorModalContainer extends React.Component {
         const isMd = currentFileType === 'md' || /\.md$/i.test(currentFileName);
         // 是否是 .rfd 流程图描述文件
         const isRfd = currentFileType === 'rjf' || currentFileType === 'rfd' || isRjfFileName(currentFileName);
-        // 是否显示「代码 / 预览」切换按钮（.rfd 有自己的三模式按钮）
-        const showToggleButton = !!previewKind && !isRfd;
+        // 是否是 FRACTCH 代码文件（code 模式：代码编辑器 + 问题/输出/参考面板）
+        const isFractch = currentFileType === 'fractch' || /\.fractch$/i.test(currentFileName);
+        // 是否显示「代码 / 预览」切换按钮（.rfd 有自己的三模式按钮，.fractch 用代码模式面板）
+        const showToggleButton = !!previewKind && !isRfd && !isFractch;
 
         // 底部按钮区样式（内联样式，避免 CSS Modules 作用域影响）
         const footerStyle = {
@@ -3872,6 +4371,7 @@ class SuperRefactorModalContainer extends React.Component {
                                             {currentFileObj.type === 'json' ? 'JSON' : 
                                              currentFileObj.type === 'svg' ? 'SVG' :
                                              currentFileObj.type === 'rjf' || currentFileObj.type === 'rfd' ? 'RJF' :
+                                             currentFileObj.type === 'fractch' ? 'FRACTCH' :
                                              currentFileObj.type === 'md' ? 'MD' :
                                              currentFileObj.type === 'html' ? 'HTML' :
                                              currentFileObj.type === 'hcml' ? 'HCML' :
@@ -4134,6 +4634,8 @@ class SuperRefactorModalContainer extends React.Component {
                                 ) : (
                                     <HtmlPreview source={content} colors={colors} />
                                 )
+                            ) : isFractch ? (
+                                this.renderFractchEditor(colors, isDarkTheme)
                             ) : canEdit ? (
                                 this.state.useMonacoEditor ? (
                                     // Monaco 编辑器 iframe
