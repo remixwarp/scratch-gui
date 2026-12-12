@@ -33,7 +33,7 @@ import {
     toPromiseFs,
     checkFractch
 } from 'fractch';
-import {getReference as getFractchReference} from '../lib/super-refactor-fractch.js';
+import {getReference as getFractchReference, getCompletionSignatures} from '../lib/super-refactor-fractch.js';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import JSZip from '@turbowarp/jszip';
@@ -897,6 +897,26 @@ const messages = defineMessages({
         id: 'mw.superRefactor.create.folder.tag',
         defaultMessage: 'FOLDER',
         description: 'Tag shown on the new-folder action card'
+    },
+    completionTypeReporter: {
+        id: 'mw.superRefactor.completion.type.reporter',
+        defaultMessage: '报告器',
+        description: 'Code completion type label: value/reporting block'
+    },
+    completionTypeCommand: {
+        id: 'mw.superRefactor.completion.type.command',
+        defaultMessage: '命令',
+        description: 'Code completion type label: command/statement block'
+    },
+    completionTypeHat: {
+        id: 'mw.superRefactor.completion.type.hat',
+        defaultMessage: '帽子',
+        description: 'Code completion type label: hat/event block'
+    },
+    completionTypeBoolean: {
+        id: 'mw.superRefactor.completion.type.boolean',
+        defaultMessage: '布尔值',
+        description: 'Code completion type label: boolean block'
     }
 });
 
@@ -2489,6 +2509,29 @@ class SuperRefactorModalContainer extends React.Component {
         });
     }
 
+    // 构建 FRACTCH 代码补全数据（含参数签名、类型标签、l10n 中文描述）
+    // 传给 Monaco iframe 后由 iframe 内的 completion provider 使用。
+    buildCompletionPayload () {
+        const typeMessages = {
+            reporter: messages.completionTypeReporter,
+            command: messages.completionTypeCommand,
+            hat: messages.completionTypeHat,
+            boolean: messages.completionTypeBoolean
+        };
+        const signatures = getCompletionSignatures();
+        return signatures.map(sig => ({
+            label: sig.label,
+            params: sig.params,
+            type: sig.type,
+            typeLabel: this.t(typeMessages[sig.type] || messages.completionTypeReporter),
+            description: this.props.intl.formatMessage({
+                id: `mw.superRefactor.completion.${sig.label}`,
+                defaultMessage: sig.desc,
+                description: `FRACTCH completion description for ${sig.label}`
+            })
+        }));
+    }
+
     // 向 Monaco iframe 发送初始化消息
     sendMonacoInit () {
         if (!this.state.useMonacoEditor) return;
@@ -2513,7 +2556,8 @@ class SuperRefactorModalContainer extends React.Component {
             language: language,
             theme: isDarkTheme ? 'vs-dark' : 'vs-light',
             wordWrap: wordWrap ? 'on' : 'off',
-            options: this.getMonacoOptionPayload()
+            options: this.getMonacoOptionPayload(),
+            completions: language === 'fractch' ? this.buildCompletionPayload() : null
         });
     }
 

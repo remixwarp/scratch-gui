@@ -33,6 +33,8 @@
         var currentWordWrap = 'on';
         var monacoLoaded = false;
         var pendingInit = null; // 缓存 monaco 加载完成前收到的 init 消息
+        var completionItems = []; // FRACTCH 代码补全候选（由父窗口随 monaco-init 传入，含 l10n 描述）
+        var completionRegistered = false; // 补全 provider 是否已注册
 
         // 可由父窗口（超级重构设置）动态调整的编辑器选项
         var currentOptions = {
@@ -75,7 +77,14 @@
             switch (data.type) {
                 case 'monaco-init':
                     mergeOptions(currentOptions, data.options || {});
+                    // 保存 FRACTCH 补全候选；null 表示当前文件不是 fractch，用空数组清空
+                    if (Array.isArray(data.completions)) {
+                        completionItems = data.completions;
+                    } else if (data.completions === null) {
+                        completionItems = [];
+                    }
                     if (monacoLoaded) {
+                        registerFractchCompletion();
                         createEditor(data.content, data.language, data.theme, data.wordWrap);
                     } else {
                         // monaco 还没加载完，缓存 init 数据
@@ -106,7 +115,8 @@
                                 'css': 'css',
                                 'html': 'html',
                                 'markdown': 'markdown',
-                                'md': 'markdown'
+                                'md': 'markdown',
+                                'fractch': 'fractch'
                             };
                             var lang2 = langMap2[data.language] || 'plaintext';
                             if (lang2 !== currentLanguage) {
@@ -150,6 +160,88 @@
             }
         });
 
+        // ---- FRACTCH 代码补全 ------------------------------------------------
+        // 注册一个轻量 fractch 语言（仅用于挂载补全），并把父窗口传入的候选
+        // 转换成 Monaco 的 CompletionItem：
+        //   - label 显示 "abs (NUM)"（函数名 + 参数签名）
+        //   - detail 显示类型标签（reporter/command/hat，已由父窗口 l10n）
+        //   - documentation 显示中文描述（已由父窗口 l10n）
+        //   - 选中后插入 "abs(${1:NUM})" 片段，光标落在第一个参数上
+        function registerFractchCompletion () {
+            if (!monaco || completionRegistered) return;
+            try {
+                // 只注册一次语言与补全 provider；候选项动态从 completionItems 读取
+                monaco.languages.register({id: 'fractch'});
+                monaco.languages.setMonarchTokensProvider('fractch', {
+                    tokenizer: {
+                        root: [
+                            [/\/\/.*$/, 'comment'],
+                            [/"([^"\\]|\\.)*"/, 'string'],
+                            [/'(?:[^'\\]|\\.)*'/, 'string'],
+                            [/\b\d+(\.\d+)?\b/, 'number'],
+                            [/\b(when|def|if|else|repeat|forever|until|while|var|list|stop|wait|and|or|not)\b/, 'keyword'],
+                            [/[a-zA-Z_$][\w$]*/, 'identifier']
+                        ]
+                    }
+                });
+                monaco.languages.registerCompletionItemProvider('fractch', {
+                    triggerCharacters: ['.'],
+                    provideCompletionItems: function (model, position) {
+                        var word = model.getWordUntilPosition(position);
+                        var range = {
+                            startLineNumber: position.lineNumber,
+                            endLineNumber: position.lineNumber,
+                            startColumn: word.startColumn,
+                            endColumn: word.endColumn
+                        };
+                        // 按函数名排序，与 MistWarp code 模式补全列表一致（abs/acos/answer/append...）
+                        var ordered = completionItems.slice().sort(function (a, b) {
+                            return String(a.label).localeCompare(String(b.label));
+                        });
+                        var suggestions = ordered.map(function (item, index) {
+                            var params = Array.isArray(item.params) ? item.params : [];
+                            var signature = '(' + params.join(', ') + ')';
+                            // 插入片段：
+                            //  - hat（帽子/事件块）：用花括号块模板 "when flag {\n\t\n}"
+                            //  - reporter/command：函数式调用 "abs(${1:NUM})"，带参数占位符
+                            var insertText;
+                            if (item.type === 'hat') {
+                                var head = params.length
+                                    ? item.label + ' ' + params.map(function (p) { return p; }).join(', ')
+                                    : item.label;
+                                insertText = head + ' {\n\t${1}\n}';
+                            } else {
+                                insertText = params.length
+                                    ? item.label + '(' + params.map(function (p, i) {
+                                        return '${' + (i + 1) + ':' + p + '}';
+                                    }).join(', ') + ')'
+                                    : item.label;
+                            }
+                            // kind：根据类型标签选一个合适的图标
+                            var kind = monaco.languages.CompletionItemKind.Function;
+                            if (item.type === 'hat') kind = monaco.languages.CompletionItemKind.Event;
+                            else if (item.type === 'command') kind = monaco.languages.CompletionItemKind.Method;
+                            else if (item.type === 'boolean') kind = monaco.languages.CompletionItemKind.Value;
+                            return {
+                                label: item.label + ' ' + signature,
+                                insertText: insertText,
+                                insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+                                kind: kind,
+                                detail: item.typeLabel || '',
+                                documentation: item.description || '',
+                                sortText: String(index).padStart(4, '0'),
+                                range: range
+                            };
+                        });
+                        return {suggestions: suggestions};
+                    }
+                });
+                completionRegistered = true;
+            } catch (e) {
+                console.error('[monaco] 注册 FRACTCH 补全失败', e);
+            }
+        }
+
         function createEditor(value, language, theme, wordWrap) {
             if (editor) {
                 editor.dispose();
@@ -174,6 +266,7 @@
                 'html': 'html',
                 'markdown': 'markdown',
                 'md': 'markdown',
+                'fractch': 'fractch',
                 'plaintext': 'plaintext'
             };
 
@@ -268,8 +361,14 @@
                     type: 'monaco-ready'
                 }, '*');
 
-                // 如果有缓存的 init 消息，立即创建编辑器
+                // 如果有缓存的 init 消息，立即注册补全并创建编辑器
                 if (pendingInit) {
+                    if (Array.isArray(pendingInit.completions)) {
+                        completionItems = pendingInit.completions;
+                    } else if (pendingInit.completions === null) {
+                        completionItems = [];
+                    }
+                    registerFractchCompletion();
                     createEditor(
                         pendingInit.content,
                         pendingInit.language,

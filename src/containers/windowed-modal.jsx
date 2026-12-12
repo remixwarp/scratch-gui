@@ -267,7 +267,7 @@ class WindowedModal extends React.Component {
             flex-direction: column;
             font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
             background: var(--ui-modal-background, #fff);
-            color: var(--ui-modal-foreground, #000);
+            color: var(--ui-modal-foreground, var(--text-primary, #333));
             overflow: hidden;
             min-height: 0;
         `;

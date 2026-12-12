@@ -388,14 +388,14 @@ const REFERENCE_GROUPS = [
             {name: 'touching?', detail: 'touching TARGET', opcode: 'sensing_touchingobject', insert: 'touching "_mouse_";'},
             {name: 'touching color?', detail: 'touchingcolor COLOR', opcode: 'sensing_touchingcolor', insert: 'touchingcolor "#ff0000";'},
             {name: 'key pressed?', detail: 'keypressed KEY', opcode: 'sensing_keypressed', insert: 'keypressed "space";'},
-            {name: 'mouse down?', detail: 'mouse_down', opcode: 'sensing_mousedown', insert: 'mouse_down;'},
-            {name: 'mouse x', detail: 'mouse_x', opcode: 'sensing_mousex', insert: 'mouse_x;'},
-            {name: 'mouse y', detail: 'mouse_y', opcode: 'sensing_mousey', insert: 'mouse_y;'},
+            {name: 'mouse down?', detail: 'mouseDown', opcode: 'sensing_mousedown', insert: 'mouse_down;'},
+            {name: 'mouse x', detail: 'mouseX', opcode: 'sensing_mousex', insert: 'mouse_x;'},
+            {name: 'mouse y', detail: 'mouseY', opcode: 'sensing_mousey', insert: 'mouse_y;'},
             {name: 'ask and wait', detail: 'ask QUESTION', opcode: 'sensing_askandwait', insert: 'ask "你的名字?";'},
             {name: 'answer', detail: 'answer', opcode: 'sensing_answer', insert: 'answer;'},
             {name: 'reset timer', detail: 'reset_timer', opcode: 'sensing_resettimer', insert: 'reset_timer;'},
             {name: 'timer', detail: 'timer', opcode: 'sensing_timer', insert: 'timer;'},
-            {name: 'current costume #', detail: 'costume_number', opcode: 'sensing_costumenumbername', insert: 'costume_number;'},
+            {name: 'current costume #', detail: 'costumeNumber', opcode: 'sensing_costumenumbername', insert: 'costume_number;'},
             {name: 'join', detail: 'join(A, B)', opcode: 'operator_join', insert: 'join("a", "b");'},
             {name: 'letter of', detail: 'letter N of STRING', opcode: 'operator_letter_of', insert: 'letter 1 of "abc";'},
             {name: 'length of', detail: 'length STRING', opcode: 'operator_length', insert: 'length "abc";'}
@@ -479,13 +479,153 @@ const REFERENCE_GROUPS = [
 
 const getReference = () => REFERENCE_GROUPS;
 
+// ---------------------------------------------------------------------------
+// FRACTCH 代码补全签名表（对齐 MistWarp code 模式的补全效果）
+// 每项：[显示名, 参数类型数组, 块类型, 中文描述]
+//   - 显示名 = 补全候选的 label（即插入的函数名）
+//   - 参数类型数组用于补全列表里的 "(NUM, ITEM)" 签名，以及插入后的 ${n:TYPE} 占位符
+//   - 块类型 reporter / command / hat / boolean 作为右侧类型标签（走 l10n）
+//   - 中文描述作为补全项的文档（走 l10n，见 super-refactor-modal.jsx 的 completionDoc* messages）
+// fractch 0.7.8 没有 MistWarp 定制版的 languageReference() API，因此这里内置一份权威表。
+// 语法均经 fractch 0.7.8 parseFractch 校验。
+const COMPLETION_SIGNATURES = [
+    // 数学运算（reporter）—— 截图中的 abs / acos / asin / atan 等
+    ['abs', ['NUM'], 'reporter', '返回数字的绝对值'],
+    ['acos', ['NUM'], 'reporter', '返回反余弦值（0 到 180 度）'],
+    ['asin', ['NUM'], 'reporter', '返回反正弦值（-90 到 90 度）'],
+    ['atan', ['NUM'], 'reporter', '返回反正切值（-90 到 90 度）'],
+    ['sqrt', ['NUM'], 'reporter', '返回数字的平方根'],
+    ['sin', ['DEG'], 'reporter', '返回角度的正弦值'],
+    ['cos', ['DEG'], 'reporter', '返回角度的余弦值'],
+    ['tan', ['DEG'], 'reporter', '返回角度的正切值'],
+    ['ln', ['NUM'], 'reporter', '返回数字的自然对数'],
+    ['log', ['NUM'], 'reporter', '返回以 10 为底的对数'],
+    ['exp', ['NUM'], 'reporter', '返回 e 的指定次幂'],
+    ['floor', ['NUM'], 'reporter', '向下取整'],
+    ['ceiling', ['NUM'], 'reporter', '向上取整'],
+    ['round', ['NUM'], 'reporter', '四舍五入到最接近的整数'],
+    ['mod', ['NUM', 'DIV'], 'reporter', '返回除法的余数'],
+    ['random', ['FROM', 'TO'], 'reporter', '返回范围内的随机数'],
+    ['min', ['A', 'B'], 'reporter', '返回两个数中较小的那个'],
+    ['max', ['A', 'B'], 'reporter', '返回两个数中较大的那个'],
+    ['clamp', ['VALUE', 'MIN', 'MAX'], 'reporter', '把数值限制在最小值和最大值之间'],
+    ['pi', [], 'reporter', '圆周率常量（约 3.14159）'],
+    // 字符串运算（reporter）
+    ['join', ['A', 'B'], 'reporter', '把两段文本连接成一段'],
+    ['letter', ['N', 'STRING'], 'reporter', '返回文本的第 N 个字符'],
+    ['length', ['STRING'], 'reporter', '返回文本的字符数'],
+    ['contains', ['STRING', 'PART'], 'reporter', '判断文本是否包含指定片段'],
+    ['replace', ['STRING', 'OLD', 'NEW'], 'reporter', '把文本中的旧片段替换成新片段'],
+    ['trim', ['STRING'], 'reporter', '去除文本首尾的空白字符'],
+    ['upper', ['STRING'], 'reporter', '把文本转换成大写'],
+    ['lower', ['STRING'], 'reporter', '把文本转换成小写'],
+    ['index_of', ['STRING', 'PART'], 'reporter', '返回片段在文本中首次出现的位置'],
+    // 列表（command / reporter）
+    ['append', ['LIST', 'ITEM'], 'command', '在列表末尾添加一项'],
+    ['delete', ['LIST', 'INDEX'], 'command', '删除列表中的指定项'],
+    ['insert', ['LIST', 'INDEX', 'ITEM'], 'command', '在列表的指定位置插入一项'],
+    ['item', ['LIST', 'INDEX'], 'reporter', '返回列表中的指定项'],
+    ['list_length', ['LIST'], 'reporter', '返回列表的项数'],
+    ['hasItem', ['LIST', 'ITEM'], 'reporter', '判断列表是否包含指定项'],
+    ['clear', ['LIST'], 'command', '清空列表中的所有项'],
+    // 感知（reporter / command）
+    ['answer', [], 'reporter', '用户上一次回答的内容'],
+    ['ask', ['QUESTION'], 'command', '提出问题并等待用户输入'],
+    ['mouseX', [], 'reporter', '鼠标指针的 x 坐标'],
+    ['mouseY', [], 'reporter', '鼠标指针的 y 坐标'],
+    ['mouseDown', [], 'reporter', '鼠标按键是否被按下'],
+    ['timer', [], 'reporter', '计时器已经运行的秒数'],
+    ['keyPressed', ['KEY'], 'reporter', '指定按键是否被按下'],
+    ['touching', ['TARGET'], 'reporter', '是否碰到指定角色、边缘或鼠标'],
+    ['distanceTo', ['TARGET'], 'reporter', '到指定角色或鼠标的距离'],
+    ['loudness', [], 'reporter', '当前麦克风检测到的音量'],
+    ['costumeNumber', [], 'reporter', '当前造型的编号'],
+    ['backdropName', [], 'reporter', '当前背景的名称'],
+    // 外观
+    ['say', ['MESSAGE'], 'command', '在角色上方显示说话气泡'],
+    ['think', ['MESSAGE'], 'command', '在角色上方显示思考气泡'],
+    ['show', [], 'command', '显示当前角色'],
+    ['hide', [], 'command', '隐藏当前角色'],
+    ['change_size', ['CHANGE'], 'command', '按百分比改变角色大小'],
+    ['set_size', ['SIZE'], 'command', '把角色大小设为指定百分比'],
+    ['size', [], 'reporter', '当前角色的大小百分比'],
+    ['change_effect', ['EFFECT', 'VALUE'], 'command', '改变图形特效的数值'],
+    ['clear_effects', [], 'command', '清除所有图形特效'],
+    // 运动
+    ['move', ['STEPS'], 'command', '让角色前进指定步数'],
+    ['turn', ['DEGREES'], 'command', '让角色顺时针旋转指定角度'],
+    ['turn_left', ['DEGREES'], 'command', '让角色逆时针旋转指定角度'],
+    ['goto', ['X', 'Y'], 'command', '把角色移动到指定坐标'],
+    ['goto_mouse', [], 'command', '把角色移动到鼠标指针处'],
+    ['glide', ['X', 'Y', 'SECS'], 'command', '在指定秒内滑行到坐标'],
+    ['point', ['DIRECTION'], 'command', '让角色面向指定方向'],
+    ['change_x', ['DX'], 'command', '改变角色的 x 坐标'],
+    ['set_x', ['X'], 'command', '设定角色的 x 坐标'],
+    ['change_y', ['DY'], 'command', '改变角色的 y 坐标'],
+    ['set_y', ['Y'], 'command', '设定角色的 y 坐标'],
+    ['xPosition', [], 'reporter', '角色当前的 x 坐标'],
+    ['yPosition', [], 'reporter', '角色当前的 y 坐标'],
+    ['direction', [], 'reporter', '角色当前面向的方向'],
+    ['if_on_edge_bounce', [], 'command', '碰到舞台边缘时反弹'],
+    // 控制
+    ['forever', [], 'hat', '让其中的代码一直重复执行'],
+    ['if', ['CONDITION'], 'hat', '条件成立时执行一次其中的代码'],
+    ['if else', ['CONDITION'], 'hat', '条件成立与不成立时分别执行代码'],
+    ['repeat', ['TIMES'], 'hat', '把其中的代码重复指定次数'],
+    ['while', ['CONDITION'], 'hat', '条件成立时持续重复其中的代码'],
+    ['until', ['CONDITION'], 'hat', '一直重复直到条件成立'],
+    ['wait', ['SECONDS'], 'command', '等待指定的秒数'],
+    ['wait_until', ['CONDITION'], 'command', '等待直到条件成立'],
+    ['stop', [], 'command', '停止所有脚本'],
+    ['clone', [], 'command', '创建当前角色的克隆体'],
+    ['delete_clone', [], 'command', '删除当前克隆体'],
+    // 事件
+    ['when flag', [], 'hat', '点击绿旗时启动脚本'],
+    ['when clicked', [], 'hat', '角色被点击时启动脚本'],
+    ['when key', ['KEY'], 'hat', '按下指定按键时启动脚本'],
+    ['broadcast', ['MESSAGE'], 'command', '向所有角色广播一条消息'],
+    ['broadcast_wait', ['MESSAGE'], 'command', '广播消息并等待接收方执行完毕'],
+    // 变量与自定义积木
+    ['var', ['NAME', 'VALUE'], 'command', '声明一个变量并赋初值'],
+    ['show_variable', ['NAME'], 'command', '在舞台上显示变量'],
+    ['hide_variable', ['NAME'], 'command', '隐藏舞台上的变量'],
+    ['def', ['NAME', 'ARGS'], 'hat', '定义一个自制积木'],
+    // 画笔
+    ['pen_down', [], 'command', '落下画笔，移动时留下痕迹'],
+    ['pen_up', [], 'command', '抬起画笔'],
+    ['pen_clear', [], 'command', '清除舞台上的所有画笔痕迹'],
+    ['stamp', [], 'command', '在舞台上盖下角色的印记'],
+    // 素材（截图中的 assets 系列）
+    ['assets_allnames', [], 'reporter', '返回项目中所有素材的名称'],
+    ['assets_get', ['NAME'], 'reporter', '按名称获取一个素材'],
+    ['assets_load', ['NAME'], 'command', '加载指定素材'],
+    ['assets_unload', ['NAME'], 'command', '卸载指定素材'],
+    ['assets_check', ['NAME'], 'reporter', '检查素材是否存在'],
+    // 声音
+    ['play_sound', ['SOUND'], 'command', '播放指定声音'],
+    ['play_sound_until_done', ['SOUND'], 'command', '播放声音并等待播放完毕'],
+    ['stop_all_sounds', [], 'command', '停止所有正在播放的声音'],
+    ['change_volume', ['CHANGE'], 'command', '按数值改变音量'],
+    ['set_volume', ['VOLUME'], 'command', '把音量设为指定值'],
+    ['volume', [], 'reporter', '当前的音量百分比']
+];
+
+// 把签名表转换为补全项对象；docKey 用于 l10n 描述（见 modal 的 completionDoc* messages）
+const getCompletionSignatures = () => COMPLETION_SIGNATURES.map(entry => ({
+    label: entry[0],
+    params: entry[1],
+    type: entry[2],
+    desc: entry[3]
+}));
+
 export {
     readSb3,
     sourceToSb3,
     applyCodeToTargets,
     checkSource,
     checkSourceDeep,
-    getReference
+    getReference,
+    getCompletionSignatures
 };
 export default {
     readSb3,
@@ -493,5 +633,6 @@ export default {
     applyCodeToTargets,
     checkSource,
     checkSourceDeep,
-    getReference
+    getReference,
+    getCompletionSignatures
 };
