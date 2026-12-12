@@ -847,6 +847,56 @@ const messages = defineMessages({
         id: 'mw.superRefactor.fractch.applyNoTarget',
         defaultMessage: '请先选择至少一个目标',
         description: 'Message when no target is selected in the apply-target dialog'
+    },
+    fractchApplyModeCurrent: {
+        id: 'mw.superRefactor.fractch.applyModeCurrent',
+        defaultMessage: '应用到当前所选角色',
+        description: 'Apply code to the currently selected character (radio option)'
+    },
+    fractchApplyModeCurrentHint: {
+        id: 'mw.superRefactor.fractch.applyModeCurrentHint',
+        defaultMessage: '把代码应用到当前编辑文件对应的角色（或背景），只替换脚本，保留造型。',
+        description: 'Hint for apply-to-current radio option'
+    },
+    fractchApplyModeChoose: {
+        id: 'mw.superRefactor.fractch.applyModeChoose',
+        defaultMessage: '选择应用',
+        description: 'Choose targets to apply to (radio option)'
+    },
+    fractchApplySelectAll: {
+        id: 'mw.superRefactor.fractch.applySelectAll',
+        defaultMessage: '全选',
+        description: 'Select all targets button'
+    },
+    fractchApplySelectNone: {
+        id: 'mw.superRefactor.fractch.applySelectNone',
+        defaultMessage: '全不选',
+        description: 'Deselect all targets button'
+    },
+    fractchApplyCheckFail: {
+        id: 'mw.superRefactor.fractch.applyCheckFail',
+        defaultMessage: '检查未通过，共 {count} 个问题，已取消应用。请先在“问题”面板修复。',
+        description: 'Message shown when apply is blocked by check errors'
+    },
+    createTypeFolderTitle: {
+        id: 'mw.superRefactor.create.folder.title',
+        defaultMessage: '新建文件夹',
+        description: 'New folder action title'
+    },
+    createTypeFolderDesc: {
+        id: 'mw.superRefactor.create.folder.desc',
+        defaultMessage: '在当前目录下创建一个新文件夹，用于整理文件。',
+        description: 'New folder action description'
+    },
+    createDefaultFolderName: {
+        id: 'mw.superRefactor.create.folder.defaultName',
+        defaultMessage: '新建文件夹',
+        description: 'Default name for a new folder'
+    },
+    createActionFolderTag: {
+        id: 'mw.superRefactor.create.folder.tag',
+        defaultMessage: 'FOLDER',
+        description: 'Tag shown on the new-folder action card'
     }
 });
 
@@ -1057,6 +1107,12 @@ const CREATE_ACTIONS = [
         label: messages.createTypeBlankTitle,
         tag: messages.createActionBlankTag,
         desc: messages.createTypeBlankDesc
+    },
+    {
+        id: 'folder',
+        label: messages.createTypeFolderTitle,
+        tag: messages.createActionFolderTag,
+        desc: messages.createTypeFolderDesc
     }
 ];
 
@@ -1275,7 +1331,15 @@ class SuperRefactorModalContainer extends React.Component {
             'clearFractchOutput',
             'insertFractchSnippet',
             'renderFractchPanel',
-            'renderFractchEditor'
+            'renderFractchEditor',
+            'checkSourceDeep',
+            'setFractchApplyMode',
+            'selectAllFractchApplyTargets',
+            'selectNoneFractchApplyTargets',
+            'createFolder',
+            'getThemePrimaryColor',
+            'renderCreateMenuWindow',
+            'renderFractchApplyTargetWindow'
         ]);
 
         const savedSettings = loadSuperRefactorSettings();
@@ -1313,8 +1377,9 @@ class SuperRefactorModalContainer extends React.Component {
             fractchReferenceQuery: '',
             fractchApplied: false,
             fractchApplyTargetVisible: false, // 应用目标选择弹窗
-            fractchApplyStage: false,         // 是否应用到背景（Stage）
-            fractchApplySprites: [],          // 应用到的角色名列表
+            fractchApplyMode: 'current',      // current = 应用到当前所选角色 / choose = 选择应用
+            fractchApplyStage: false,         // choose 模式：是否应用到背景（Stage）
+            fractchApplySprites: [],          // choose 模式：应用到的角色名列表
             fractchApplyRunAfter: false,      // 应用后是否点绿旗
             modalInstanceKey: 0,              // 每次关闭后递增，强制窗口实例重建，避免二次打不开
             // 新建文件的类型选择弹窗、文件重命名、右键菜单
@@ -1346,6 +1411,8 @@ class SuperRefactorModalContainer extends React.Component {
         if (prevProps.visible === true && this.props.visible === false) {
             this.setState(prevState => ({
                 settingsVisible: false,
+                createMenuVisible: false,
+                fractchApplyTargetVisible: false,
                 modalInstanceKey: prevState.modalInstanceKey + 1
             }));
         }
@@ -1822,6 +1889,41 @@ class SuperRefactorModalContainer extends React.Component {
             return;
         }
         if (action === 'blank') this.createBlankFile();
+        if (action === 'folder') this.createFolder();
+    }
+
+    // 在当前目录下新建文件夹（用 .keep 占位文件让文件树渲染出空目录）
+    createFolder () {
+        const files = this.state.files;
+        const dir = this.getCurrentDirectory();
+        const usedNames = {};
+        files.forEach(file => { usedNames[file.name] = true; });
+        const base = this.t(messages.createDefaultFolderName);
+        let folderName = base;
+        let seq = 2;
+        while (usedNames[`${dir}${folderName}/.keep`]) {
+            folderName = `${base}${seq}`;
+            seq++;
+        }
+        const name = `${dir}${folderName}/.keep`;
+        const newFile = {
+            id: `extra:${name}:${Date.now()}`,
+            name,
+            type: 'text',
+            content: '',
+            size: 0,
+            custom: true
+        };
+        const nextFiles = files.concat(newFile);
+        this.setState({
+            files: nextFiles,
+            filteredFiles: this.filterFiles(nextFiles, this.state.searchQuery),
+            searchQuery: '',
+            createMenuVisible: false,
+            viewMode: 'code'
+        }, () => {
+            this.saveExtraFiles();
+        });
     }
 
     // 创建一个没有名称的空文件，随后输入框等待用户输入完整文件名
@@ -3823,10 +3925,32 @@ class SuperRefactorModalContainer extends React.Component {
         return {projectJson, assets};
     }
 
+    // 用 fractch 真正的编译级检查验证源码（能发现不合规参数 / 未定义块 / 菜单误用等，
+    // 避免“检查通过但应用时积木没应用上”）
+    async checkSourceDeep () {
+        const bridge = await this.getFractchBridge();
+        // 从当前文件名推断目标名，让检查贴合真实目标
+        let targetName = null;
+        const currentFileObj = this.state.files[this.state.currentFile];
+        if (currentFileObj) {
+            const base = String(currentFileObj.name).split('/').pop().replace(/\.fractch$/i, '');
+            if (base) targetName = base;
+        }
+        // 尽量用 VM 当前作品的目标结构，让变量/列表/角色引用检查更准确
+        let projectJson = null;
+        try {
+            if (this.props.vm && typeof this.props.vm.saveProjectSb3 === 'function') {
+                const buffer = await this.props.vm.saveProjectSb3('arraybuffer');
+                const parsed = await bridge.readSb3(buffer);
+                projectJson = parsed.projectJson;
+            }
+        } catch (e) { /* 读取失败时降级为单目标检查 */ }
+        return bridge.checkSourceDeep({source: this.state.content, projectJson, targetName});
+    }
+
     // 检查源码，把 Problems 填进面板
     async fractchCheck () {
-        const bridge = await this.getFractchBridge();
-        const problems = bridge.checkSource(this.state.content);
+        const problems = await this.checkSourceDeep();
         this.setState({
             fractchProblems: problems,
             fractchPanelOpen: true,
@@ -3884,11 +4008,29 @@ class SuperRefactorModalContainer extends React.Component {
 
         this.setState({
             fractchApplyTargetVisible: true,
+            fractchApplyMode: 'current',
             fractchApplyStage: defaultStage,
             fractchApplySprites: defaultSprites,
             fractchApplyRunAfter: !!run,
             fractchApplyTargets: {stage, sprites}
         });
+    }
+
+    // 切换应用模式：选「选择应用」时自动取消「应用到当前所选角色」
+    setFractchApplyMode (mode) {
+        this.setState({fractchApplyMode: mode});
+    }
+
+    selectAllFractchApplyTargets () {
+        const targets = this.state.fractchApplyTargets || {stage: null, sprites: []};
+        this.setState({
+            fractchApplyStage: true,
+            fractchApplySprites: (targets.sprites || []).slice()
+        });
+    }
+
+    selectNoneFractchApplyTargets () {
+        this.setState({fractchApplyStage: false, fractchApplySprites: []});
     }
 
     toggleFractchApplyTarget (name, kind) {
@@ -3909,12 +4051,34 @@ class SuperRefactorModalContainer extends React.Component {
 
     // 真正执行应用：只替换所选目标的 blocks，保留造型/声音等全部原始数据
     async doFractchApply () {
-        const {fractchApplyStage, fractchApplySprites, fractchApplyRunAfter} = this.state;
+        const {fractchApplyMode, fractchApplyStage, fractchApplySprites, fractchApplyRunAfter} = this.state;
         const targetNames = [];
-        if (fractchApplyStage && this.state.fractchApplyTargets && this.state.fractchApplyTargets.stage) {
-            targetNames.push(this.state.fractchApplyTargets.stage);
+
+        if (fractchApplyMode === 'current') {
+            // 应用到当前编辑文件对应的目标（角色或背景）
+            const currentFileObj = this.state.files[this.state.currentFile];
+            let currentName = null;
+            if (currentFileObj) {
+                const base = String(currentFileObj.name).split('/').pop().replace(/\.fractch$/i, '');
+                const targets = this.state.fractchApplyTargets || {stage: null, sprites: []};
+                if (base && (targets.sprites || []).indexOf(base) !== -1) currentName = base;
+                else if (base && targets.stage && base === targets.stage) currentName = targets.stage;
+            }
+            if (currentName) targetNames.push(currentName);
+            else {
+                // 找不到对应目标时，退回到当前勾选的目标
+                if (fractchApplyStage && this.state.fractchApplyTargets && this.state.fractchApplyTargets.stage) {
+                    targetNames.push(this.state.fractchApplyTargets.stage);
+                }
+                for (const n of fractchApplySprites) targetNames.push(n);
+            }
+        } else {
+            // 选择应用：使用勾选的背景 + 角色
+            if (fractchApplyStage && this.state.fractchApplyTargets && this.state.fractchApplyTargets.stage) {
+                targetNames.push(this.state.fractchApplyTargets.stage);
+            }
+            for (const n of fractchApplySprites) targetNames.push(n);
         }
-        for (const n of fractchApplySprites) targetNames.push(n);
         if (!targetNames.length) {
             this.setState({message: this.t(messages.fractchApplyNoTarget)});
             setTimeout(() => this.setState({message: ''}), 3000);
@@ -3923,6 +4087,21 @@ class SuperRefactorModalContainer extends React.Component {
 
         const bridge = await this.getFractchBridge();
         try {
+            // 应用前先做编译级检查：有问题就阻止应用，避免“刷新了项目但积木没应用上”
+            const problems = await this.checkSourceDeep();
+            const errors = (problems || []).filter(p => p.severity === 'error');
+            if (errors.length) {
+                this.setState({
+                    fractchProblems: problems,
+                    fractchApplyTargetVisible: false,
+                    fractchPanelOpen: true,
+                    fractchPanelTab: 'problems',
+                    message: this.t(messages.fractchApplyCheckFail, {count: errors.length})
+                });
+                setTimeout(() => this.setState({message: ''}), 5000);
+                return;
+            }
+
             const {projectJson, assets} = await this.getProjectForFractch(true);
             const bytes = await bridge.applyCodeToTargets({
                 projectJson,
@@ -3986,77 +4165,231 @@ class SuperRefactorModalContainer extends React.Component {
         this.setState({fractchOutput: []});
     }
 
-    // 应用目标选择弹窗：角色可多选，背景（Stage）唯一可选
-    renderFractchApplyTargetDialog (colors) {
-        if (!this.state.fractchApplyTargetVisible) return null;
-        const {fractchApplyTargets, fractchApplyStage, fractchApplySprites} = this.state;
+    // 读取当前主题的“主色”：优先 GUI 主题主色 CSS 变量，其次 editor-theme3 的 motion 主色，
+    // 兜底默认的 #4d97ff。用于 radio / checkbox 的选中态（原生控件的 accentColor）。
+    getThemePrimaryColor () {
+        try {
+            const root = document.documentElement;
+            const cs = window.getComputedStyle ? window.getComputedStyle(root) : null;
+            const names = ['--ui-primary', '--editorTheme3-motion-primary', '--primary', '--theme-primary'];
+            for (const name of names) {
+                let value = '';
+                if (cs && cs.getPropertyValue) value = cs.getPropertyValue(name);
+                if (!value && root && root.style && root.style.getPropertyValue) value = root.style.getPropertyValue(name);
+                if (value && value.trim()) return value.trim();
+            }
+        } catch (e) { /* 读取失败时用兜底色 */ }
+        return '#4d97ff';
+    }
+
+    // 新建文件自由窗口：把原来的内联弹窗改为编辑器统一的自由窗口引擎
+    renderCreateMenuWindow () {
+        const {theme} = this.props;
+        const isDarkTheme = theme && typeof theme.isDark === 'function' ? theme.isDark() : false;
+        const primary = this.getThemePrimaryColor();
+        const colors = {
+            background: isDarkTheme ? '#1E1E1E' : '#ffffff',
+            text: isDarkTheme ? '#e0e0e0' : '#333333',
+            textSecondary: isDarkTheme ? '#a0a0a0' : '#666666',
+            border: isDarkTheme ? '#444444' : '#cccccc',
+            headerBg: isDarkTheme ? '#252525' : '#f5f5f5',
+            buttonBg: isDarkTheme ? '#2a2a2a' : '#f5f5f5'
+        };
+        return (
+            <Modal
+                id="superRefactorCreateModal"
+                contentLabel={this.t(messages.createMenuTitle)}
+                visible={!!this.props.visible && this.state.createMenuVisible}
+                className={`super-refactor-modal ${isDarkTheme ? 'dark-theme' : ''}`}
+                onRequestClose={this.closeCreateMenu}
+                showHeader
+                width={560}
+                height={Math.min(560, window.innerHeight - 100)}
+            >
+                <div style={{
+                    height: 'calc(100% - 40px)', overflow: 'auto',
+                    padding: '16px 20px', boxSizing: 'border-box',
+                    background: colors.background, color: colors.text
+                }}>
+                    <div style={{fontSize: '12px', color: colors.textSecondary, marginBottom: '14px'}}>
+                        {this.t(messages.createMenuTargetDir, {
+                            dir: this.getCurrentDirectory() || this.t(messages.rootDirectory)
+                        })}
+                    </div>
+                    <input
+                        ref={this.importFileInputRef}
+                        type="file"
+                        multiple
+                        style={{display: 'none'}}
+                        onChange={this.handleImportFiles}
+                    />
+                    <div style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px'}}>
+                        {CREATE_ACTIONS.map(item => (
+                            <button
+                                key={item.id}
+                                onClick={() => this.handleCreateAction(item.id)}
+                                style={{
+                                    display: 'flex', flexDirection: 'column', gap: '6px',
+                                    padding: '12px', textAlign: 'left',
+                                    background: colors.buttonBg, color: colors.text,
+                                    border: `1px solid ${colors.border}`, borderRadius: '6px', cursor: 'pointer'
+                                }}
+                            >
+                                <span style={{display: 'flex', alignItems: 'baseline', gap: '6px'}}>
+                                    <span style={{fontSize: '14px', fontWeight: 'bold'}}>{this.t(item.label)}</span>
+                                    <span style={{fontSize: '11px', color: primary}}>{this.t(item.tag)}</span>
+                                </span>
+                                <span style={{fontSize: '11px', color: colors.textSecondary, lineHeight: 1.5}}>
+                                    {this.t(item.desc)}
+                                </span>
+                            </button>
+                        ))}
+                        {CREATE_FILE_TYPES.map(item => (
+                            <button
+                                key={item.ext}
+                                onClick={() => this.handleCreateFileOfType(item.ext)}
+                                style={{
+                                    display: 'flex', flexDirection: 'column', gap: '6px',
+                                    padding: '12px', textAlign: 'left',
+                                    background: colors.headerBg, color: colors.text,
+                                    border: `1px solid ${colors.border}`, borderRadius: '6px', cursor: 'pointer'
+                                }}
+                            >
+                                <span style={{display: 'flex', alignItems: 'baseline', gap: '6px'}}>
+                                    <span style={{fontSize: '14px', fontWeight: 'bold'}}>{item.label}</span>
+                                    <span style={{fontSize: '11px', color: primary}}>.{item.ext}</span>
+                                </span>
+                                <span style={{fontSize: '11px', color: colors.textSecondary, lineHeight: 1.5}}>
+                                    {this.t(item.desc)}
+                                </span>
+                            </button>
+                        ))}
+                    </div>
+                </div>
+            </Modal>
+        );
+    }
+
+    // 应用目标选择自由窗口：两个单选框 —— 「应用到当前所选角色」/「选择应用」。
+    // 选「选择应用」后，第一个单选自动取消，下方出现背景+角色的多选框选择区，
+    // 右上角有「全选 / 全不选」。选中态使用当前主题主色。
+    renderFractchApplyTargetWindow () {
+        const {theme} = this.props;
+        const isDarkTheme = theme && typeof theme.isDark === 'function' ? theme.isDark() : false;
+        const colors = {
+            background: isDarkTheme ? '#1E1E1E' : '#ffffff',
+            text: isDarkTheme ? '#e0e0e0' : '#333333',
+            textSecondary: isDarkTheme ? '#a0a0a0' : '#666666',
+            border: isDarkTheme ? '#444444' : '#cccccc',
+            headerBg: isDarkTheme ? '#1E1E1E' : '#f5f5f5',
+            buttonBg: isDarkTheme ? '#2a2a2a' : '#f5f5f5'
+        };
+        const primary = this.getThemePrimaryColor();
+        const {fractchApplyMode, fractchApplyTargets, fractchApplyStage, fractchApplySprites} = this.state;
         const stage = fractchApplyTargets && fractchApplyTargets.stage;
         const sprites = (fractchApplyTargets && fractchApplyTargets.sprites) || [];
-        const chip = (name, checked, onClick) => (
-            <button
-                key={name}
-                onClick={onClick}
-                style={{
-                    display: 'inline-flex', alignItems: 'center', gap: '6px',
-                    padding: '7px 12px', margin: '0 6px 6px 0',
-                    border: `1px solid ${checked ? '#4d97ff' : colors.border}`,
-                    borderRadius: '16px',
-                    background: checked ? 'rgba(77,151,255,0.15)' : colors.buttonBg,
-                    color: colors.text, fontSize: '12px', cursor: 'pointer'
-                }}
-            >
-                <span style={{
-                    width: '12px', height: '12px', borderRadius: '3px',
-                    border: `1px solid ${checked ? '#4d97ff' : colors.border}`,
-                    background: checked ? '#4d97ff' : 'transparent',
-                    display: 'inline-block', flexShrink: 0
-                }}>{checked ? '✓' : ''}</span>
-                <span style={{color: checked ? '#4d97ff' : colors.text}}>{name}</span>
-            </button>
+        const isChoose = fractchApplyMode === 'choose';
+
+        const radioRow = (value, label, hint) => (
+            <label key={value} style={{
+                display: 'flex', alignItems: 'flex-start', gap: '10px',
+                padding: '10px 12px', marginBottom: '8px',
+                border: `1px solid ${fractchApplyMode === value ? primary : colors.border}`,
+                borderRadius: '6px',
+                background: fractchApplyMode === value ? (isDarkTheme ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.03)') : 'transparent',
+                cursor: 'pointer'
+            }}>
+                <input
+                    type="radio"
+                    name="fractch-apply-mode"
+                    checked={fractchApplyMode === value}
+                    onChange={() => this.setFractchApplyMode(value)}
+                    style={{marginTop: '2px', width: '16px', height: '16px', accentColor: primary, cursor: 'pointer', flexShrink: 0}}
+                />
+                <span style={{display: 'flex', flexDirection: 'column', gap: '2px'}}>
+                    <span style={{fontSize: '13px', fontWeight: 'bold', color: fractchApplyMode === value ? primary : colors.text}}>{label}</span>
+                    {hint && <span style={{fontSize: '11px', color: colors.textSecondary, lineHeight: 1.5}}>{hint}</span>}
+                </span>
+            </label>
         );
+
+        const checkRow = (label, checked, onChange) => (
+            <label key={label} style={{
+                display: 'flex', alignItems: 'center', gap: '8px',
+                padding: '7px 10px', border: `1px solid ${colors.border}`,
+                borderRadius: '4px', cursor: 'pointer', fontSize: '12px', color: colors.text
+            }}>
+                <input
+                    type="checkbox"
+                    checked={!!checked}
+                    onChange={onChange}
+                    style={{width: '16px', height: '16px', accentColor: primary, cursor: 'pointer', flexShrink: 0}}
+                />
+                <span>{label}</span>
+            </label>
+        );
+
         return (
-            <div
-                onClick={() => this.closeFractchApplyDialog()}
-                style={{
-                    position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-                    background: 'rgba(0,0,0,0.45)', display: 'flex',
-                    alignItems: 'center', justifyContent: 'center', zIndex: 80
-                }}
+            <Modal
+                id="superRefactorApplyTargetModal"
+                contentLabel={this.t(messages.fractchApplyTargetTitle)}
+                visible={!!this.props.visible && this.state.fractchApplyTargetVisible}
+                className={`super-refactor-modal ${isDarkTheme ? 'dark-theme' : ''}`}
+                onRequestClose={this.closeFractchApplyDialog}
+                showHeader
+                width={480}
+                height={Math.min(520, window.innerHeight - 100)}
             >
-                <div
-                    onClick={e => e.stopPropagation()}
-                    style={{
-                        width: '460px', maxWidth: '92%', maxHeight: '86%', overflowY: 'auto',
-                        background: colors.background, color: colors.text,
-                        border: `1px solid ${colors.border}`, borderRadius: '8px',
-                        padding: '20px', boxShadow: '0 12px 36px rgba(0,0,0,0.35)'
-                    }}
-                >
-                    <div style={{fontSize: '16px', fontWeight: 'bold', marginBottom: '8px'}}>
-                        {this.t(messages.fractchApplyTargetTitle)}
-                    </div>
-                    <div style={{fontSize: '12px', color: colors.textSecondary, lineHeight: 1.6, marginBottom: '16px'}}>
+                <div style={{
+                    height: 'calc(100% - 40px)', overflow: 'auto',
+                    padding: '16px 20px', boxSizing: 'border-box',
+                    background: colors.background, color: colors.text
+                }}>
+                    <div style={{fontSize: '12px', color: colors.textSecondary, lineHeight: 1.6, marginBottom: '14px'}}>
                         {this.t(messages.fractchApplyTargetHint)}
                     </div>
-                    {stage && (
-                        <div style={{marginBottom: '14px'}}>
-                            <div style={{fontSize: '12px', fontWeight: 'bold', marginBottom: '6px'}}>
-                                {this.t(messages.fractchApplyStageLabel)}
+
+                    {radioRow('current', this.t(messages.fractchApplyModeCurrent), this.t(messages.fractchApplyModeCurrentHint))}
+                    {radioRow('choose', this.t(messages.fractchApplyModeChoose))}
+
+                    {isChoose && (
+                        <div style={{
+                            marginTop: '10px', padding: '12px',
+                            border: `1px solid ${colors.border}`, borderRadius: '6px',
+                            background: isDarkTheme ? '#181818' : '#fafafa'
+                        }}>
+                            <div style={{display: 'flex', alignItems: 'center', marginBottom: '10px'}}>
+                                <span style={{fontSize: '12px', fontWeight: 'bold', flex: 1}}>
+                                    {this.t(messages.fractchApplyModeChoose)}
+                                </span>
+                                <button
+                                    onClick={() => this.selectAllFractchApplyTargets()}
+                                    style={{padding: '3px 8px', marginRight: '6px', border: `1px solid ${colors.border}`, borderRadius: '4px', background: colors.buttonBg, color: primary, fontSize: '11px', cursor: 'pointer'}}
+                                >
+                                    {this.t(messages.fractchApplySelectAll)}
+                                </button>
+                                <button
+                                    onClick={() => this.selectNoneFractchApplyTargets()}
+                                    style={{padding: '3px 8px', border: `1px solid ${colors.border}`, borderRadius: '4px', background: colors.buttonBg, color: colors.text, fontSize: '11px', cursor: 'pointer'}}
+                                >
+                                    {this.t(messages.fractchApplySelectNone)}
+                                </button>
                             </div>
-                            {chip(stage, fractchApplyStage, () => this.toggleFractchApplyTarget(stage, 'stage'))}
+                            <div style={{display: 'flex', flexDirection: 'column', gap: '6px'}}>
+                                {stage && checkRow(
+                                    `${this.t(messages.fractchApplyStageLabel)}: ${stage}`,
+                                    fractchApplyStage,
+                                    () => this.toggleFractchApplyTarget(stage, 'stage')
+                                )}
+                                {sprites.map(name => checkRow(
+                                    name,
+                                    fractchApplySprites.indexOf(name) !== -1,
+                                    () => this.toggleFractchApplyTarget(name, 'sprite')
+                                ))}
+                            </div>
                         </div>
                     )}
-                    {sprites.length > 0 && (
-                        <div style={{marginBottom: '14px'}}>
-                            <div style={{fontSize: '12px', fontWeight: 'bold', marginBottom: '6px'}}>
-                                {this.t(messages.fractchApplySpritesLabel)}
-                            </div>
-                            <div>
-                                {sprites.map(name => chip(name, fractchApplySprites.indexOf(name) !== -1,
-                                    () => this.toggleFractchApplyTarget(name, 'sprite')))}
-                            </div>
-                        </div>
-                    )}
+
                     <div style={{display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '18px'}}>
                         <button
                             onClick={() => this.closeFractchApplyDialog()}
@@ -4066,13 +4399,13 @@ class SuperRefactorModalContainer extends React.Component {
                         </button>
                         <button
                             onClick={() => this.doFractchApply()}
-                            style={{padding: '7px 16px', border: 'none', borderRadius: '4px', background: '#4d97ff', color: '#fff', fontSize: '12px', cursor: 'pointer'}}
+                            style={{padding: '7px 16px', border: 'none', borderRadius: '4px', background: primary, color: '#fff', fontSize: '12px', cursor: 'pointer'}}
                         >
                             {this.t(messages.fractchApplyConfirm)}
                         </button>
                     </div>
                 </div>
-            </div>
+            </Modal>
         );
     }
 
@@ -5039,119 +5372,6 @@ class SuperRefactorModalContainer extends React.Component {
                             <Settings size={17} />
                         </button>
                     </div>
-                    {/* 新建文件：类型选择卡片 */}
-                    {this.state.createMenuVisible && (
-                        <div
-                            onClick={this.closeCreateMenu}
-                            style={{
-                                position: 'absolute',
-                                top: 0,
-                                left: 0,
-                                right: 0,
-                                bottom: 0,
-                                background: 'rgba(0,0,0,0.35)',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                zIndex: 60
-                            }}
-                        >
-                            <div
-                                onClick={e => e.stopPropagation()}
-                                style={{
-                                    width: '520px',
-                                    maxWidth: '92%',
-                                    background: colors.background,
-                                    color: colors.text,
-                                    border: `1px solid ${colors.border}`,
-                                    borderRadius: '8px',
-                                    padding: '18px',
-                                    boxShadow: '0 10px 30px rgba(0,0,0,0.3)'
-                                }}
-                            >
-                                <div style={{fontSize: '14px', fontWeight: 'bold', marginBottom: '4px'}}>
-                                    {this.t(messages.createMenuTitle)}
-                                </div>
-                                <div style={{fontSize: '12px', color: colors.textSecondary, marginBottom: '14px'}}>
-                                    {this.t(messages.createMenuTargetDir, {
-                                        dir: this.getCurrentDirectory() || this.t(messages.rootDirectory)
-                                    })}
-                                </div>
-                                <input
-                                    ref={this.importFileInputRef}
-                                    type="file"
-                                    multiple
-                                    style={{display: 'none'}}
-                                    onChange={this.handleImportFiles}
-                                />
-                                <div style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px'}}>
-                                    {CREATE_ACTIONS.map(item => (
-                                        <button
-                                            key={item.id}
-                                            onClick={() => this.handleCreateAction(item.id)}
-                                            style={{
-                                                display: 'flex',
-                                                flexDirection: 'column',
-                                                gap: '6px',
-                                                padding: '12px',
-                                                textAlign: 'left',
-                                                background: colors.buttonBg,
-                                                color: colors.text,
-                                                border: `1px solid ${colors.border}`,
-                                                borderRadius: '6px',
-                                                cursor: 'pointer'
-                                            }}
-                                        >
-                                            <span style={{display: 'flex', alignItems: 'baseline', gap: '6px'}}>
-                                                <span style={{fontSize: '14px', fontWeight: 'bold'}}>{this.t(item.label)}</span>
-                                                <span style={{fontSize: '11px', color: '#4d97ff'}}>
-                                                    {this.t(item.tag)}
-                                                </span>
-                                            </span>
-                                            <span style={{
-                                                fontSize: '11px',
-                                                color: colors.textSecondary,
-                                                lineHeight: 1.5
-                                            }}>
-                                                {this.t(item.desc)}
-                                            </span>
-                                        </button>
-                                    ))}
-                                    {CREATE_FILE_TYPES.map(item => (
-                                        <button
-                                            key={item.ext}
-                                            onClick={() => this.handleCreateFileOfType(item.ext)}
-                                            style={{
-                                                display: 'flex',
-                                                flexDirection: 'column',
-                                                gap: '6px',
-                                                padding: '12px',
-                                                textAlign: 'left',
-                                                background: colors.headerBg,
-                                                color: colors.text,
-                                                border: `1px solid ${colors.border}`,
-                                                borderRadius: '6px',
-                                                cursor: 'pointer'
-                                            }}
-                                        >
-                                            <span style={{display: 'flex', alignItems: 'baseline', gap: '6px'}}>
-                                                <span style={{fontSize: '14px', fontWeight: 'bold'}}>{item.label}</span>
-                                                <span style={{fontSize: '11px', color: '#4d97ff'}}>.{item.ext}</span>
-                                            </span>
-                                            <span style={{
-                                                fontSize: '11px',
-                                                color: colors.textSecondary,
-                                                lineHeight: 1.5
-                                            }}>
-                                                {this.t(item.desc)}
-                                            </span>
-                                        </button>
-                                    ))}
-                                </div>
-                            </div>
-                        </div>
-                    )}
-
                     {/* 文件右键菜单 */}
                     {this.state.fileContextMenu && (
                         <div
@@ -5205,8 +5425,11 @@ class SuperRefactorModalContainer extends React.Component {
                     )}
                 </div>
 
-                {/* 应用目标选择弹窗 */}
-                {this.renderFractchApplyTargetDialog(colors)}
+                {/* 新建文件自由窗口（独立浮动窗口） */}
+                {this.state.createMenuVisible && this.renderCreateMenuWindow()}
+
+                {/* 应用目标选择自由窗口（独立浮动窗口） */}
+                {this.state.fractchApplyTargetVisible && this.renderFractchApplyTargetWindow()}
 
                 {/* 设置自由窗口（独立浮动窗口） */}
                 {this.state.settingsVisible && this.renderSettingsWindow()}

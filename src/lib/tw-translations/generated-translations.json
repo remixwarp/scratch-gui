@@ -1696,7 +1696,17 @@
         "mw.superRefactor.fractch.applySpritesLabel": "Sprites",
         "mw.superRefactor.fractch.applyConfirm": "Apply to selected targets",
         "mw.superRefactor.fractch.applyCancel": "Cancel",
-        "mw.superRefactor.fractch.applyNoTarget": "Please select at least one target first"
+        "mw.superRefactor.fractch.applyNoTarget": "Please select at least one target first",
+        "mw.superRefactor.fractch.applyModeCurrent": "Apply to current selected character",
+        "mw.superRefactor.fractch.applyModeCurrentHint": "Apply the code to the character (or backdrop) matching the current file. Only scripts are replaced; costumes are kept.",
+        "mw.superRefactor.fractch.applyModeChoose": "Choose targets",
+        "mw.superRefactor.fractch.applySelectAll": "Select all",
+        "mw.superRefactor.fractch.applySelectNone": "Deselect all",
+        "mw.superRefactor.fractch.applyCheckFail": "Check failed with {count} problem(s); apply was cancelled. Please fix them in the Problems panel first.",
+        "mw.superRefactor.create.folder.title": "New folder",
+        "mw.superRefactor.create.folder.desc": "Create a new folder in the current directory to organize files.",
+        "mw.superRefactor.create.folder.defaultName": "New folder",
+        "mw.superRefactor.create.folder.tag": "FOLDER"
     },
     "geng": {
         "mw.multiWorkspaces.targetStage": "舞台",
@@ -4028,7 +4038,17 @@
         "mw.superRefactor.fractch.applySpritesLabel": "角色们",
         "mw.superRefactor.fractch.applyConfirm": "应用到选中的",
         "mw.superRefactor.fractch.applyCancel": "算了",
-        "mw.superRefactor.fractch.applyNoTarget": "好歹先选一个目标啊"
+        "mw.superRefactor.fractch.applyNoTarget": "好歹先选一个目标啊",
+        "mw.superRefactor.fractch.applyModeCurrent": "用到当前选中的角色",
+        "mw.superRefactor.fractch.applyModeCurrentHint": "把代码塞给当前文件对应的角色（或背景）。只换脚本，造型不动。",
+        "mw.superRefactor.fractch.applyModeChoose": "自己挑着用",
+        "mw.superRefactor.fractch.applySelectAll": "全选上",
+        "mw.superRefactor.fractch.applySelectNone": "全取消",
+        "mw.superRefactor.fractch.applyCheckFail": "检查没过，有 {count} 个问题，应用给你取消了。先去「问题」面板修好再说。",
+        "mw.superRefactor.create.folder.title": "新建文件夹",
+        "mw.superRefactor.create.folder.desc": "在当前目录整一个新文件夹，方便整理文件。",
+        "mw.superRefactor.create.folder.defaultName": "新建文件夹",
+        "mw.superRefactor.create.folder.tag": "文件夹"
     },
     "wenyan": {
         "mw.multiWorkspaces.targetStage": "舞臺",
@@ -6167,7 +6187,17 @@
         "mw.superRefactor.fractch.applySpritesLabel": "諸角",
         "mw.superRefactor.fractch.applyConfirm": "施於所擇",
         "mw.superRefactor.fractch.applyCancel": "作罷",
-        "mw.superRefactor.fractch.applyNoTarget": "請先擇一目標"
+        "mw.superRefactor.fractch.applyNoTarget": "請先擇一目標",
+        "mw.superRefactor.fractch.applyModeCurrent": "施於當前所擇之角",
+        "mw.superRefactor.fractch.applyModeCurrentHint": "以此代碼施於當前檔案對應之角（或背景）。唯易腳本，造型仍舊。",
+        "mw.superRefactor.fractch.applyModeChoose": "擇地而用",
+        "mw.superRefactor.fractch.applySelectAll": "全擇",
+        "mw.superRefactor.fractch.applySelectNone": "全棄",
+        "mw.superRefactor.fractch.applyCheckFail": "檢查未通過，凡 {count} 處問題，已止應用。請先於「問題」欄修之。",
+        "mw.superRefactor.create.folder.title": "新建資料夾",
+        "mw.superRefactor.create.folder.desc": "於當前目錄新建一資料夾，以便整理檔案。",
+        "mw.superRefactor.create.folder.defaultName": "新建資料夾",
+        "mw.superRefactor.create.folder.tag": "資料夾"
     },
     "zh-cn": {
         "mw.multiWorkspaces.targetStage": "舞台",
@@ -8496,7 +8526,17 @@
         "mw.superRefactor.fractch.applySpritesLabel": "角色",
         "mw.superRefactor.fractch.applyConfirm": "应用到所选目标",
         "mw.superRefactor.fractch.applyCancel": "取消",
-        "mw.superRefactor.fractch.applyNoTarget": "请先选择至少一个目标"
+        "mw.superRefactor.fractch.applyNoTarget": "请先选择至少一个目标",
+        "mw.superRefactor.fractch.applyModeCurrent": "应用到当前所选角色",
+        "mw.superRefactor.fractch.applyModeCurrentHint": "把代码应用到当前编辑文件对应的角色（或背景），只替换脚本，保留造型。",
+        "mw.superRefactor.fractch.applyModeChoose": "选择应用",
+        "mw.superRefactor.fractch.applySelectAll": "全选",
+        "mw.superRefactor.fractch.applySelectNone": "全不选",
+        "mw.superRefactor.fractch.applyCheckFail": "检查未通过，共 {count} 个问题，已取消应用。请先在“问题”面板修复。",
+        "mw.superRefactor.create.folder.title": "新建文件夹",
+        "mw.superRefactor.create.folder.desc": "在当前目录下创建一个新文件夹，用于整理文件。",
+        "mw.superRefactor.create.folder.defaultName": "新建文件夹",
+        "mw.superRefactor.create.folder.tag": "FOLDER"
     },
     "zh-geng": {
         "mw.multiWorkspaces.targetStage": "舞台",
@@ -10518,7 +10558,17 @@
         "mw.superRefactor.fractch.applySpritesLabel": "角色们",
         "mw.superRefactor.fractch.applyConfirm": "应用到选中的",
         "mw.superRefactor.fractch.applyCancel": "算了",
-        "mw.superRefactor.fractch.applyNoTarget": "好歹先选一个目标啊"
+        "mw.superRefactor.fractch.applyNoTarget": "好歹先选一个目标啊",
+        "mw.superRefactor.fractch.applyModeCurrent": "用到当前选中的角色",
+        "mw.superRefactor.fractch.applyModeCurrentHint": "把代码塞给当前文件对应的角色（或背景）。只换脚本，造型不动。",
+        "mw.superRefactor.fractch.applyModeChoose": "自己挑着用",
+        "mw.superRefactor.fractch.applySelectAll": "全选上",
+        "mw.superRefactor.fractch.applySelectNone": "全取消",
+        "mw.superRefactor.fractch.applyCheckFail": "检查没过，有 {count} 个问题，应用给你取消了。先去「问题」面板修好再说。",
+        "mw.superRefactor.create.folder.title": "新建文件夹",
+        "mw.superRefactor.create.folder.desc": "在当前目录整一个新文件夹，方便整理文件。",
+        "mw.superRefactor.create.folder.defaultName": "新建文件夹",
+        "mw.superRefactor.create.folder.tag": "文件夹"
     },
     "zh_geng": {
         "mw.multiWorkspaces.targetStage": "舞台",
@@ -12420,7 +12470,17 @@
         "mw.superRefactor.fractch.applySpritesLabel": "角色们",
         "mw.superRefactor.fractch.applyConfirm": "应用到选中的",
         "mw.superRefactor.fractch.applyCancel": "算了",
-        "mw.superRefactor.fractch.applyNoTarget": "好歹先选一个目标啊"
+        "mw.superRefactor.fractch.applyNoTarget": "好歹先选一个目标啊",
+        "mw.superRefactor.fractch.applyModeCurrent": "用到当前选中的角色",
+        "mw.superRefactor.fractch.applyModeCurrentHint": "把代码塞给当前文件对应的角色（或背景）。只换脚本，造型不动。",
+        "mw.superRefactor.fractch.applyModeChoose": "自己挑着用",
+        "mw.superRefactor.fractch.applySelectAll": "全选上",
+        "mw.superRefactor.fractch.applySelectNone": "全取消",
+        "mw.superRefactor.fractch.applyCheckFail": "检查没过，有 {count} 个问题，应用给你取消了。先去「问题」面板修好再说。",
+        "mw.superRefactor.create.folder.title": "新建文件夹",
+        "mw.superRefactor.create.folder.desc": "在当前目录整一个新文件夹，方便整理文件。",
+        "mw.superRefactor.create.folder.defaultName": "新建文件夹",
+        "mw.superRefactor.create.folder.tag": "文件夹"
     },
     "gdzx": {
         "gui.soundEditor.studio.selectEditor": "用 Scratch、Pulsegrid 或 Sonora 编辑当前声音",
@@ -14749,7 +14809,17 @@
         "mw.superRefactor.fractch.applySpritesLabel": "诸角",
         "mw.superRefactor.fractch.applyConfirm": "施于所择",
         "mw.superRefactor.fractch.applyCancel": "作罢",
-        "mw.superRefactor.fractch.applyNoTarget": "请先择一目标"
+        "mw.superRefactor.fractch.applyNoTarget": "请先择一目标",
+        "mw.superRefactor.fractch.applyModeCurrent": "施於当前所择之角",
+        "mw.superRefactor.fractch.applyModeCurrentHint": "以此代码施於当前文件对应之角（或背景）。唯易脚本，造型仍旧。",
+        "mw.superRefactor.fractch.applyModeChoose": "择地而用",
+        "mw.superRefactor.fractch.applySelectAll": "全择",
+        "mw.superRefactor.fractch.applySelectNone": "全弃",
+        "mw.superRefactor.fractch.applyCheckFail": "检查未通过，凡 {count} 处问题，已止应用。请先於「问题」栏修之。",
+        "mw.superRefactor.create.folder.title": "新建资料夹",
+        "mw.superRefactor.create.folder.desc": "於当前目录新建一资料夹，以便整理档案。",
+        "mw.superRefactor.create.folder.defaultName": "新建资料夹",
+        "mw.superRefactor.create.folder.tag": "资料夹"
     },
     "wyw": {
         "gui.soundEditor.studio.selectEditor": "用 Scratch、Pulsegrid 或 Sonora 编辑当前声音",
@@ -17078,6 +17148,16 @@
         "mw.superRefactor.fractch.applySpritesLabel": "諸角",
         "mw.superRefactor.fractch.applyConfirm": "施於所擇",
         "mw.superRefactor.fractch.applyCancel": "作罷",
-        "mw.superRefactor.fractch.applyNoTarget": "請先擇一目標"
+        "mw.superRefactor.fractch.applyNoTarget": "請先擇一目標",
+        "mw.superRefactor.fractch.applyModeCurrent": "施於當前所擇之角",
+        "mw.superRefactor.fractch.applyModeCurrentHint": "以此代碼施於當前檔案對應之角（或背景）。唯易腳本，造型仍舊。",
+        "mw.superRefactor.fractch.applyModeChoose": "擇地而用",
+        "mw.superRefactor.fractch.applySelectAll": "全擇",
+        "mw.superRefactor.fractch.applySelectNone": "全棄",
+        "mw.superRefactor.fractch.applyCheckFail": "檢查未通過，凡 {count} 處問題，已止應用。請先於「問題」欄修之。",
+        "mw.superRefactor.create.folder.title": "新建資料夾",
+        "mw.superRefactor.create.folder.desc": "於當前目錄新建一資料夾，以便整理檔案。",
+        "mw.superRefactor.create.folder.defaultName": "新建資料夾",
+        "mw.superRefactor.create.folder.tag": "資料夾"
     }
 }

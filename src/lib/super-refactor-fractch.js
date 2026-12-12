@@ -16,7 +16,8 @@ import {
     convertProject,
     buildProjectFromBuildDir,
     toPromiseFs,
-    checkFractch
+    checkFractch,
+    checkProject
 } from 'fractch';
 import {createMemoryFS} from './fractch-memory-fs.js';
 
@@ -217,7 +218,11 @@ const applyCodeToTargets = async ({projectJson, assets, source, targetNames} = {
     return zip.generateAsync({type: 'uint8array', compression: 'DEFLATE'});
 };
 
-/** 检查 FRACTCH 源码，返回统一格式的问题列表 */
+/**
+ * 浅层词法检查：只检查括号/字符串是否闭合。
+ * 保留给快速运行时使用；它无法发现「不合规参数 / 未定义块 / 菜单当语句」等问题，
+ * 因此「检查」按钮统一改用下面的 checkSourceDeep。
+ */
 const checkSource = source => {
     try {
         const result = checkFractch(typeof source === 'string' ? source : '');
@@ -233,33 +238,186 @@ const checkSource = source => {
     }
 };
 
-// 常用 opcode 参考表（MistWarp code 模式 Reference 面板的核心子集）。
-// 点击条目会把左侧文本插入编辑器光标处。
+/**
+ * 深度检查（「检查」按钮实际调用）：在内存 fs 里把源码当作一个目标脚本，
+ * 走 fractch 真正的 checkProject —— 它会在 parseFractch 之后校验：
+ *   - 不合规 / 多余参数、缺参数、无法解析的语句
+ *   - 未知 block / opcode、把下拉菜单当独立语句
+ *   - 调用未定义的自定义块、调用参数数量不符
+ *   - 变量 / 列表上不存在的方法、重复定义等
+ * 这正是用户遇到的「词法检查通过，但应用时积木没应用上」的根因修复。
+ *
+ * @param {object} options
+ * @param {string} options.source    FRACTCH 源码
+ * @param {object} [options.projectJson] 当前作品（可选，用于更贴合真实目标）
+ * @param {string} [options.targetName]   目标名（默认 main）
+ * @returns {Promise<Array<{severity,line,column,message,hint}>>}
+ */
+const checkSourceDeep = async ({source, projectJson, targetName} = {}) => {
+    const text = typeof source === 'string' ? source : '';
+    const problems = [];
+    try {
+        const fs = createMemoryFS(new Map());
+        const vfs = toPromiseFs(fs);
+
+        // 用真实作品的目标结构（若提供），否则造一个同名目标
+        let targets = (projectJson && Array.isArray(projectJson.targets)) ? projectJson.targets : null;
+        let scriptTarget = targetName;
+        if (!targets) {
+            const name = scriptTarget || 'main';
+            targets = [{name, isStage: false, costumes: [], sounds: []}];
+            scriptTarget = name;
+        }
+        if (!scriptTarget) {
+            const firstNonStage = targets.find(t => !t.isStage) || targets[0];
+            scriptTarget = firstNonStage ? firstNonStage.name : 'Stage';
+        }
+
+        // convert 出目录骨架 + manifest（不写素材，语义检查不依赖素材本体）
+        const converted = await convertProject({targets, monitors: [], extensions: []},
+            {outDir: ROOT, fs, config: {}});
+        if (converted && converted.manifest) {
+            await vfs.writeFile(`${ROOT}/manifest.json`, JSON.stringify(converted.manifest));
+        }
+
+        // 只把当前源码写到目标目标的 main.fractch，其他目标写空脚本，避免重复报错
+        const targetDirName = sanitize(scriptTarget);
+        for (const t of targets) {
+            const dir = `${ROOT}/${sanitize(t.name)}`;
+            await vfs.mkdirp(dir);
+            await vfs.writeFile(`${dir}/main.fractch`, sanitize(t.name) === targetDirName ? text : '');
+        }
+
+        const result = await checkProject({buildDir: ROOT, fs});
+        const seen = new Set();
+        for (const p of (result && result.problems) || []) {
+            const message = p.message || String(p.message || p);
+            const key = `${p.line || 1}:${p.col || 0}:${message}`;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            problems.push({
+                severity: 'error',
+                line: p.line || 1,
+                column: p.col || 0,
+                message,
+                hint: p.hint || ''
+            });
+        }
+    } catch (e) {
+        problems.push({severity: 'error', line: 1, column: 1, message: e.message});
+    }
+
+    // 深度检查已覆盖词法层，若深度检查本身没产出任何问题，再补一次词法检查兜底
+    if (!problems.length) {
+        return checkSource(text);
+    }
+    return problems;
+};
+
+// opcode 参考表（MistWarp code 模式 Reference 面板）。点击条目会把代码插入编辑器光标处。
+// 覆盖 Scratch 9 大分类 + 自制积木 / 列表 / 克隆 / 画笔，语法均经 fractch 0.7.8 parse 校验。
 const REFERENCE_GROUPS = [
+    {
+        kind: 'events',
+        items: [
+            {name: 'when flag clicked', detail: 'when flag', opcode: 'event_whenflagclicked', insert: 'when flag {\n  \n}'},
+            {name: 'when key pressed', detail: 'when key KEY', opcode: 'event_whenkeypressed', insert: 'when key space {\n  \n}'},
+            {name: 'when clicked', detail: 'when clicked', opcode: 'event_whenthisspriteclicked', insert: 'when clicked {\n  \n}'},
+            {name: 'when backdrop changes', detail: 'when backdrop "NAME"', opcode: 'event_whenbackdropswitchesto', insert: 'when backdrop "背景1" {\n  \n}'},
+            {name: 'when broadcast', detail: 'when broadcast NAME', opcode: 'event_whenbroadcastreceived', insert: 'when broadcast "消息1" {\n  \n}'},
+            {name: 'when clone starts', detail: 'when clone', opcode: 'control_start_as_clone', insert: 'when clone {\n  \n}'},
+            {name: 'broadcast', detail: 'broadcast MESSAGE', opcode: 'event_broadcast', insert: 'broadcast "消息1";'},
+            {name: 'broadcast and wait', detail: 'broadcast_wait MESSAGE', opcode: 'event_broadcastandwait', insert: 'broadcast_wait "消息1";'}
+        ]
+    },
     {
         kind: 'motion',
         items: [
             {name: 'move', detail: 'move STEPS', opcode: 'motion_movesteps', insert: 'move 10;'},
-            {name: 'turn right', detail: 'turn right DEGREES', opcode: 'motion_turnright', insert: 'turn right 15;'},
-            {name: 'go to', detail: 'goto X,Y', opcode: 'motion_gotoxy', insert: 'goto 0, 0;'},
-            {name: 'point in direction', detail: 'pointindirection DIRECTION', opcode: 'motion_pointindirection', insert: 'point in direction 90;'}
+            {name: 'turn right', detail: 'turn DEGREES', opcode: 'motion_turnright', insert: 'turn 15;'},
+            {name: 'turn left', detail: 'turn_left DEGREES', opcode: 'motion_turnleft', insert: 'turn_left 15;'},
+            {name: 'go to x,y', detail: 'goto X, Y', opcode: 'motion_gotoxy', insert: 'goto 0, 0;'},
+            {name: 'glide to x,y', detail: 'glideXY X, Y, SECS', opcode: 'motion_glidesecstoxy', insert: 'glideXY 0, 0, 1;'},
+            {name: 'go to mouse', detail: 'goto_mouse', opcode: 'motion_gotomouse', insert: 'goto_mouse;'},
+            {name: 'go to random', detail: 'goto_random', opcode: 'motion_gotorandom', insert: 'goto_random;'},
+            {name: 'point in direction', detail: 'point DIRECTION', opcode: 'motion_pointindirection', insert: 'point 90;'},
+            {name: 'point towards mouse', detail: 'point_towards_mouse', opcode: 'motion_pointtowards', insert: 'point_towards_mouse;'},
+            {name: 'change x', detail: 'change_x DX', opcode: 'motion_changexby', insert: 'change_x 10;'},
+            {name: 'set x', detail: 'set_x X', opcode: 'motion_setx', insert: 'set_x 0;'},
+            {name: 'change y', detail: 'change_y DY', opcode: 'motion_changeyby', insert: 'change_y 10;'},
+            {name: 'set y', detail: 'set_y Y', opcode: 'motion_sety', insert: 'set_y 0;'},
+            {name: 'if on edge bounce', detail: 'if_on_edge_bounce', opcode: 'motion_ifonedgebounce', insert: 'if_on_edge_bounce;'},
+            {name: 'set rotation style', detail: 'set_rotation_style STYLE', opcode: 'motion_setrotationstyle', insert: 'set_rotation_style "all around";'}
         ]
     },
     {
         kind: 'looks',
         items: [
             {name: 'say', detail: 'say MESSAGE', opcode: 'looks_say', insert: 'say "你好";'},
+            {name: 'say for seconds', detail: 'say MESSAGE for SECS', opcode: 'looks_sayforsecs', insert: 'say "你好" for 2;'},
             {name: 'think', detail: 'think MESSAGE', opcode: 'looks_think', insert: 'think "…";'},
+            {name: 'show', detail: 'show', opcode: 'looks_show', insert: 'show;'},
+            {name: 'hide', detail: 'hide', opcode: 'looks_hide', insert: 'hide;'},
             {name: 'switch costume', detail: 'costume COSTUME', opcode: 'looks_switchcostumeto', insert: 'costume "造型1";'},
-            {name: 'show', detail: 'show', opcode: 'looks_show', insert: 'show;'}
+            {name: 'next costume', detail: 'next_costume', opcode: 'looks_nextcostume', insert: 'next_costume;'},
+            {name: 'switch backdrop', detail: 'backdrop BACKDROP', opcode: 'looks_switchbackdropto', insert: 'backdrop "背景1";'},
+            {name: 'change size', detail: 'change_size CHANGE', opcode: 'looks_changesizeby', insert: 'change_size 10;'},
+            {name: 'set size', detail: 'set_size SIZE', opcode: 'looks_setsizeto', insert: 'set_size 100;'},
+            {name: 'change graphic effect', detail: 'change_effect EFFECT by VALUE', opcode: 'looks_changeeffectby', insert: 'change_effect "color" by 25;'},
+            {name: 'set graphic effect', detail: 'set_effect EFFECT to VALUE', opcode: 'looks_seteffectto', insert: 'set_effect "color" to 50;'},
+            {name: 'clear graphic effects', detail: 'clear_effects', opcode: 'looks_cleargraphiceffects', insert: 'clear_effects;'},
+            {name: 'go to front', detail: 'go_front', opcode: 'looks_gotofrontback', insert: 'go_front;'},
+            {name: 'go back layers', detail: 'go_backward NUM', opcode: 'looks_goforwardbackwardlayers', insert: 'go_backward 1;'}
         ]
     },
     {
-        kind: 'events',
+        kind: 'sound',
         items: [
-            {name: 'when flag clicked', detail: 'when flag', opcode: 'event_whenflagclicked', insert: 'when flag {\n  \n}'},
-            {name: 'when key pressed', detail: 'when key KEY', opcode: 'event_whenkeypressed', insert: 'when key space {\n  \n}'},
-            {name: 'broadcast', detail: 'broadcast MESSAGE', opcode: 'event_broadcast', insert: 'broadcast 消息1;'}
+            {name: 'play sound', detail: 'play_sound SOUND', opcode: 'sound_play', insert: 'play_sound "声音1";'},
+            {name: 'play until done', detail: 'play_sound_until_done SOUND', opcode: 'sound_playuntildone', insert: 'play_sound_until_done "声音1";'},
+            {name: 'stop all sounds', detail: 'stop_all_sounds', opcode: 'sound_stopallsounds', insert: 'stop_all_sounds;'},
+            {name: 'change volume', detail: 'change_volume VOLUME', opcode: 'sound_changevolumeby', insert: 'change_volume 10;'},
+            {name: 'set volume', detail: 'set_volume VOLUME', opcode: 'sound_setvolumeto', insert: 'set_volume 100;'},
+            {name: 'change pitch effect', detail: 'change_sound_effect', opcode: 'sound_changeeffectby', insert: 'change_sound_effect "pitch" by 10;'},
+            {name: 'clear sound effects', detail: 'clear_sound_effects', opcode: 'sound_cleareffects', insert: 'clear_sound_effects;'}
+        ]
+    },
+    {
+        kind: 'sensing',
+        items: [
+            {name: 'touching?', detail: 'touching TARGET', opcode: 'sensing_touchingobject', insert: 'touching "_mouse_";'},
+            {name: 'touching color?', detail: 'touchingcolor COLOR', opcode: 'sensing_touchingcolor', insert: 'touchingcolor "#ff0000";'},
+            {name: 'key pressed?', detail: 'keypressed KEY', opcode: 'sensing_keypressed', insert: 'keypressed "space";'},
+            {name: 'mouse down?', detail: 'mouse_down', opcode: 'sensing_mousedown', insert: 'mouse_down;'},
+            {name: 'mouse x', detail: 'mouse_x', opcode: 'sensing_mousex', insert: 'mouse_x;'},
+            {name: 'mouse y', detail: 'mouse_y', opcode: 'sensing_mousey', insert: 'mouse_y;'},
+            {name: 'ask and wait', detail: 'ask QUESTION', opcode: 'sensing_askandwait', insert: 'ask "你的名字?";'},
+            {name: 'answer', detail: 'answer', opcode: 'sensing_answer', insert: 'answer;'},
+            {name: 'reset timer', detail: 'reset_timer', opcode: 'sensing_resettimer', insert: 'reset_timer;'},
+            {name: 'timer', detail: 'timer', opcode: 'sensing_timer', insert: 'timer;'},
+            {name: 'current costume #', detail: 'costume_number', opcode: 'sensing_costumenumbername', insert: 'costume_number;'},
+            {name: 'join', detail: 'join(A, B)', opcode: 'operator_join', insert: 'join("a", "b");'},
+            {name: 'letter of', detail: 'letter N of STRING', opcode: 'operator_letter_of', insert: 'letter 1 of "abc";'},
+            {name: 'length of', detail: 'length STRING', opcode: 'operator_length', insert: 'length "abc";'}
+        ]
+    },
+    {
+        kind: 'operators',
+        items: [
+            {name: 'add', detail: 'A + B', opcode: 'operator_add', insert: '1 + 2;'},
+            {name: 'subtract', detail: 'A - B', opcode: 'operator_subtract', insert: '5 - 3;'},
+            {name: 'multiply', detail: 'A * B', opcode: 'operator_multiply', insert: '2 * 4;'},
+            {name: 'divide', detail: 'A / B', opcode: 'operator_divide', insert: '8 / 2;'},
+            {name: 'random', detail: 'random FROM to TO', opcode: 'operator_random', insert: 'random 1 to 10;'},
+            {name: 'greater than', detail: 'A > B', opcode: 'operator_gt', insert: '5 > 3;'},
+            {name: 'less than', detail: 'A < B', opcode: 'operator_lt', insert: '2 < 4;'},
+            {name: 'equals', detail: 'A == B', opcode: 'operator_equals', insert: '1 == 1;'},
+            {name: 'and', detail: 'A and B', opcode: 'operator_and', insert: 'true and false;'},
+            {name: 'or', detail: 'A or B', opcode: 'operator_or', insert: 'true or false;'},
+            {name: 'not', detail: 'not A', opcode: 'operator_not', insert: 'not false;'},
+            {name: 'contains', detail: 'contains(STRING, PART)', opcode: 'operator_contains', insert: 'contains("abc", "b");'},
+            {name: 'mod', detail: 'A mod B', opcode: 'operator_mod', insert: '7 mod 3;'},
+            {name: 'round', detail: 'round A', opcode: 'operator_round', insert: 'round 3.6;'}
         ]
     },
     {
@@ -267,8 +425,54 @@ const REFERENCE_GROUPS = [
         items: [
             {name: 'forever', detail: 'forever', opcode: 'control_forever', insert: 'forever {\n  \n}'},
             {name: 'if', detail: 'if CONDITION', opcode: 'control_if', insert: 'if true {\n  \n}'},
+            {name: 'if else', detail: 'if CONDITION else', opcode: 'control_if_else', insert: 'if true {\n  \n} else {\n  \n}'},
             {name: 'repeat', detail: 'repeat TIMES', opcode: 'control_repeat', insert: 'repeat 10 {\n  \n}'},
-            {name: 'wait', detail: 'wait SECONDS', opcode: 'control_wait', insert: 'wait 1;'}
+            {name: 'repeat until', detail: 'until CONDITION', opcode: 'control_repeat_until', insert: 'until true {\n  \n}'},
+            {name: 'while', detail: 'while CONDITION', opcode: 'control_while', insert: 'while true {\n  \n}'},
+            {name: 'wait', detail: 'wait SECONDS', opcode: 'control_wait', insert: 'wait 1;'},
+            {name: 'wait until', detail: 'wait_until CONDITION', opcode: 'control_wait_until', insert: 'wait_until true;'},
+            {name: 'stop script', detail: 'stop all', opcode: 'control_stop', insert: 'stop all;'},
+            {name: 'create clone', detail: 'clone', opcode: 'control_create_clone_of', insert: 'clone _myself_;'},
+            {name: 'delete clone', detail: 'delete_clone', opcode: 'control_delete_this_clone', insert: 'delete_clone;'}
+        ]
+    },
+    {
+        kind: 'variables',
+        items: [
+            {name: 'declare variable', detail: 'var NAME = VALUE', opcode: 'data_variable', insert: 'var score = 0;'},
+            {name: 'set variable', detail: 'NAME = VALUE', opcode: 'data_setvariableto', insert: 'score = 10;'},
+            {name: 'change variable', detail: 'NAME += VALUE', opcode: 'data_changevariableby', insert: 'score += 1;'},
+            {name: 'show variable', detail: 'show_variable NAME', opcode: 'data_showvariable', insert: 'show_variable score;'},
+            {name: 'hide variable', detail: 'hide_variable NAME', opcode: 'data_hidevariable', insert: 'hide_variable score;'}
+        ]
+    },
+    {
+        kind: 'lists',
+        items: [
+            {name: 'declare list', detail: 'lists NAME[]', opcode: 'data_listcontents', insert: 'lists ["queue"].clear();' },
+            {name: 'append to list', detail: 'append(LIST, ITEM)', opcode: 'data_addtolist', insert: 'append(queue, "a");'},
+            {name: 'delete from list', detail: 'delete(LIST, INDEX)', opcode: 'data_deleteoflist', insert: 'delete(queue, 1);'},
+            {name: 'insert into list', detail: 'insert(LIST, INDEX, ITEM)', opcode: 'data_insertatlist', insert: 'insert(queue, 1, "a");'},
+            {name: 'get list item', detail: 'item(LIST, INDEX)', opcode: 'data_itemoflist', insert: 'item(queue, 1);'},
+            {name: 'list length', detail: 'length(LIST)', opcode: 'data_lengthoflist', insert: 'length(queue);'},
+            {name: 'list contains', detail: 'hasItem(LIST, ITEM)', opcode: 'data_listcontainsitem', insert: 'hasItem(queue, "a");'},
+            {name: 'clear list', detail: 'clear(LIST)', opcode: 'data_deletealloflist', insert: 'clear(queue);'}
+        ]
+    },
+    {
+        kind: 'myBlocks',
+        items: [
+            {name: 'define block', detail: 'def @NAME(ARGS)', opcode: 'procedures_definition', insert: 'def @greet(name) {\n  say name;\n}'},
+            {name: 'call block', detail: '@NAME(ARGS)', opcode: 'procedures_call', insert: '@greet("hello");'}
+        ]
+    },
+    {
+        kind: 'pen',
+        items: [
+            {name: 'pen down', detail: 'pen_down', opcode: 'pen_penDown', insert: 'pen_down;'},
+            {name: 'pen up', detail: 'pen_up', opcode: 'pen_penUp', insert: 'pen_up;'},
+            {name: 'erase all', detail: 'pen_clear', opcode: 'pen_clear', insert: 'pen_clear;'},
+            {name: 'stamp', detail: 'stamp', opcode: 'pen_stamp', insert: 'stamp;'}
         ]
     }
 ];
@@ -280,6 +484,7 @@ export {
     sourceToSb3,
     applyCodeToTargets,
     checkSource,
+    checkSourceDeep,
     getReference
 };
 export default {
@@ -287,5 +492,6 @@ export default {
     sourceToSb3,
     applyCodeToTargets,
     checkSource,
+    checkSourceDeep,
     getReference
 };
