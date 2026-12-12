@@ -37,6 +37,11 @@ const LABELS = {
         description="Label for the add extension button in activity bar layout settings"
         id="tw.settingsModal.activityBarItem.addExtension"
     />,
+    superRefactor: <FormattedMessage
+        defaultMessage="代码（超级重构）"
+        description="Label for the super refactor button in activity bar layout settings"
+        id="tw.settingsModal.activityBarItem.superRefactor"
+    />,
     collaboration: 'Live Collaboration',
     todo: 'Todo',
     git: 'Git',

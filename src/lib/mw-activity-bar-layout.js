@@ -6,6 +6,7 @@ const BUTTONS = [
     'search',
     'addonSettings',
     'addExtension',
+    'superRefactor',
     'collaboration',
     'todo',
     'git',

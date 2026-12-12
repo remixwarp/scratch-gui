@@ -38,6 +38,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import JSZip from '@turbowarp/jszip';
 import {closeSuperRefactorModal} from '../reducers/modals';
+import {activateTab, BLOCKS_TAB_INDEX} from '../reducers/editor-tab';
 import {LoadingState} from '../reducers/project-state';
 import Modal from './windowed-modal.jsx';
 import Button from '../components/button/button.jsx';
@@ -65,7 +66,7 @@ const FRACTCH_DEFAULT_TEXT = 'when flag {\n  say "Hello from FRACTCH!";\n}\n';
 const messages = defineMessages({
     title: {
         id: 'mw.superRefactor.title',
-        defaultMessage: '超级重构',
+        defaultMessage: '代码',
         description: 'Title of the super refactor window'
     },
     settingsTitle: {
@@ -5501,7 +5502,11 @@ const mapStateToProps = state => ({
 });
 
 const mapDispatchToProps = dispatch => ({
-    onClose: () => dispatch(closeSuperRefactorModal())
+    onClose: () => {
+        dispatch(closeSuperRefactorModal());
+        // 关闭超级重构（代码）窗口时切回积木 tab，保持 tab 高亮与窗口一致
+        dispatch(activateTab(BLOCKS_TAB_INDEX));
+    }
 });
 
 export default injectIntl(connect(

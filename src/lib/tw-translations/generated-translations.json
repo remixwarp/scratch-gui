@@ -695,7 +695,7 @@
         "mw.superRefactor.showCode": "Show code",
         "mw.superRefactor.showPreview": "Show preview",
         "mw.superRefactor.svgPreviewError": "Cannot preview SVG",
-        "mw.superRefactor.title": "Super Refactor",
+        "mw.superRefactor.title": "Code",
         "mw.superRefactor.typeFile": "File",
         "mw.superRefactor.typeImage": "Image",
         "mw.superRefactor.typeSound": "Sound",
@@ -1817,7 +1817,10 @@
         "mw.superRefactor.completion.stop_all_sounds": "Run the stop all sounds block.",
         "mw.superRefactor.completion.change_volume": "Run the change volume block (arguments: CHANGE).",
         "mw.superRefactor.completion.set_volume": "Run the set volume block (arguments: VOLUME).",
-        "mw.superRefactor.completion.volume": "Report the volume."
+        "mw.superRefactor.completion.volume": "Report the volume.",
+        "mw.superRefactor.tabTitle": "Code",
+        "tw.settingsModal.activityBarItem.superRefactor": "Code (Super Refactor)",
+        "gui.gui.blocksTab": "Blocks"
     },
     "geng": {
         "mw.multiWorkspaces.targetStage": "舞台",
@@ -4011,7 +4014,7 @@
         "mw.superRefactor.showCode": "显示代码",
         "mw.superRefactor.showPreview": "显示预览",
         "mw.superRefactor.svgPreviewError": "无法预览SVG",
-        "mw.superRefactor.title": "超级重构",
+        "mw.superRefactor.title": "代码",
         "mw.superRefactor.typeFile": "文件",
         "mw.superRefactor.typeImage": "图片",
         "mw.superRefactor.typeSound": "声音",
@@ -4270,7 +4273,10 @@
         "mw.superRefactor.completion.stop_all_sounds": "停止所有正在播放的声音",
         "mw.superRefactor.completion.change_volume": "按数值改变音量",
         "mw.superRefactor.completion.set_volume": "把音量设为指定值",
-        "mw.superRefactor.completion.volume": "当前的音量百分比"
+        "mw.superRefactor.completion.volume": "当前的音量百分比",
+        "mw.superRefactor.tabTitle": "代码",
+        "tw.settingsModal.activityBarItem.superRefactor": "代码（超级重构）",
+        "gui.gui.blocksTab": "积木"
     },
     "wenyan": {
         "mw.multiWorkspaces.targetStage": "舞臺",
@@ -6530,7 +6536,11 @@
         "mw.superRefactor.completion.stop_all_sounds": "停止所有正在播放的声音",
         "mw.superRefactor.completion.change_volume": "按数值改变音量",
         "mw.superRefactor.completion.set_volume": "把音量设为指定值",
-        "mw.superRefactor.completion.volume": "当前的音量百分比"
+        "mw.superRefactor.completion.volume": "当前的音量百分比",
+        "mw.superRefactor.tabTitle": "碼",
+        "tw.settingsModal.activityBarItem.superRefactor": "碼（超級重構）",
+        "gui.gui.blocksTab": "積木",
+        "mw.superRefactor.title": "碼"
     },
     "zh-cn": {
         "mw.multiWorkspaces.targetStage": "舞台",
@@ -7449,7 +7459,7 @@
         "mw.superRefactor.showCode": "显示代码",
         "mw.superRefactor.showPreview": "显示预览",
         "mw.superRefactor.svgPreviewError": "无法预览SVG",
-        "mw.superRefactor.title": "超级重构",
+        "mw.superRefactor.title": "代码",
         "mw.superRefactor.typeFile": "文件",
         "mw.superRefactor.typeImage": "图片",
         "mw.superRefactor.typeSound": "声音",
@@ -8980,7 +8990,10 @@
         "mw.superRefactor.completion.stop_all_sounds": "停止所有正在播放的声音",
         "mw.superRefactor.completion.change_volume": "按数值改变音量",
         "mw.superRefactor.completion.set_volume": "把音量设为指定值",
-        "mw.superRefactor.completion.volume": "当前的音量百分比"
+        "mw.superRefactor.completion.volume": "当前的音量百分比",
+        "mw.superRefactor.tabTitle": "代码",
+        "tw.settingsModal.activityBarItem.superRefactor": "代码（超级重构）",
+        "gui.gui.blocksTab": "积木"
     },
     "zh-geng": {
         "mw.multiWorkspaces.targetStage": "舞台",
@@ -11123,7 +11136,11 @@
         "mw.superRefactor.completion.stop_all_sounds": "停止所有正在播放的声音",
         "mw.superRefactor.completion.change_volume": "按数值改变音量",
         "mw.superRefactor.completion.set_volume": "把音量设为指定值",
-        "mw.superRefactor.completion.volume": "当前的音量百分比"
+        "mw.superRefactor.completion.volume": "当前的音量百分比",
+        "mw.superRefactor.tabTitle": "代码",
+        "tw.settingsModal.activityBarItem.superRefactor": "代码（超级重构）",
+        "gui.gui.blocksTab": "积木",
+        "mw.superRefactor.title": "代码"
     },
     "zh_geng": {
         "mw.multiWorkspaces.targetStage": "舞台",
@@ -13146,7 +13163,11 @@
         "mw.superRefactor.completion.stop_all_sounds": "停止所有正在播放的声音",
         "mw.superRefactor.completion.change_volume": "按数值改变音量",
         "mw.superRefactor.completion.set_volume": "把音量设为指定值",
-        "mw.superRefactor.completion.volume": "当前的音量百分比"
+        "mw.superRefactor.completion.volume": "当前的音量百分比",
+        "mw.superRefactor.tabTitle": "代码",
+        "tw.settingsModal.activityBarItem.superRefactor": "代码（超级重构）",
+        "gui.gui.blocksTab": "积木",
+        "mw.superRefactor.title": "代码"
     },
     "gdzx": {
         "gui.soundEditor.studio.selectEditor": "用 Scratch、Pulsegrid 或 Sonora 编辑当前声音",
@@ -14071,7 +14092,7 @@
         "mw.superRefactor.showCode": "显示代码",
         "mw.superRefactor.showPreview": "显示预览",
         "mw.superRefactor.svgPreviewError": "无法预览SVG",
-        "mw.superRefactor.title": "超级重构",
+        "mw.superRefactor.title": "代码",
         "mw.superRefactor.typeFile": "文件",
         "mw.superRefactor.typeImage": "图片",
         "mw.superRefactor.typeSound": "声音",
@@ -15596,7 +15617,10 @@
         "mw.superRefactor.completion.stop_all_sounds": "停止所有正在播放的声音",
         "mw.superRefactor.completion.change_volume": "按数值改变音量",
         "mw.superRefactor.completion.set_volume": "把音量设为指定值",
-        "mw.superRefactor.completion.volume": "当前的音量百分比"
+        "mw.superRefactor.completion.volume": "当前的音量百分比",
+        "mw.superRefactor.tabTitle": "代码",
+        "tw.settingsModal.activityBarItem.superRefactor": "代码（超级重构）",
+        "gui.gui.blocksTab": "积木"
     },
     "wyw": {
         "gui.soundEditor.studio.selectEditor": "用 Scratch、Pulsegrid 或 Sonora 编辑当前声音",
@@ -16521,7 +16545,7 @@
         "mw.superRefactor.showCode": "显示代码",
         "mw.superRefactor.showPreview": "显示预览",
         "mw.superRefactor.svgPreviewError": "无法预览SVG",
-        "mw.superRefactor.title": "超级重构",
+        "mw.superRefactor.title": "代码",
         "mw.superRefactor.typeFile": "文件",
         "mw.superRefactor.typeImage": "图片",
         "mw.superRefactor.typeSound": "声音",
@@ -18046,6 +18070,9 @@
         "mw.superRefactor.completion.stop_all_sounds": "停止所有正在播放的声音",
         "mw.superRefactor.completion.change_volume": "按数值改变音量",
         "mw.superRefactor.completion.set_volume": "把音量设为指定值",
-        "mw.superRefactor.completion.volume": "当前的音量百分比"
+        "mw.superRefactor.completion.volume": "当前的音量百分比",
+        "mw.superRefactor.tabTitle": "代码",
+        "tw.settingsModal.activityBarItem.superRefactor": "代码（超级重构）",
+        "gui.gui.blocksTab": "积木"
     }
 }

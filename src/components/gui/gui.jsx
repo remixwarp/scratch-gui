@@ -106,7 +106,7 @@ import {Theme} from '../../lib/themes';
 
 import {setStageSize} from '../../reducers/stage-size';
 import {showOnboarding} from '../../reducers/onboarding';
-import {COSTUMES_TAB_INDEX, SOUNDS_TAB_INDEX} from '../../reducers/editor-tab';
+import {COSTUMES_TAB_INDEX, SOUNDS_TAB_INDEX, SUPER_REFACTOR_TAB_INDEX} from '../../reducers/editor-tab';
 import {
     openGitModal,
     openAIAgentModal,
@@ -316,7 +316,8 @@ import {
     Blocks as BlocksIcon,
     PaintbrushVertical as CostumesIcon,
     Volume2 as SoundsIcon,
-    PackagePlus as ExtensionIcon
+    PackagePlus as ExtensionIcon,
+    Code2 as CodeIcon
 } from 'lucide-react';
 
 const getFullscreenBackgroundColor = () => {
@@ -1899,6 +1900,17 @@ const GUIComponent = props => {
             onClick: onExtensionButtonClick,
             icon: <PackagePlus size={20} />
         },
+        superRefactor: {
+            title: intl.formatMessage({defaultMessage: '代码', id: 'mw.superRefactor.tabTitle'}),
+            onClick: () => {
+                if (props.dispatch) {
+                    props.dispatch({type: 'scratch-gui/navigation/ACTIVATE_TAB', activeTabIndex: SUPER_REFACTOR_TAB_INDEX});
+                    props.dispatch({type: 'scratch-gui/modals/OPEN_MODAL', modal: 'superRefactorModal'});
+                }
+            },
+            icon: <CodeIcon size={20} />,
+            active: activeTabIndex === SUPER_REFACTOR_TAB_INDEX
+        },
         collaboration: {
             title: intl.formatMessage({defaultMessage: 'Live Collaboration', id: 'tw.menuBar.collaboration'}),
             onClick: () => props.dispatch(openCollaborationModal()),
@@ -2172,9 +2184,9 @@ const GUIComponent = props => {
                                         <BlocksIcon size={20} />
                                         {!vscodeLayout && (
                                             <FormattedMessage
-                                                defaultMessage="Code"
-                                                description="Button to get to the code panel"
-                                                id="gui.gui.codeTab"
+                                                defaultMessage="Blocks"
+                                                description="Button to get to the blocks panel"
+                                                id="gui.gui.blocksTab"
                                             />
                                         )}
                                     </Tab>
@@ -2207,6 +2219,25 @@ const GUIComponent = props => {
                                                 defaultMessage="Sounds"
                                                 description="Button to get to the sounds panel"
                                                 id="gui.gui.soundsTab"
+                                            />
+                                        )}
+                                    </Tab>
+                                    <Tab
+                                        className={tabClassNames.tab}
+                                        title={intl.formatMessage({defaultMessage: '代码', id: 'mw.superRefactor.tabTitle'})}
+                                        onClick={() => {
+                                            if (props.dispatch) {
+                                                props.dispatch({type: 'scratch-gui/navigation/ACTIVATE_TAB', activeTabIndex: SUPER_REFACTOR_TAB_INDEX});
+                                                props.dispatch({type: 'scratch-gui/modals/OPEN_MODAL', modal: 'superRefactorModal'});
+                                            }
+                                        }}
+                                    >
+                                        <CodeIcon size={20} />
+                                        {!vscodeLayout && (
+                                            <FormattedMessage
+                                                defaultMessage="Code"
+                                                description="Super refactor code tab"
+                                                id="mw.superRefactor.tabTitle"
                                             />
                                         )}
                                     </Tab>
@@ -2311,6 +2342,9 @@ const GUIComponent = props => {
                                 </TabPanel>
                                 <TabPanel className={tabClassNames.tabPanel}>
                                     {soundsTabVisible ? <SoundTab vm={vm} /> : null}
+                                </TabPanel>
+                                <TabPanel className={tabClassNames.tabPanel}>
+                                    {/* 超级重构（代码）界面由独立的自由窗口引擎渲染，此面板仅占位 */}
                                 </TabPanel>
                             </Tabs>
                             {backpackVisible ? (
