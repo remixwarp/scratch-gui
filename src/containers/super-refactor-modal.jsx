@@ -38,7 +38,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import JSZip from '@turbowarp/jszip';
 import {closeSuperRefactorModal} from '../reducers/modals';
-import {activateTab, BLOCKS_TAB_INDEX} from '../reducers/editor-tab';
+import {activateTab, BLOCKS_TAB_INDEX, SUPER_REFACTOR_TAB_INDEX} from '../reducers/editor-tab';
 import {LoadingState} from '../reducers/project-state';
 import Modal from './windowed-modal.jsx';
 import Button from '../components/button/button.jsx';
@@ -1438,6 +1438,8 @@ class SuperRefactorModalContainer extends React.Component {
             }));
         }
         if (prevProps.visible === false && this.props.visible === true) {
+            // 由菜单/快捷键/命令面板打开时，同步切到「代码」tab（内嵌界面在该 tab 中显示）
+            if (this.props.onOpen) this.props.onOpen();
             // 重新打开时重建 Monaco iframe，确保内容是最新文件
             this.setState(prevState => ({
                 monacoIframeReady: false,
@@ -3442,7 +3444,7 @@ class SuperRefactorModalContainer extends React.Component {
             <Modal
                 id="superRefactorSettingsModal"
                 contentLabel={this.t(messages.settingsTitle)}
-                visible={!!this.props.visible && this.state.settingsVisible}
+                visible={!!(this.props.embedded || this.props.visible) && this.state.settingsVisible}
                 className={`super-refactor-modal ${isDarkTheme ? 'dark-theme' : ''}`}
                 onRequestClose={this.closeSettings}
                 showHeader
@@ -4210,18 +4212,31 @@ class SuperRefactorModalContainer extends React.Component {
         this.setState({fractchOutput: []});
     }
 
-    // 读取当前主题的“主色”：优先 GUI 主题主色 CSS 变量，其次 editor-theme3 的 motion 主色，
-    // 兜底默认的 #4d97ff。用于 radio / checkbox 的选中态（原生控件的 accentColor）。
+    // 读取当前主题的“主色”（强调色 accent）。
+    // 注意：不能读 --ui-primary —— 暗色主题下它是 #111111（近黑背景色），
+    // 把它当文字/选中色用就会出现“暗色模式下文字是黑色”的问题。
+    // 真正的主色是 accent：优先从当前 Theme 实例的 guiColors.looks-secondary / motion-primary 取，
+    // 其次从 <html> 上的 --looks-secondary / --motion-primary 取，兜底 #4d97ff。
+    // 用于文件扩展名、radio / checkbox 选中态、按钮强调色。
     getThemePrimaryColor () {
         try {
+            const theme = this.props.theme;
+            if (theme && typeof theme.getGuiColors === 'function') {
+                const g = theme.getGuiColors();
+                if (g) {
+                    const accent = g['looks-secondary'] || g['motion-primary'] || g['extensions-primary'];
+                    if (accent && String(accent).trim()) return String(accent).trim();
+                }
+            }
             const root = document.documentElement;
             const cs = window.getComputedStyle ? window.getComputedStyle(root) : null;
-            const names = ['--ui-primary', '--editorTheme3-motion-primary', '--primary', '--theme-primary'];
+            const names = ['--looks-secondary', '--motion-primary', '--editorTheme3-motion-primary',
+                '--extensions-primary', '--link-color'];
             for (const name of names) {
                 let value = '';
                 if (cs && cs.getPropertyValue) value = cs.getPropertyValue(name);
                 if (!value && root && root.style && root.style.getPropertyValue) value = root.style.getPropertyValue(name);
-                if (value && value.trim()) return value.trim();
+                if (value && value.trim() && !value.trim().startsWith('var(')) return value.trim();
             }
         } catch (e) { /* 读取失败时用兜底色 */ }
         return '#4d97ff';
@@ -4244,7 +4259,7 @@ class SuperRefactorModalContainer extends React.Component {
             <Modal
                 id="superRefactorCreateModal"
                 contentLabel={this.t(messages.createMenuTitle)}
-                visible={!!this.props.visible && this.state.createMenuVisible}
+                visible={!!(this.props.embedded || this.props.visible) && this.state.createMenuVisible}
                 className={`super-refactor-modal ${isDarkTheme ? 'dark-theme' : ''}`}
                 onRequestClose={this.closeCreateMenu}
                 showHeader
@@ -4378,7 +4393,7 @@ class SuperRefactorModalContainer extends React.Component {
             <Modal
                 id="superRefactorApplyTargetModal"
                 contentLabel={this.t(messages.fractchApplyTargetTitle)}
-                visible={!!this.props.visible && this.state.fractchApplyTargetVisible}
+                visible={!!(this.props.embedded || this.props.visible) && this.state.fractchApplyTargetVisible}
                 className={`super-refactor-modal ${isDarkTheme ? 'dark-theme' : ''}`}
                 onRequestClose={this.closeFractchApplyDialog}
                 showHeader
@@ -4631,7 +4646,7 @@ class SuperRefactorModalContainer extends React.Component {
     }
 
     render () {
-        const {visible, theme} = this.props;
+        const {visible, theme, embedded} = this.props;
         const {files, currentFile, content, message, searchQuery, filteredFiles, viewMode, wordWrap,
             fileViewMode, hcmlMapMode} = this.state;
         const currentFileObj = files[currentFile];
@@ -4738,25 +4753,35 @@ class SuperRefactorModalContainer extends React.Component {
             touchAction: 'manipulation'
         };
 
+        // 内嵌模式：直接铺满「代码」tab 面板，不再套浮动自由窗口引擎。
+        // 浮动模式（visible 由 modal state 控制）保留给菜单/快捷键入口。
+        const isEmbedded = !!embedded;
+        const Shell = isEmbedded ? 'div' : Modal;
+        const shellProps = isEmbedded ? {
+            id: 'superRefactorModal',
+            className: `super-refactor-modal ${isDarkTheme ? 'dark-theme' : ''}`,
+            style: {width: '100%', height: '100%', position: 'relative', overflow: 'hidden'}
+        } : {
+            key: this.state.modalInstanceKey,
+            id: 'superRefactorModal',
+            contentLabel: this.t(messages.title),
+            visible: !!visible,
+            className: `super-refactor-modal ${isDarkTheme ? 'dark-theme' : ''}`,
+            onRequestClose: this.handleClose,
+            showHeader: false,
+            width: this.state.modalWidth,
+            height: this.state.modalHeight
+        };
+
         return (
-            <Modal
-                key={this.state.modalInstanceKey}
-                id="superRefactorModal"
-                contentLabel={this.t(messages.title)}
-                visible={!!visible}
-                className={`super-refactor-modal ${isDarkTheme ? 'dark-theme' : ''}`}
-                onRequestClose={this.handleClose}
-                showHeader={false}
-                width={this.state.modalWidth}
-                height={this.state.modalHeight}
-            >
+            <Shell {...shellProps}>
                 <div
                     ref={this.modalRootRef}
                     style={{
                     display: 'flex',
                     flexDirection: 'column',
                     height: '100%',
-                    padding: '20px',
+                    padding: isEmbedded ? '16px 20px' : '20px',
                     boxSizing: 'border-box',
                     overflow: 'hidden',
                     position: 'relative',
@@ -5478,14 +5503,16 @@ class SuperRefactorModalContainer extends React.Component {
 
                 {/* 设置自由窗口（独立浮动窗口） */}
                 {this.state.settingsVisible && this.renderSettingsWindow()}
-            </Modal>
+            </Shell>
         );
     }
 }
 
 SuperRefactorModalContainer.propTypes = {
     visible: PropTypes.bool,
+    embedded: PropTypes.bool,
     onClose: PropTypes.func,
+    onOpen: PropTypes.func,
     vm: PropTypes.instanceOf(VM),
     theme: PropTypes.object,
     projectId: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
@@ -5506,6 +5533,10 @@ const mapDispatchToProps = dispatch => ({
         dispatch(closeSuperRefactorModal());
         // 关闭超级重构（代码）窗口时切回积木 tab，保持 tab 高亮与窗口一致
         dispatch(activateTab(BLOCKS_TAB_INDEX));
+    },
+    onOpen: () => {
+        // 菜单/快捷键/命令面板请求打开时，切到「代码」tab（界面已内嵌在此 tab）
+        dispatch(activateTab(SUPER_REFACTOR_TAB_INDEX));
     }
 });
 

@@ -460,6 +460,15 @@ const GUIComponent = props => {
         window.addEventListener('mw-activity-bar-changed', onChange);
         return () => window.removeEventListener('mw-activity-bar-changed', onChange);
     }, []);
+    // 超级重构界面已内嵌到「代码」tab，不再是浮动窗口。
+    // 菜单/快捷键/命令面板仍 dispatch OPEN_MODAL superRefactorModal，这里桥接成切到代码 tab
+    // 并立即关闭该 modal state（否则 visible 会一直为 true，导致下次打开不触发）。
+    useEffect(() => {
+        if (props.superRefactorModalOpened && props.dispatch) {
+            props.dispatch({type: 'scratch-gui/navigation/ACTIVATE_TAB', activeTabIndex: SUPER_REFACTOR_TAB_INDEX});
+            props.dispatch({type: 'scratch-gui/modals/CLOSE_MODAL', modal: 'superRefactorModal'});
+        }
+    }, [props.superRefactorModalOpened]);
     const [enableBlockCounter, setEnableBlockCounter] = useState(() => {
         try {
             const stored = localStorage.getItem('AESettings');
@@ -1764,7 +1773,6 @@ const GUIComponent = props => {
             <AIAgentModal />
             <ExtensionEditorModal />
             <WebEmbedModal />
-            <SuperRefactorModal />
             <CompatibilityModal />
             <SimpleDialog />
             <TutorialModal />
@@ -1900,12 +1908,12 @@ const GUIComponent = props => {
             onClick: onExtensionButtonClick,
             icon: <PackagePlus size={20} />
         },
+        // 代码（超级重构）界面已内嵌到代码 tab，活动栏按钮移到左下角，点击只切换 tab
         superRefactor: {
             title: intl.formatMessage({defaultMessage: '代码', id: 'mw.superRefactor.tabTitle'}),
             onClick: () => {
                 if (props.dispatch) {
                     props.dispatch({type: 'scratch-gui/navigation/ACTIVATE_TAB', activeTabIndex: SUPER_REFACTOR_TAB_INDEX});
-                    props.dispatch({type: 'scratch-gui/modals/OPEN_MODAL', modal: 'superRefactorModal'});
                 }
             },
             icon: <CodeIcon size={20} />,
@@ -1979,7 +1987,11 @@ const GUIComponent = props => {
     };
 
     // 依据设置中的顺序/开关过滤出要渲染的活动栏按钮
-    const activityBarItems = getActivityBarVisibleIds()
+    // superRefactor（代码）按钮固定显示在左下角，不参与顶部活动栏排序
+    const activityBarVisibleIds = getActivityBarVisibleIds();
+    const superRefactorVisible = activityBarVisibleIds.indexOf('superRefactor') !== -1;
+    const activityBarItems = activityBarVisibleIds
+        .filter(id => id !== 'superRefactor')
         .map(id => ({id, def: activityBarDefs[id]}))
         .filter(item => item.def && item.def.condition !== false)
         .map((item, i, arr) => ({
@@ -2225,12 +2237,6 @@ const GUIComponent = props => {
                                     <Tab
                                         className={tabClassNames.tab}
                                         title={intl.formatMessage({defaultMessage: '代码', id: 'mw.superRefactor.tabTitle'})}
-                                        onClick={() => {
-                                            if (props.dispatch) {
-                                                props.dispatch({type: 'scratch-gui/navigation/ACTIVATE_TAB', activeTabIndex: SUPER_REFACTOR_TAB_INDEX});
-                                                props.dispatch({type: 'scratch-gui/modals/OPEN_MODAL', modal: 'superRefactorModal'});
-                                            }
-                                        }}
                                     >
                                         <CodeIcon size={20} />
                                         {!vscodeLayout && (
@@ -2280,6 +2286,17 @@ const GUIComponent = props => {
                                             {!isFullScreen && (
                                                 <div className={styles.activityBarBottom}>
                                                     <div className={styles.activityBarBottomGap} />
+                                                    {superRefactorVisible && (
+                                                        <button
+                                                            className={classNames(styles.activityBarButton, {
+                                                                [styles.activityBarButtonActive]: activeTabIndex === SUPER_REFACTOR_TAB_INDEX
+                                                            })}
+                                                            title={intl.formatMessage({defaultMessage: '代码', id: 'mw.superRefactor.tabTitle'})}
+                                                            onClick={activityBarDefs.superRefactor.onClick}
+                                                        >
+                                                            <CodeIcon size={20} />
+                                                        </button>
+                                                    )}
                                                     <button
                                                         className={styles.activityBarButton}
                                                         title={intl.formatMessage({defaultMessage: '高级设置', id: 'gui.menuBar.settings'})}
@@ -2344,7 +2361,10 @@ const GUIComponent = props => {
                                     {soundsTabVisible ? <SoundTab vm={vm} /> : null}
                                 </TabPanel>
                                 <TabPanel className={tabClassNames.tabPanel}>
-                                    {/* 超级重构（代码）界面由独立的自由窗口引擎渲染，此面板仅占位 */}
+                                    {/* 超级重构（代码）界面固定内嵌在此 tab，不再是浮动自由窗口 */}
+                                    <React.Suspense fallback={null}>
+                                        <SuperRefactorModal embedded />
+                                    </React.Suspense>
                                 </TabPanel>
                             </Tabs>
                             {backpackVisible ? (
@@ -2589,6 +2609,7 @@ GUIComponent.propTypes = {
     onboardingVisible: PropTypes.bool,
     usernameModalVisible: PropTypes.bool,
     settingsModalVisible: PropTypes.bool,
+    superRefactorModalOpened: PropTypes.bool,
     shortcutManagerModalVisible: PropTypes.bool,
     roadmapModalVisible: PropTypes.bool,
     customExtensionModalVisible: PropTypes.bool,
@@ -2666,7 +2687,9 @@ const mapStateToProps = state => ({
     projectMetadataModalVisible: state.scratchGui.modals.projectMetadataModal,
     debuggerModalVisible: state.scratchGui.modals.debuggerModal,
     isStageDetached: state.scratchGui.stageDetach.isStageDetached,
-    settingsModalVisible: state.scratchGui.modals.settingsModal
+    settingsModalVisible: state.scratchGui.modals.settingsModal,
+    // 菜单/快捷键/命令面板请求打开超级重构：桥接成「代码」tab（界面已内嵌）
+    superRefactorModalOpened: state.scratchGui.modals.superRefactorModal
 });
 
 const mapDispatchToProps = dispatch => ({
