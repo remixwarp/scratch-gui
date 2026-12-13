@@ -459,15 +459,9 @@ const GUIComponent = props => {
         window.addEventListener('mw-activity-bar-changed', onChange);
         return () => window.removeEventListener('mw-activity-bar-changed', onChange);
     }, []);
-    // 超级重构界面已内嵌到「代码」tab，不再是浮动窗口。
-    // 菜单/快捷键/命令面板仍 dispatch OPEN_MODAL superRefactorModal，这里桥接成切到代码 tab
-    // 并立即关闭该 modal state（否则 visible 会一直为 true，导致下次打开不触发）。
-    useEffect(() => {
-        if (props.superRefactorModalOpened && props.dispatch) {
-            props.dispatch({type: 'scratch-gui/navigation/ACTIVATE_TAB', activeTabIndex: SUPER_REFACTOR_TAB_INDEX});
-            props.dispatch({type: 'scratch-gui/modals/CLOSE_MODAL', modal: 'superRefactorModal'});
-        }
-    }, [props.superRefactorModalOpened]);
+    // 超级重构有两种入口：①「代码」tab 内嵌实例（常驻）；②菜单/快捷键/命令面板
+    // dispatch OPEN_MODAL superRefactorModal 弹出的独立浮动窗口。两者共享同一份作品数据。
+    // 不再在此桥接切 tab——让 modal state 驱动浮动窗口真正弹出。
     const [enableBlockCounter, setEnableBlockCounter] = useState(() => {
         try {
             const stored = localStorage.getItem('AESettings');
@@ -1773,6 +1767,10 @@ const GUIComponent = props => {
             <ExtensionEditorModal />
             <WebEmbedModal />
             <CompatibilityModal />
+            {/* 菜单/快捷键/命令面板弹出的独立浮动超级重构窗口（与代码 tab 内嵌实例并存） */}
+            <React.Suspense fallback={null}>
+                <SuperRefactorModal />
+            </React.Suspense>
             <SimpleDialog />
             <TutorialModal />
             <VideoModal />
@@ -2594,7 +2592,6 @@ GUIComponent.propTypes = {
     onboardingVisible: PropTypes.bool,
     usernameModalVisible: PropTypes.bool,
     settingsModalVisible: PropTypes.bool,
-    superRefactorModalOpened: PropTypes.bool,
     shortcutManagerModalVisible: PropTypes.bool,
     roadmapModalVisible: PropTypes.bool,
     customExtensionModalVisible: PropTypes.bool,
@@ -2672,9 +2669,7 @@ const mapStateToProps = state => ({
     projectMetadataModalVisible: state.scratchGui.modals.projectMetadataModal,
     debuggerModalVisible: state.scratchGui.modals.debuggerModal,
     isStageDetached: state.scratchGui.stageDetach.isStageDetached,
-    settingsModalVisible: state.scratchGui.modals.settingsModal,
-    // 菜单/快捷键/命令面板请求打开超级重构：桥接成「代码」tab（界面已内嵌）
-    superRefactorModalOpened: state.scratchGui.modals.superRefactorModal
+    settingsModalVisible: state.scratchGui.modals.settingsModal
 });
 
 const mapDispatchToProps = dispatch => ({

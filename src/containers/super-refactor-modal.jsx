@@ -38,7 +38,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import JSZip from '@turbowarp/jszip';
 import {closeSuperRefactorModal} from '../reducers/modals';
-import {activateTab, BLOCKS_TAB_INDEX, SUPER_REFACTOR_TAB_INDEX} from '../reducers/editor-tab';
+import {activateTab, BLOCKS_TAB_INDEX} from '../reducers/editor-tab';
 import {LoadingState} from '../reducers/project-state';
 import Modal from './windowed-modal.jsx';
 import Button from '../components/button/button.jsx';
@@ -1437,15 +1437,13 @@ class SuperRefactorModalContainer extends React.Component {
                 modalInstanceKey: prevState.modalInstanceKey + 1
             }));
         }
-        if (prevProps.visible === false && this.props.visible === true) {
-            // 由菜单/快捷键/命令面板打开时，同步切到「代码」tab（内嵌界面在该 tab 中显示）
-            if (this.props.onOpen) this.props.onOpen();
-            // 重新打开时重建 Monaco iframe，确保内容是最新文件
+        if (prevProps.visible === false && this.props.visible === true && !this.props.embedded) {
+            // 浮动窗口由菜单/快捷键/命令面板打开：不切 tab（它是独立窗口），
+            // 只重建 Monaco iframe 并重新读取当前作品的文件列表。
             this.setState(prevState => ({
                 monacoIframeReady: false,
                 monacoIframeKey: prevState.monacoIframeKey + 1
             }));
-            // 期间可能切换过作品，重新读取当前作品的文件列表
             this.loadProjectFiles();
         }
 
@@ -1770,7 +1768,7 @@ class SuperRefactorModalContainer extends React.Component {
     }
 
     handleClose () {
-        this.props.onClose();
+        this.props.onClose(!!this.props.embedded);
     }
 
     // 界面文案统一从这里取，便于翻译
@@ -5298,7 +5296,6 @@ SuperRefactorModalContainer.propTypes = {
     visible: PropTypes.bool,
     embedded: PropTypes.bool,
     onClose: PropTypes.func,
-    onOpen: PropTypes.func,
     vm: PropTypes.instanceOf(VM),
     theme: PropTypes.object,
     projectId: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
@@ -5315,14 +5312,10 @@ const mapStateToProps = state => ({
 });
 
 const mapDispatchToProps = dispatch => ({
-    onClose: () => {
+    // 关闭时：内嵌版（代码 tab）切回积木 tab；浮动窗口版只关闭自身、不影响 tab。
+    onClose: embedded => {
         dispatch(closeSuperRefactorModal());
-        // 关闭超级重构（代码）窗口时切回积木 tab，保持 tab 高亮与窗口一致
-        dispatch(activateTab(BLOCKS_TAB_INDEX));
-    },
-    onOpen: () => {
-        // 菜单/快捷键/命令面板请求打开时，切到「代码」tab（界面已内嵌在此 tab）
-        dispatch(activateTab(SUPER_REFACTOR_TAB_INDEX));
+        if (embedded) dispatch(activateTab(BLOCKS_TAB_INDEX));
     }
 });
 
