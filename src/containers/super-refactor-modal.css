@@ -9,22 +9,26 @@
  * ========================================================================== */
 
 .super-refactor-modal {
-    /* --- Design tokens（对齐 mistwarp workbench.css） --- */
-    --sr-surface: var(--ui-modal-background);                                   /* 主表面 */
-    --sr-sidebar: color-mix(in srgb, var(--text-primary) 5%, var(--ui-modal-background)); /* 侧栏/文件树 */
-    --sr-raised: color-mix(in srgb, var(--text-primary) 9%, var(--ui-modal-background));  /* 抬升层：header/tab/panel */
+    /* --- Design tokens（对齐 mistwarp workbench.css） ---
+     * 重要：主表面不能用 --ui-modal-background —— 暗色主题下它是 #111111（近纯黑），
+     * 会让整个工作台黑成一片。mistwarp 的 code workbench 使用 ui-secondary / ui-tertiary
+     * 这套层级色（暗色 #1e1e1e / #2e2e2e，亮色 #E9F1FC / #D9E3F2），层次分明且随主题变化。
+     */
+    --sr-surface: var(--ui-secondary);                  /* 主表面：暗 #1e1e1e / 亮 #E9F1FC */
+    --sr-sidebar: var(--ui-primary);                    /* 侧栏/文件树：暗 #111 / 亮 #E5F0FF */
+    --sr-raised: var(--ui-tertiary);                    /* 抬升层 header/tab/panel：暗 #2e2e2e / 亮 #D9E3F2 */
     --sr-hover: color-mix(in srgb, var(--text-primary) 8%, transparent);        /* hover 底色 */
     --sr-selected: color-mix(in srgb, var(--looks-secondary) 22%, transparent); /* 选中态底色 */
     --sr-muted: color-mix(in srgb, var(--text-primary) 62%, transparent);       /* 次要文字 */
     --sr-border: color-mix(in srgb, var(--text-primary) 14%, transparent);      /* 分隔线 */
-    --sr-accent: var(--looks-secondary);                                        /* 强调主色 */
+    --sr-accent: var(--looks-secondary);                /* 强调主色 */
     --sr-accent-foreground: var(--accent-foreground, #fff);                     /* 强调色上的前景 */
-    --sr-text: var(--text-primary);                                             /* 主文字 */
-    --sr-input: var(--ui-modal-inset, var(--ui-modal-background));              /* 输入框底 */
-    --sr-danger: var(--red-primary, #e5534b);                                   /* 错误 */
-    --sr-warning: #e6a700;                                                      /* 警告 */
-    --sr-info: #3498db;                                                         /* 信息 */
-    --sr-success: var(--motion-primary, #4caf50);                               /* 成功 */
+    --sr-text: var(--text-primary);                     /* 主文字 */
+    --sr-input: var(--ui-secondary);                    /* 输入框底：与主表面同层，避免纯黑 */
+    --sr-danger: var(--red-primary, #e5534b);           /* 错误 */
+    --sr-warning: #e6a700;                              /* 警告 */
+    --sr-info: #3498db;                                 /* 信息 */
+    --sr-success: var(--motion-primary, #4caf50);       /* 成功 */
     --sr-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 
     font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;

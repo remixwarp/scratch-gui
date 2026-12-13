@@ -143,7 +143,6 @@ import {
     Bookmark,
     PackagePlus,
     Sparkles,
-    Settings as SettingsIcon,
     Puzzle,
     CircleAlert,
     Terminal,
@@ -1987,7 +1986,7 @@ const GUIComponent = props => {
     };
 
     // 依据设置中的顺序/开关过滤出要渲染的活动栏按钮
-    // superRefactor（代码）按钮固定显示在左下角，不参与顶部活动栏排序
+    // superRefactor（代码）按钮固定显示在顶部活动栏最前面（若设置中启用）
     const activityBarVisibleIds = getActivityBarVisibleIds();
     const superRefactorVisible = activityBarVisibleIds.indexOf('superRefactor') !== -1;
     const activityBarItems = activityBarVisibleIds
@@ -1999,6 +1998,15 @@ const GUIComponent = props => {
             active: !!item.def.active,
             separatorAfter: item.id === 'addExtension' && i < arr.length - 1
         }));
+    // 代码按钮置顶：作为活动栏第一个按钮渲染
+    if (superRefactorVisible && activityBarDefs.superRefactor) {
+        activityBarItems.unshift({
+            id: 'superRefactor',
+            def: activityBarDefs.superRefactor,
+            active: !!activityBarDefs.superRefactor.active,
+            separatorAfter: true
+        });
+    }
 
     return (<MediaQuery minWidth={unconstrainedWidth}>{isUnconstrained => {
         const stageSize = resolveStageSize(
@@ -2283,29 +2291,6 @@ const GUIComponent = props => {
                                                     {item.separatorAfter && <div className={styles.activityBarSeparator} />}
                                                 </React.Fragment>
                                             ))}
-                                            {!isFullScreen && (
-                                                <div className={styles.activityBarBottom}>
-                                                    <div className={styles.activityBarBottomGap} />
-                                                    {superRefactorVisible && (
-                                                        <button
-                                                            className={classNames(styles.activityBarButton, {
-                                                                [styles.activityBarButtonActive]: activeTabIndex === SUPER_REFACTOR_TAB_INDEX
-                                                            })}
-                                                            title={intl.formatMessage({defaultMessage: '代码', id: 'mw.superRefactor.tabTitle'})}
-                                                            onClick={activityBarDefs.superRefactor.onClick}
-                                                        >
-                                                            <CodeIcon size={20} />
-                                                        </button>
-                                                    )}
-                                                    <button
-                                                        className={styles.activityBarButton}
-                                                        title={intl.formatMessage({defaultMessage: '高级设置', id: 'gui.menuBar.settings'})}
-                                                        onClick={() => props.dispatch && props.dispatch({type: 'scratch-gui/modals/OPEN_MODAL', modal: 'settingsModal'})}
-                                                    >
-                                                        <SettingsIcon size={20} />
-                                                    </button>
-                                                </div>
-                                            )}
                                         </>
                                     )}
                                 </TabList>

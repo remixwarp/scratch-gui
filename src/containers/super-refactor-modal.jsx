@@ -1498,31 +1498,31 @@ class SuperRefactorModalContainer extends React.Component {
             windowElements.forEach(windowElement => {
                 if (isDarkTheme) {
                     windowElement.classList.add('dark-theme');
-                    windowElement.style.background = 'var(--ui-modal-background)';
+                    windowElement.style.background = 'var(--ui-secondary)';
                     windowElement.style.color = 'var(--text-primary)';
 
                     // 标题栏也变成纯黑，避免窗口顶部仍是灰色
                     const headerElement = windowElement.querySelector('.addon-window-header');
                     if (headerElement) {
-                        headerElement.style.background = 'var(--ui-modal-background)';
+                        headerElement.style.background = 'var(--ui-secondary)';
                         headerElement.style.borderBottomColor = 'var(--ui-modal-inset, var(--text-primary))';
                     }
 
                     // 同时也设置内部元素的样式
                     const contentElement = windowElement.querySelector('.addon-window-content');
                     if (contentElement) {
-                        contentElement.style.background = 'var(--ui-modal-background)';
+                        contentElement.style.background = 'var(--ui-secondary)';
                         contentElement.style.color = 'var(--text-primary)';
                     }
                     const modalContentElement = windowElement.querySelector('.modal-window-content');
                     if (modalContentElement) {
-                        modalContentElement.style.background = 'var(--ui-modal-background)';
+                        modalContentElement.style.background = 'var(--ui-secondary)';
                     }
 
                     // 设置输入框和文本区域的样式（文本编辑器区域保持原有深色）
                     const inputs = windowElement.querySelectorAll('input, textarea');
                     inputs.forEach(input => {
-                        input.style.background = 'var(--ui-modal-inset, var(--ui-modal-background))';
+                        input.style.background = 'var(--ui-modal-inset, var(--ui-secondary))';
                         input.style.color = 'var(--text-primary)';
                         input.style.borderColor = 'var(--ui-modal-inset, var(--text-primary))';
                     });
