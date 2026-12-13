@@ -3153,15 +3153,16 @@ class SuperRefactorModalContainer extends React.Component {
 
     // 获取文件图标（复用编辑器图标库 lucide-react）
     getFileIcon (type) {
+        // 对齐 mistwarp 变量管理器：图标按类别着色，颜色由 CSS .sr-row-icon[data-type] 提供
         switch (type) {
-            case 'json': return <FileCode size={14} />;
-            case 'rfd': case 'rjf': return <FileCode size={14} />;
-            case 'fractch': return <FileCode size={14} />;
-            case 'md': return <FileText size={14} />;
-            case 'image': return <FileImage size={14} />;
-            case 'svg': return <FileImage size={14} />;
-            case 'sound': return <FileAudio size={14} />;
-            default: return <File size={14} />;
+            case 'json': return <span className="sr-row-icon" data-type="json"><FileCode size={14} /></span>;
+            case 'rfd': case 'rjf': return <span className="sr-row-icon" data-type="rfd"><FileCode size={14} /></span>;
+            case 'fractch': return <span className="sr-row-icon" data-type="fractch"><FileCode size={14} /></span>;
+            case 'md': return <span className="sr-row-icon" data-type="md"><FileText size={14} /></span>;
+            case 'image': return <span className="sr-row-icon" data-type="image"><FileImage size={14} /></span>;
+            case 'svg': return <span className="sr-row-icon" data-type="svg"><FileImage size={14} /></span>;
+            case 'sound': return <span className="sr-row-icon" data-type="sound"><FileAudio size={14} /></span>;
+            default: return <span className="sr-row-icon" data-type="file"><File size={14} /></span>;
         }
     }
 
@@ -3234,17 +3235,8 @@ class SuperRefactorModalContainer extends React.Component {
                     key={`folder:${folder.path}`}
                     onClick={() => this.toggleFolder(folder.path)}
                     title={folder.path}
-                    style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '6px',
-                        padding: `6px 10px 6px ${10 + (depth * 14)}px`,
-                        cursor: 'pointer',
-                        fontSize: '12px',
-                        fontFamily: 'monospace',
-                        color: colors.textSecondary,
-                        userSelect: 'none'
-                    }}
+                    className="sr-row sr-folder-row"
+                    style={{paddingLeft: `${10 + (depth * 14)}px`}}
                 >
                     {collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
                     {collapsed ? <Folder size={14} /> : <FolderOpen size={14} />}
@@ -3274,36 +3266,16 @@ class SuperRefactorModalContainer extends React.Component {
             rows.push(
                 <div
                     key={`file:${file.id}:${index}`}
-                    className={`sr-file-row${isSelected ? ' sr-selected' : ''}`}
+                    className={`sr-row${isSelected ? ' sr-selected' : ''}`}
                     onClick={() => this.selectFile(index)}
                     onContextMenu={e => this.openFileContextMenu(e, file.id)}
                     title={file.name}
-                    style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '6px',
-                        padding: `7px 10px 7px ${indent}px`,
-                        cursor: 'pointer',
-                        fontSize: '12px',
-                        fontFamily: 'monospace',
-                        background: isSelected ? 'var(--sr-selected)' : 'transparent',
-                        color: isSelected ? 'var(--sr-text)' : colors.text,
-                        borderBottom: `1px solid ${colors.border}`,
-                        whiteSpace: 'nowrap',
-                        overflow: 'hidden'
-                    }}
+                    style={{paddingLeft: `${indent}px`}}
                 >
                     <span style={{display: 'flex', alignItems: 'center', flexShrink: 0}}>
                         {this.getFileIcon(file.type)}
                     </span>
-                    <span style={{
-                        flex: 1,
-                        minWidth: 0,
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        display: 'flex',
-                        alignItems: 'center'
-                    }}>{this.renderFileLabel(file, colors)}</span>
+                    <span className="sr-row-name">{this.renderFileLabel(file, colors)}</span>
                 </div>
             );
         });
@@ -4712,57 +4684,6 @@ class SuperRefactorModalContainer extends React.Component {
         // 是否显示「代码 / 预览」切换按钮（.rfd 有自己的三模式按钮，.fractch 用代码模式面板）
         const showToggleButton = !!previewKind && !isRfd && !isFractch;
 
-        // 底部按钮区样式（内联样式，避免 CSS Modules 作用域影响）
-        const footerStyle = {
-            display: 'flex',
-            flexDirection: 'row',
-            justifyContent: 'flex-end',
-            alignItems: 'center',
-            gap: '10px',
-            flexWrap: 'nowrap',
-            overflowX: 'auto',
-            flexShrink: 0,
-            marginTop: '10px',
-            paddingTop: '10px',
-            paddingBottom: '12px',
-            borderTop: `1px solid ${colors.border}`
-        };
-        const footerButtonStyle = {
-            display: 'inline-flex',
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'center',
-            flexShrink: 0,
-            whiteSpace: 'nowrap',
-            minHeight: '34px',
-            padding: '7px 14px',
-            boxSizing: 'border-box',
-            border: `1px solid var(--sr-border)`,
-            borderRadius: '6px',
-            background: colors.buttonBg,
-            color: colors.text,
-            fontSize: '13px',
-            fontWeight: 500,
-            cursor: 'pointer',
-            touchAction: 'manipulation'
-        };
-        const footerSettingsStyle = {
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            flexShrink: 0,
-            width: '36px',
-            height: '36px',
-            padding: 0,
-            boxSizing: 'border-box',
-            border: `1px solid var(--sr-border)`,
-            borderRadius: '6px',
-            background: colors.buttonBg,
-            color: colors.textSecondary,
-            cursor: 'pointer',
-            touchAction: 'manipulation'
-        };
-
         // 内嵌模式：直接铺满「代码」tab 面板，不再套浮动自由窗口引擎。
         // 浮动模式（visible 由 modal state 控制）保留给菜单/快捷键入口。
         const isEmbedded = !!embedded;
@@ -4787,122 +4708,53 @@ class SuperRefactorModalContainer extends React.Component {
             <Shell {...shellProps}>
                 <div
                     ref={this.modalRootRef}
-                    style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    height: '100%',
-                    padding: isEmbedded ? '16px 20px' : '20px',
-                    boxSizing: 'border-box',
-                    overflow: 'hidden',
-                    position: 'relative',
-                    background: colors.background,
-                    color: colors.text
-                }}>
-                    <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0}}>
-                        <div style={{display: 'flex', alignItems: 'center', gap: '15px'}}>
+                    className="super-refactor-root"
+                    style={{padding: isEmbedded ? '16px 20px' : '20px', background: colors.background, color: colors.text}}>
+                    <div className="sr-topbar">
+                        <div className="sr-topbar-left">
                             {files.length > 0 && (
-                                <div style={{
-                                    fontSize: '12px',
-                                    color: colors.textSecondary
-                                }}>
+                                <div className="sr-filecount">
                                     {this.t(messages.fileCount, {count: files.length})}
                                 </div>
                             )}
                             {message && (
-                                <div style={{
-                                    padding: '8px 16px',
-                                    background: message.includes('✓') ? 'var(--sr-success)' :
-                                               message.includes('✗') ? 'var(--sr-danger)' : 'var(--sr-accent)',
-                                    color: 'var(--sr-accent-foreground)',
-                                    borderRadius: '4px',
-                                    fontSize: '14px'
-                                }}>
+                                <div className={'sr-message ' + (message.includes('✓') ? 'success' : message.includes('✗') ? 'error' : '')}>
                                     {message}
                                 </div>
                             )}
                         </div>
                     </div>
 
-                    <div style={{
-                        display: 'flex',
-                        flex: 1,
-                        gap: '10px',
-                        marginTop: '15px',
-                        minHeight: 0,
-                        overflow: 'hidden'
-                    }}>
+                    <div className="sr-workspace">
                         {/* 文件列表 */}
-                        <div style={{
-                            width: '280px',
-                            border: `1px solid ${colors.border}`,
-                            borderRadius: '4px',
-                            overflow: 'hidden',
-                            background: colors.background,
-                            display: 'flex',
-                            flexDirection: 'column'
-                        }}>
+                        <div className="sr-sidebar">
                             {/* 搜索框 */}
-                            <div style={{
-                                padding: '10px',
-                                borderBottom: `1px solid ${colors.border}`,
-                                background: colors.headerBg
-                            }}>
-                                <div style={{display: 'flex', gap: '5px'}}>
+                            <div className="sr-sidebar-head">
+                                <div className="sr-search-row">
                                     <input
                                         type="text"
                                         placeholder={this.t(messages.searchPlaceholder)}
                                         value={searchQuery}
                                         onChange={this.handleSearchChange}
-                                        style={{
-                                            flex: 1,
-                                            padding: '6px 10px',
-                                            border: `1px solid ${colors.inputBorder}`,
-                                            borderRadius: '4px',
-                                            fontSize: '13px',
-                                            background: colors.inputBg,
-                                            color: colors.text
-                                        }}
+                                        className="sr-search-input"
                                     />
                                     <button
                                         onClick={this.openCreateMenu}
                                         title={this.t(messages.createButtonTitle)}
-                                        style={{
-                                            flexShrink: 0,
-                                            width: '30px',
-                                            padding: '6px 0',
-                                            background: colors.buttonBg,
-                                            color: colors.text,
-                                            border: `1px solid ${colors.inputBorder}`,
-                                            borderRadius: '4px',
-                                            cursor: 'pointer',
-                                            fontSize: '15px',
-                                            lineHeight: 1
-                                        }}
+                                        className="sr-search-add"
                                     >
                                         +
                                     </button>
                                     {searchQuery && (
                                         <button
                                             onClick={this.clearSearch}
-                                            style={{
-                                                padding: '6px 10px',
-                                                background: 'var(--sr-danger)',
-                                                color: 'var(--sr-accent-foreground)',
-                                                border: 'none',
-                                                borderRadius: '4px',
-                                                cursor: 'pointer',
-                                                fontSize: '12px'
-                                            }}
+                                            className="sr-search-clear"
                                         >
                                             {this.t(messages.clearSearch)}
                                         </button>
                                     )}
                                 </div>
-                                <div style={{
-                                    fontSize: '11px',
-                                    color: colors.textSecondary,
-                                    marginTop: '5px'
-                                }}>
+                                <div className="sr-filter-count">
                                     {this.t(messages.filteredFileCount, {
                                         filtered: filteredFiles.length,
                                         total: files.length
@@ -4911,18 +4763,10 @@ class SuperRefactorModalContainer extends React.Component {
                             </div>
 
                             {/* 文件列表：树状结构 / 旧版平铺列表 */}
-                            <div style={{
-                                flex: 1,
-                                overflow: 'auto'
-                            }}>
+                            <div className="sr-list">
                                 {fileViewMode === 'tree' ? this.renderFileTree(colors) : (
                                     filteredFiles.length === 0 ? (
-                                        <div style={{
-                                            padding: '20px',
-                                            textAlign: 'center',
-                                            color: 'var(--sr-muted)',
-                                            fontSize: '13px'
-                                        }}>
+                                        <div className="sr-list-empty">
                                             {this.t(messages.noMatchingFiles)}
                                         </div>
                                     ) : (
@@ -4932,30 +4776,15 @@ class SuperRefactorModalContainer extends React.Component {
                                             return (
                                                 <div
                                                 key={index}
-                                                className={`sr-file-row${isSelected ? ' sr-selected' : ''}`}
+                                                className={`sr-row${isSelected ? ' sr-selected' : ''}`}
                                                 onClick={() => this.selectFile(index)}
                                                 onContextMenu={e => this.openFileContextMenu(e, file.id)}
-                                                style={{
-                                                    padding: '10px 12px',
-                                                    cursor: 'pointer',
-                                                    background: isSelected ? 'var(--sr-selected)' : colors.background,
-                                                    color: isSelected ? 'var(--sr-text)' : colors.text,
-                                                    borderBottom: `1px solid ${colors.border}`,
-                                                    fontSize: '12px',
-                                                    fontFamily: 'monospace',
-                                                    whiteSpace: 'nowrap',
-                                                    overflow: 'hidden',
-                                                    textOverflow: 'ellipsis',
-                                                    display: 'flex',
-                                                    alignItems: 'center',
-                                                    gap: '8px'
-                                                }}
                                                 title={file.name}
                                             >
                                                     <span style={{display: 'flex', alignItems: 'center', flexShrink: 0}}>
                         {this.getFileIcon(file.type)}
                     </span>
-                                                    <span style={{overflow: 'hidden', textOverflow: 'ellipsis'}}>
+                                                    <span className="sr-row-name">
                                                         {this.renderFileLabel(file, colors, true)}
                                                     </span>
                                                 </div>
@@ -4967,29 +4796,12 @@ class SuperRefactorModalContainer extends React.Component {
                         </div>
 
                         {/* 编辑器/预览区 */}
-                        <div style={{
-                            flex: 1,
-                            display: 'flex',
-                            flexDirection: 'column',
-                            minWidth: 0
-                        }}>
-                            <div style={{
-                                padding: '10px 15px',
-                                background: colors.headerBg,
-                                border: `1px solid ${colors.border}`,
-                                borderRadius: '4px 4px 0 0',
-                                borderBottom: 'none',
-                                fontSize: '13px',
-                                fontFamily: 'monospace',
-                                display: 'flex',
-                                justifyContent: 'space-between',
-                                alignItems: 'center',
-                                color: colors.text
-                            }}>
-                                <span>{currentFileName}</span>
-                                <div style={{display: 'flex', alignItems: 'center', gap: '15px'}}>
+                        <div className="sr-editor">
+                            <div className="sr-editor-head">
+                                <span className="sr-editor-title">{currentFileName}</span>
+                                <div className="sr-editor-head-right">
                                     {currentFileObj && (
-                                        <span style={{fontSize: '11px', color: colors.textSecondary}}>
+                                        <span className="sr-type-chip">
                                             {currentFileObj.type === 'json' ? 'JSON' : 
                                              currentFileObj.type === 'svg' ? 'SVG' :
                                              currentFileObj.type === 'rjf' || currentFileObj.type === 'rfd' ? 'RJF' :
@@ -5014,23 +4826,14 @@ class SuperRefactorModalContainer extends React.Component {
                                                 tags: HCML_TAG_COUNT,
                                                 attrs: HCML_ATTR_COUNT
                                             })}
-                                            style={{
-                                                padding: '4px 8px',
-                                                background: hcmlMapMode === 'local' ? 'var(--sr-accent)' : colors.buttonBg,
-                                                color: hcmlMapMode === 'local' ? 'var(--sr-accent-foreground)' : colors.text,
-                                                border: `1px solid ${colors.border}`,
-                                                borderRadius: '3px',
-                                                cursor: 'pointer',
-                                                fontSize: '10px',
-                                                fontWeight: hcmlMapMode === 'local' ? 'bold' : 'normal'
-                                            }}
+                                            className={'sr-seg-btn' + (hcmlMapMode === 'local' ? ' active' : '')}
                                         >
                                             {hcmlMapMode === 'local' ?
                                                 this.t(messages.hcmlMapLocal) : this.t(messages.hcmlMapNetwork)}
                                         </button>
                                     )}
                                     {isRfd ? (
-                                        <div style={{display: 'flex', alignItems: 'center', gap: '4px'}}>
+                                        <div className="sr-seg">
                                             {[
                                                 ['edit', this.t(messages.modeEdit)],
                                                 ['preview', this.t(messages.modePreview)],
@@ -5039,16 +4842,7 @@ class SuperRefactorModalContainer extends React.Component {
                                                 <button
                                                     key={mode}
                                                     onClick={() => this.setRfdMode(mode)}
-                                                    style={{
-                                                        padding: '4px 8px',
-                                                        background: this.state.rfdMode === mode ? 'var(--sr-accent)' : colors.buttonBg,
-                                                        color: this.state.rfdMode === mode ? 'var(--sr-accent-foreground)' : colors.text,
-                                                        border: `1px solid ${colors.border}`,
-                                                        borderRadius: '3px',
-                                                        cursor: 'pointer',
-                                                        fontSize: '10px',
-                                                        fontWeight: this.state.rfdMode === mode ? 'bold' : 'normal'
-                                                    }}
+                                                    className={'sr-seg-btn' + (this.state.rfdMode === mode ? ' active' : '')}
                                                 >
                                                     {label}
                                                 </button>
@@ -5057,16 +4851,7 @@ class SuperRefactorModalContainer extends React.Component {
                                     ) : showToggleButton && (
                                         <button
                                             onClick={this.toggleViewMode}
-                                            style={{
-                                                padding: '4px 8px',
-                                                background: viewMode === 'code' ? 'var(--sr-accent)' : colors.buttonBg,
-                                                color: viewMode === 'code' ? 'var(--sr-accent-foreground)' : colors.text,
-                                                border: `1px solid ${colors.border}`,
-                                                borderRadius: '3px',
-                                                cursor: 'pointer',
-                                                fontSize: '10px',
-                                                fontWeight: viewMode === 'code' ? 'bold' : 'normal'
-                                            }}
+                                            className={'sr-seg-btn' + (viewMode === 'code' ? ' active' : '')}
                                         >
                                             {viewMode === 'preview' ?
                                                 this.t(messages.showCode) : this.t(messages.showPreview)}
@@ -5409,46 +5194,36 @@ class SuperRefactorModalContainer extends React.Component {
                     </div>
 
                     {/* 按钮：固定在窗口底部 */}
-                    <div
-                        className="super-refactor-footer"
-                        style={footerStyle}
-                    >
+                    <div className="super-refactor-footer">
                         <Button
-                            className="super-refactor-footer-button"
-                            style={footerButtonStyle}
+                            className="super-refactor-footer-button sr-footer-btn"
                             onClick={this.handleRefresh}
                         >
                             {this.t(messages.refresh)}
                         </Button>
                         <Button
-                            className="super-refactor-footer-button"
-                            style={Object.assign({}, footerButtonStyle, {
-                                opacity: canApply ? 1 : 0.5
-                            })}
+                            className="super-refactor-footer-button sr-footer-btn primary"
                             onClick={this.applyChanges}
                             disabled={!canApply}
                         >
                             {canApply ? this.t(messages.applyToProject) : this.t(messages.cannotApply)}
                         </Button>
                         <Button
-                            className="super-refactor-footer-button"
-                            style={footerButtonStyle}
+                            className="super-refactor-footer-button sr-footer-btn"
                             onClick={this.downloadProject}
                         >
                             {this.t(messages.downloadProject)}
                         </Button>
                         <Button
-                            className="super-refactor-footer-button"
-                            style={footerButtonStyle}
+                            className="super-refactor-footer-button sr-footer-btn"
                             onClick={this.handleClose}
                         >
                             {this.t(messages.close)}
                         </Button>
                         <button
-                            className="super-refactor-footer-settings"
+                            className="super-refactor-footer-settings sr-footer-btn sr-footer-icon sr-icon-button"
                             onClick={this.openSettings}
                             title={this.t(messages.settingsTitle)}
-                            style={footerSettingsStyle}
                         >
                             <Settings size={17} />
                         </button>

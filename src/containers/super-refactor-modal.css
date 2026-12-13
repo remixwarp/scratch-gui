@@ -1,34 +1,45 @@
 /* ==========================================================================
  * 超级重构（代码工作台）样式
  *
- * 设计语言对齐 mistwarp/scratch-gui 的 code workbench：
- * 所有颜色都通过 remixwarp 主题 CSS 变量（见 src/css/colors.css）派生，
- * 亮/暗主题自动适配，强调色跟随当前主题的 looks-secondary（主色）。
- * 组件内部的 JSX 内联样式读取同名的 --sr-* token（定义在 .super-refactor-modal），
- * 因此这里是唯一的“配色真源”，改主题即全局生效。
+ * 设计语言对齐 mistwarp/scratch-gui 的 variable-manager / code workbench：
+ *  - 语义化容器类驱动（root / toolbar / workspace / sidebar / list / row / editor）
+ *  - 按类别着色的图标（对齐变量管理器的 data-primary / red-primary / accent-text）
+ *  - 所有颜色取自定义在主题变量（src/css/colors.css）+ mistwarp 同款 --sr-* token
+ *  - 亮/暗主题自动适配，强调色跟随当前主题的 looks-secondary
+ * 组件 JSX 通过 className 引用这些类；少量动态布局仍用内联样式。
  * ========================================================================== */
 
 .super-refactor-modal {
-    /* --- Design tokens（对齐 mistwarp workbench.css） ---
-     * 重要：主表面不能用 --ui-modal-background —— 暗色主题下它是 #111111（近纯黑），
-     * 会让整个工作台黑成一片。mistwarp 的 code workbench 使用 ui-secondary / ui-tertiary
-     * 这套层级色（暗色 #1e1e1e / #2e2e2e，亮色 #E9F1FC / #D9E3F2），层次分明且随主题变化。
-     */
-    --sr-surface: var(--ui-secondary);                  /* 主表面：暗 #1e1e1e / 亮 #E9F1FC */
-    --sr-sidebar: var(--ui-primary);                    /* 侧栏/文件树：暗 #111 / 亮 #E5F0FF */
-    --sr-raised: var(--ui-tertiary);                    /* 抬升层 header/tab/panel：暗 #2e2e2e / 亮 #D9E3F2 */
-    --sr-hover: color-mix(in srgb, var(--text-primary) 8%, transparent);        /* hover 底色 */
-    --sr-selected: color-mix(in srgb, var(--looks-secondary) 22%, transparent); /* 选中态底色 */
-    --sr-muted: color-mix(in srgb, var(--text-primary) 62%, transparent);       /* 次要文字 */
-    --sr-border: color-mix(in srgb, var(--text-primary) 14%, transparent);      /* 分隔线 */
-    --sr-accent: var(--looks-secondary);                /* 强调主色 */
-    --sr-accent-foreground: var(--accent-foreground, #fff);                     /* 强调色上的前景 */
-    --sr-text: var(--text-primary);                     /* 主文字 */
-    --sr-input: var(--ui-secondary);                    /* 输入框底：与主表面同层，避免纯黑 */
-    --sr-danger: var(--red-primary, #e5534b);           /* 错误 */
-    --sr-warning: #e6a700;                              /* 警告 */
-    --sr-info: #3498db;                                 /* 信息 */
-    --sr-success: var(--motion-primary, #4caf50);       /* 成功 */
+    /* --- 表面层级：对齐 mistwarp workbench，暗色 #1e1e1e/#111/#2e2e2e --- */
+    --sr-surface: var(--ui-secondary);                  /* 主表面 */
+    --sr-sidebar: var(--ui-primary);                    /* 侧栏/文件树 */
+    --sr-raised: var(--ui-tertiary);                    /* 抬升层 header/tab/panel */
+    --sr-hover: color-mix(in srgb, var(--text-primary) 9%, transparent);
+    --sr-selected: color-mix(in srgb, var(--looks-secondary) 20%, transparent);
+    --sr-selected-border: color-mix(in srgb, var(--looks-secondary) 45%, transparent);
+    --sr-muted: color-mix(in srgb, var(--text-primary) 62%, transparent);
+    --sr-border: var(--ui-black-transparent, color-mix(in srgb, var(--text-primary) 14%, transparent));
+    --sr-accent: var(--looks-secondary);
+    --sr-accent-text: var(--accent-text, var(--looks-secondary));
+    --sr-accent-foreground: var(--accent-foreground, #fff);
+    --sr-text: var(--text-primary);
+    --sr-input: var(--ui-primary);
+    --sr-transparent-looks: var(--looks-transparent, color-mix(in srgb, var(--looks-secondary) 24%, transparent));
+
+    /* --- 语义色：对齐 mistwarp 变量管理器的彩色分类图标 --- */
+    --sr-icon-json: var(--motion-primary, #4d97ff);     /* 代码/JSON：运动蓝 */
+    --sr-icon-fractch: var(--extensions-primary, #ff8c42); /* 代码模式：扩展橙 */
+    --sr-icon-rfd: var(--pen-primary, #a35bdb);         /* 流程图：画笔紫 */
+    --sr-icon-md: var(--looks-secondary, #4d97ff);      /* 文档：主色 */
+    --sr-icon-image: var(--looks-primary, #ec7b2b);     /* 造型：外观橙 */
+    --sr-icon-sound: var(--sound-primary, #e8365d);     /* 声音：粉 */
+    --sr-icon-file: var(--text-primary-transparent, var(--text-primary));
+
+    /* --- 状态色 --- */
+    --sr-danger: var(--red-primary, #e5534b);
+    --sr-warning: var(--status-warning, #e6a700);
+    --sr-info: var(--status-info, #3498db);
+    --sr-success: var(--status-success, #4caf50);
     --sr-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 
     font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
@@ -37,11 +48,12 @@
     background: var(--sr-surface);
 }
 
-.super-refactor-modal * {
+.super-refactor-modal *,
+.super-refactor-modal *::before,
+.super-refactor-modal *::after {
     box-sizing: border-box;
 }
 
-/* 兼容旧的 dark-theme class：仅在变量缺失时兜底，正常由主题变量驱动 */
 .super-refactor-modal.dark-theme {
     color: var(--sr-text);
 }
@@ -57,99 +69,326 @@
 }
 
 /* --------------------------------------------------------------------------
- * 交互增强：hover / focus（内联样式无法表达伪类，这里统一补齐）
+ * 根容器 / 顶部工具栏
  * -------------------------------------------------------------------------- */
-
-/* 文件树/列表行：未选中项 hover 抬升 */
-.super-refactor-modal .sr-file-row:not(.sr-selected):hover {
-    background: var(--sr-hover) !important;
+.super-refactor-root {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    overflow: hidden;
+    position: relative;
 }
 
-.super-refactor-modal .sr-row-button:hover {
-    background: var(--sr-hover) !important;
+.sr-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-shrink: 0;
+    min-height: 34px;
 }
 
-/* 通用图标按钮 */
-.super-refactor-modal .sr-icon-button {
+.sr-topbar-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+.sr-filecount {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    color: var(--sr-muted);
+}
+
+/* --------------------------------------------------------------------------
+ * 工作区：sidebar（文件列表） + editor（编辑/预览）
+ * -------------------------------------------------------------------------- */
+.sr-workspace {
+    display: flex;
+    flex: 1;
+    gap: 12px;
+    margin-top: 14px;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.sr-sidebar {
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    width: 300px;
+    min-height: 0;
+    overflow: hidden;
+    border: 1px solid var(--sr-border);
+    border-radius: 8px;
+    background: var(--sr-sidebar);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+
+.sr-sidebar-head {
+    padding: 10px;
+    flex-shrink: 0;
+    border-bottom: 1px solid var(--sr-border);
+    background: var(--sr-raised);
+}
+
+.sr-search-row {
+    display: flex;
+    gap: 6px;
+}
+
+.sr-search-input {
+    flex: 1;
+    min-width: 0;
+    height: 34px;
+    padding: 0 10px;
+    border: 1px solid var(--sr-border);
+    border-radius: 6px;
+    background: var(--sr-input);
+    color: var(--sr-text);
+    font: inherit;
+    font-size: 0.8125rem;
+    outline: none;
+    transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+.sr-search-input::placeholder { color: var(--sr-muted); }
+.sr-search-input:focus {
+    border-color: var(--sr-accent);
+    box-shadow: 0 0 0 2px var(--sr-transparent-looks);
+}
+
+.sr-search-add,
+.sr-search-clear {
+    display: inline-grid;
+    place-items: center;
+    flex-shrink: 0;
+    height: 34px;
+    min-width: 34px;
+    padding: 0 8px;
+    border-radius: 6px;
+    font-size: 15px;
+    line-height: 1;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.12s ease, filter 0.12s ease;
+}
+.sr-search-add {
+    border: 1px solid var(--sr-border);
+    background: var(--sr-raised);
+    color: var(--sr-text);
+}
+.sr-search-add:hover { background: var(--sr-hover); border-color: var(--sr-accent); }
+.sr-search-clear {
+    border: 1px solid transparent;
+    background: color-mix(in srgb, var(--sr-danger) 22%, transparent);
+    color: var(--sr-text);
+    font-size: 0.75rem;
+}
+.sr-search-clear:hover { filter: brightness(1.12); }
+
+.sr-filter-count {
+    margin-top: 6px;
+    font-size: 0.6875rem;
+    color: var(--sr-muted);
+}
+
+.sr-list {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding: 4px;
+}
+
+/* --------------------------------------------------------------------------
+ * 文件行：对齐 variable-manager 的 data-row / data-row-selected
+ * -------------------------------------------------------------------------- */
+.sr-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 36px;
+    margin: 2px 0;
+    padding: 6px 10px;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--sr-text);
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.12s ease, border-color 0.12s ease;
+}
+.sr-row:not(.sr-selected):hover {
+    background: var(--sr-hover);
+}
+.sr-row.sr-selected {
+    border-color: var(--sr-selected-border);
+    background: var(--sr-selected);
+    color: var(--sr-text);
+}
+.sr-row:focus-visible {
+    outline: none;
+    border-color: var(--sr-accent);
+    box-shadow: 0 0 0 2px var(--sr-transparent-looks);
+}
+
+.sr-row-icon {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    border: none;
+    flex-shrink: 0;
+}
+.sr-row-icon[data-type="json"] { color: var(--sr-icon-json); }
+.sr-row-icon[data-type="fractch"] { color: var(--sr-icon-fractch); }
+.sr-row-icon[data-type="rfd"],
+.sr-row-icon[data-type="rjf"] { color: var(--sr-icon-rfd); }
+.sr-row-icon[data-type="md"] { color: var(--sr-icon-md); }
+.sr-row-icon[data-type="image"],
+.sr-row-icon[data-type="svg"] { color: var(--sr-icon-image); }
+.sr-row-icon[data-type="sound"] { color: var(--sr-icon-sound); }
+.sr-row-icon[data-type="file"] { color: var(--sr-icon-file); }
+
+.sr-row-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: var(--sr-mono);
+    font-size: 0.75rem;
+}
+
+/* 文件夹行 */
+.sr-folder-row {
+    color: var(--sr-muted);
+    font-weight: 600;
+}
+
+.sr-list-empty {
+    padding: 24px 16px;
+    text-align: center;
+    color: var(--sr-muted);
+    font-size: 0.8125rem;
+}
+
+/* --------------------------------------------------------------------------
+ * 编辑器面板 + 头部
+ * -------------------------------------------------------------------------- */
+.sr-editor {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    border: 1px solid var(--sr-border);
+    border-radius: 8px;
+    background: var(--sr-surface);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+
+.sr-editor-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-shrink: 0;
+    min-height: 44px;
+    padding: 8px 14px;
+    border-bottom: 1px solid var(--sr-border);
+    background: var(--sr-raised);
+}
+.sr-editor-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: var(--sr-mono);
+    font-size: 0.8125rem;
+    font-weight: 600;
+}
+.sr-editor-head-right {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-shrink: 0;
+}
+
+/* 类型胶囊标签 */
+.sr-type-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 9px;
+    border: 1px solid var(--sr-selected-border);
+    border-radius: 999px;
+    background: var(--sr-selected);
+    color: var(--sr-accent-text);
+    font-size: 0.625rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+}
+
+/* 分段切换按钮（代码/预览、编辑/预览/双栏、本地/网络） */
+.sr-seg {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 2px;
+    border: 1px solid var(--sr-border);
+    border-radius: 8px;
+    background: var(--sr-sidebar);
+}
+.sr-seg-btn {
+    padding: 4px 10px;
+    border: 1px solid transparent;
     border-radius: 6px;
     background: transparent;
-    color: inherit;
+    color: var(--sr-muted);
+    font-size: 0.6875rem;
+    font-weight: 600;
     cursor: pointer;
     transition: background 0.12s ease, color 0.12s ease;
 }
-.super-refactor-modal .sr-icon-button:hover {
-    background: var(--sr-hover);
-}
-.super-refactor-modal .sr-icon-button:focus-visible,
-.super-refactor-modal button:focus-visible,
-.super-refactor-modal input:focus-visible {
-    outline: 2px solid var(--sr-accent);
-    outline-offset: -2px;
-}
-
-/* 次要按钮（secondary / strip） */
-.super-refactor-modal .sr-button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.35rem;
-    border-radius: 6px;
-    font-weight: 600;
-    font: inherit;
-    font-weight: 600;
-    cursor: pointer;
-    white-space: nowrap;
-    transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
-}
-.super-refactor-modal .sr-button:hover:not(:disabled) {
-    background: var(--sr-hover) !important;
-}
-.super-refactor-modal .sr-button-primary:hover:not(:disabled) {
-    background: var(--sr-accent) !important;
-}
-.super-refactor-modal .sr-button:disabled {
-    opacity: 0.5;
-    cursor: default;
-}
-
-/* 主操作按钮（应用 / 运行 / 确认）：实心强调色 */
-.super-refactor-modal .sr-button-primary {
+.sr-seg-btn:hover:not(.active) { background: var(--sr-hover); color: var(--sr-text); }
+.sr-seg-btn.active {
     background: var(--sr-accent);
     color: var(--sr-accent-foreground);
-    border-color: transparent;
-}
-.super-refactor-modal .sr-button-primary:hover:not(:disabled) {
-    filter: brightness(1.08);
-    background: var(--sr-accent);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
 }
 
-/* 选中态 tab（带下划线强调） */
-.super-refactor-modal .sr-tab-active {
-    position: relative;
+/* --------------------------------------------------------------------------
+ * 消息条
+ * -------------------------------------------------------------------------- */
+.sr-message {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 14px;
+    border: 1px solid var(--sr-selected-border);
+    border-radius: 999px;
+    background: var(--sr-selected);
+    color: var(--sr-accent-text);
+    font-size: 0.8125rem;
+    font-weight: 600;
 }
-.super-refactor-modal .sr-tab-active::after {
-    content: "";
-    position: absolute;
-    left: 6px;
-    right: 6px;
-    bottom: 0;
-    height: 2px;
-    border-radius: 2px;
-    background: var(--sr-accent);
+.sr-message.success {
+    border-color: color-mix(in srgb, var(--sr-success) 45%, transparent);
+    background: color-mix(in srgb, var(--sr-success) 20%, transparent);
+    color: var(--sr-success);
 }
-
-/* 消息条/徽标 */
-.super-refactor-modal .sr-badge-danger {
-    background: color-mix(in srgb, var(--sr-danger) 28%, transparent);
-    color: var(--sr-text);
-}
-.super-refactor-modal .sr-badge-success {
-    background: color-mix(in srgb, var(--sr-success) 28%, transparent);
-    color: var(--sr-text);
+.sr-message.error {
+    border-color: color-mix(in srgb, var(--sr-danger) 45%, transparent);
+    background: color-mix(in srgb, var(--sr-danger) 20%, transparent);
+    color: var(--sr-danger);
 }
 
 /* --------------------------------------------------------------------------
@@ -170,33 +409,115 @@
     border-top: 1px solid var(--sr-border);
 }
 
-.super-refactor-footer-button {
+.sr-footer-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     flex-shrink: 0;
+    gap: 6px;
     white-space: nowrap;
-    min-height: 32px;
-    padding: 6px 14px;
-    border-radius: 6px;
+    min-height: 36px;
+    padding: 7px 16px;
+    border: 1px solid var(--sr-border);
+    border-radius: 7px;
+    background: var(--sr-raised);
+    color: var(--sr-text);
     font-size: 0.8125rem;
     font-weight: 600;
+    cursor: pointer;
+    transition: background 0.12s ease, border-color 0.12s ease, transform 0.08s ease;
+}
+.sr-footer-btn:hover:not(:disabled) { background: var(--sr-hover); border-color: var(--sr-accent); }
+.sr-footer-btn:active:not(:disabled) { transform: translateY(1px); }
+.sr-footer-btn:disabled { opacity: 0.45; cursor: default; }
+.sr-footer-btn.primary {
+    border-color: transparent;
+    background: var(--sr-accent);
+    color: var(--sr-accent-foreground);
+}
+.sr-footer-btn.primary:hover:not(:disabled) { filter: brightness(1.08); }
+
+.sr-footer-icon {
+    width: 36px;
+    min-width: 36px;
+    height: 36px;
+    padding: 0;
+    border-radius: 7px;
+    color: var(--sr-muted);
+}
+.sr-footer-icon:hover { color: var(--sr-text); }
+
+/* --------------------------------------------------------------------------
+ * 图标按钮 / 交互增强
+ * -------------------------------------------------------------------------- */
+.super-refactor-modal .sr-icon-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    transition: background 0.12s ease, color 0.12s ease;
+}
+.super-refactor-modal .sr-icon-button:hover { background: var(--sr-hover); }
+.super-refactor-modal .sr-icon-button:focus-visible,
+.super-refactor-modal .sr-seg-btn:focus-visible,
+.super-refactor-modal .sr-footer-btn:focus-visible,
+.super-refactor-modal .sr-row:focus-visible {
+    outline: 2px solid var(--sr-accent);
+    outline-offset: -2px;
 }
 
-.super-refactor-footer-settings {
-    width: 34px;
-    height: 34px;
-    padding: 0;
+.super-refactor-modal .sr-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
     border-radius: 6px;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+.super-refactor-modal .sr-button:hover:not(:disabled) { background: var(--sr-hover) !important; }
+.super-refactor-modal .sr-button:disabled { opacity: 0.5; cursor: default; }
+.super-refactor-modal .sr-button-primary {
+    background: var(--sr-accent);
+    color: var(--sr-accent-foreground);
+    border-color: transparent;
+}
+.super-refactor-modal .sr-button-primary:hover:not(:disabled) {
+    filter: brightness(1.08);
+    background: var(--sr-accent) !important;
+}
+
+.super-refactor-modal .sr-tab-active { position: relative; }
+.super-refactor-modal .sr-tab-active::after {
+    content: "";
+    position: absolute;
+    left: 6px; right: 6px; bottom: 0;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--sr-accent);
+}
+
+.super-refactor-modal .sr-badge-danger {
+    background: color-mix(in srgb, var(--sr-danger) 28%, transparent);
+    color: var(--sr-text);
+}
+.super-refactor-modal .sr-badge-success {
+    background: color-mix(in srgb, var(--sr-success) 28%, transparent);
+    color: var(--sr-text);
 }
 
 /* --------------------------------------------------------------------------
- * 滚动条（对齐 workbench 的细腻风格）
+ * 滚动条 / 文本选中
  * -------------------------------------------------------------------------- */
-.super-refactor-modal ::-webkit-scrollbar {
-    width: 10px;
-    height: 10px;
-}
-.super-refactor-modal ::-webkit-scrollbar-track {
-    background: transparent;
-}
+.super-refactor-modal ::-webkit-scrollbar { width: 10px; height: 10px; }
+.super-refactor-modal ::-webkit-scrollbar-track { background: transparent; }
 .super-refactor-modal ::-webkit-scrollbar-thumb {
     background: color-mix(in srgb, var(--text-primary) 22%, transparent);
     border: 2px solid transparent;
@@ -208,88 +529,30 @@
     border: 2px solid transparent;
     background-clip: padding-box;
 }
-.super-refactor-modal ::-webkit-scrollbar-corner {
-    background: transparent;
-}
-
-/* 文本选中 */
-.super-refactor-modal ::selection {
-    background: var(--sr-selected);
-}
+.super-refactor-modal ::-webkit-scrollbar-corner { background: transparent; }
+.super-refactor-modal ::selection { background: var(--sr-selected); }
 
 /* --------------------------------------------------------------------------
- * 以下 class 保留以兼容潜在的历史结构；主界面实际使用内联样式读取 --sr-* token
+ * 兼容旧 class（历史结构兜底）
  * -------------------------------------------------------------------------- */
-.super-refactor-modal .file-list {
-    background: var(--sr-sidebar);
-    border-color: var(--sr-border);
-}
-.super-refactor-modal .file-list-header {
-    background: var(--sr-raised);
-    border-bottom-color: var(--sr-border);
-}
-.super-refactor-modal .search-box input {
+.super-refactor-footer-button { min-height: 32px; }
+.super-refactor-footer-settings { width: 34px; height: 34px; padding: 0; }
+
+/* --------------------------------------------------------------------------
+ * 浮动子窗口（settings / create / apply）内部表单样式
+ * -------------------------------------------------------------------------- */
+.sr-field-input {
+    min-height: 34px;
+    padding: 8px 10px;
+    border: 1px solid var(--sr-border);
+    border-radius: 6px;
     background: var(--sr-input);
     color: var(--sr-text);
-    border-color: var(--sr-border);
-    border-radius: 6px;
+    font: inherit;
+    outline: none;
+    transition: border-color 0.12s ease, box-shadow 0.12s ease;
 }
-.super-refactor-modal .search-box button {
-    border-radius: 6px;
-    background: var(--sr-danger);
-}
-.super-refactor-modal .file-item {
-    background: var(--sr-surface);
-    color: var(--sr-text);
-    border-bottom-color: var(--sr-border);
-}
-.super-refactor-modal .file-item:hover {
-    background: var(--sr-hover);
-}
-.super-refactor-modal .file-item.selected {
-    background: var(--sr-selected);
-    color: var(--sr-text);
-}
-.super-refactor-modal .editor-header {
-    background: var(--sr-raised);
-    color: var(--sr-text);
-    border-color: var(--sr-border);
-}
-.super-refactor-modal .editor-actions button {
-    background: transparent;
-    color: var(--sr-text);
-    border-color: var(--sr-border);
-    border-radius: 6px;
-}
-.super-refactor-modal .editor-actions button.active {
-    background: var(--sr-accent);
-    color: var(--sr-accent-foreground);
-}
-.super-refactor-modal .code-editor,
-.super-refactor-modal .preview-container {
-    border-color: var(--sr-border);
-    background: var(--sr-surface);
-}
-.super-refactor-modal .line-numbers {
-    background: var(--sr-sidebar);
-    border-right-color: var(--sr-border);
-}
-.super-refactor-modal .line-numbers div {
-    color: var(--sr-muted);
-}
-.super-refactor-modal .modal-footer {
-    border-top-color: var(--sr-border);
-}
-.super-refactor-modal .message {
-    background: var(--sr-accent);
-    color: var(--sr-accent-foreground);
-    border-radius: 6px;
-}
-.super-refactor-modal .message.success {
-    background: var(--sr-success);
-    color: var(--sr-accent-foreground);
-}
-.super-refactor-modal .message.error {
-    background: var(--sr-danger);
-    color: var(--sr-accent-foreground);
+.sr-field-input:focus {
+    border-color: var(--sr-accent);
+    box-shadow: 0 0 0 2px var(--sr-transparent-looks);
 }
