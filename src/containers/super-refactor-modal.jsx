@@ -1498,33 +1498,33 @@ class SuperRefactorModalContainer extends React.Component {
             windowElements.forEach(windowElement => {
                 if (isDarkTheme) {
                     windowElement.classList.add('dark-theme');
-                    windowElement.style.background = '#1E1E1E';
-                    windowElement.style.color = '#e0e0e0';
+                    windowElement.style.background = 'var(--ui-modal-background)';
+                    windowElement.style.color = 'var(--text-primary)';
 
                     // 标题栏也变成纯黑，避免窗口顶部仍是灰色
                     const headerElement = windowElement.querySelector('.addon-window-header');
                     if (headerElement) {
-                        headerElement.style.background = '#1E1E1E';
-                        headerElement.style.borderBottomColor = '#3a3a3a';
+                        headerElement.style.background = 'var(--ui-modal-background)';
+                        headerElement.style.borderBottomColor = 'var(--ui-modal-inset, var(--text-primary))';
                     }
 
                     // 同时也设置内部元素的样式
                     const contentElement = windowElement.querySelector('.addon-window-content');
                     if (contentElement) {
-                        contentElement.style.background = '#1E1E1E';
-                        contentElement.style.color = '#e0e0e0';
+                        contentElement.style.background = 'var(--ui-modal-background)';
+                        contentElement.style.color = 'var(--text-primary)';
                     }
                     const modalContentElement = windowElement.querySelector('.modal-window-content');
                     if (modalContentElement) {
-                        modalContentElement.style.background = '#1E1E1E';
+                        modalContentElement.style.background = 'var(--ui-modal-background)';
                     }
 
                     // 设置输入框和文本区域的样式（文本编辑器区域保持原有深色）
                     const inputs = windowElement.querySelectorAll('input, textarea');
                     inputs.forEach(input => {
-                        input.style.background = input.tagName === 'TEXTAREA' ? '#1e1e1e' : '#1E1E1E';
-                        input.style.color = '#e0e0e0';
-                        input.style.borderColor = '#555555';
+                        input.style.background = 'var(--ui-modal-inset, var(--ui-modal-background))';
+                        input.style.color = 'var(--text-primary)';
+                        input.style.borderColor = 'var(--ui-modal-inset, var(--text-primary))';
                     });
 
                 } else {
@@ -2285,8 +2285,8 @@ class SuperRefactorModalContainer extends React.Component {
                         fontSize: '12px',
                         color: colors.text,
                         background: colors.editorBg,
-                        border: '1px solid #4d97ff',
-                        borderRadius: '3px',
+                        border: '1px solid var(--sr-accent)',
+                        borderRadius: '6px',
                         outline: 'none'
                     }}
                 />
@@ -2294,7 +2294,7 @@ class SuperRefactorModalContainer extends React.Component {
                     <span style={{flexShrink: 0, fontSize: '11px', color: colors.textSecondary}}>{ext}</span>
                 )}
                 {wholeName && PREVIEWABLE_EXTS[typedExt] && (
-                    <span style={{flexShrink: 0, fontSize: '11px', color: '#4d97ff'}}>
+                    <span style={{flexShrink: 0, fontSize: '11px', color: 'var(--sr-accent)'}}>
                         {this.t(messages.extPreviewAvailable, {ext: typedExt})}
                     </span>
                 )}
@@ -3274,6 +3274,7 @@ class SuperRefactorModalContainer extends React.Component {
             rows.push(
                 <div
                     key={`file:${file.id}:${index}`}
+                    className={`sr-file-row${isSelected ? ' sr-selected' : ''}`}
                     onClick={() => this.selectFile(index)}
                     onContextMenu={e => this.openFileContextMenu(e, file.id)}
                     title={file.name}
@@ -3285,8 +3286,8 @@ class SuperRefactorModalContainer extends React.Component {
                         cursor: 'pointer',
                         fontSize: '12px',
                         fontFamily: 'monospace',
-                        background: isSelected ? '#4d97ff' : 'transparent',
-                        color: isSelected ? 'white' : colors.text,
+                        background: isSelected ? 'var(--sr-selected)' : 'transparent',
+                        color: isSelected ? 'var(--sr-text)' : colors.text,
                         borderBottom: `1px solid ${colors.border}`,
                         whiteSpace: 'nowrap',
                         overflow: 'hidden'
@@ -3319,7 +3320,7 @@ class SuperRefactorModalContainer extends React.Component {
                 <div style={{
                     padding: '20px',
                     textAlign: 'center',
-                    color: '#999',
+                    color: 'var(--sr-muted)',
                     fontSize: '13px'
                 }}>
                     {this.t(messages.noMatchingFiles)}
@@ -3416,13 +3417,15 @@ class SuperRefactorModalContainer extends React.Component {
         const {theme} = this.props;
         const isDarkTheme = theme && typeof theme.isDark === 'function' ? theme.isDark() : false;
         const colors = {
-            background: isDarkTheme ? '#1E1E1E' : '#ffffff',
-            text: isDarkTheme ? '#e0e0e0' : '#333333',
-            textSecondary: isDarkTheme ? '#a0a0a0' : '#666666',
-            border: isDarkTheme ? '#444444' : '#cccccc',
-            headerBg: isDarkTheme ? '#1E1E1E' : '#f5f5f5',
-            inputBg: isDarkTheme ? '#1E1E1E' : '#ffffff',
-            inputBorder: isDarkTheme ? '#555555' : '#cccccc'
+            background: 'var(--sr-surface)',
+            text: 'var(--sr-text)',
+            textSecondary: 'var(--sr-muted)',
+            border: 'var(--sr-border)',
+            headerBg: 'var(--sr-raised)',
+            inputBg: 'var(--sr-input)',
+            inputBorder: 'var(--sr-border)',
+            buttonBg: 'var(--sr-raised)',
+            primary: 'var(--sr-accent)'
         };
         const {fileViewMode, useMonacoEditor, editorOptions} = this.state;
 
@@ -3833,8 +3836,8 @@ class SuperRefactorModalContainer extends React.Component {
     // Markdown 预览：复用项目里已有的 react-markdown + remark-gfm
     renderMarkdownPreview (colors, isDarkTheme) {
         const {content} = this.state;
-        const codeBg = isDarkTheme ? '#2a2a2a' : '#f5f5f5';
-        const borderColor = isDarkTheme ? '#3c3c3c' : '#dddddd';
+        const codeBg = 'var(--sr-raised)';
+        const borderColor = 'var(--sr-border)';
         const components = {
             h1: ({children}) => (
                 <h1 style={{
@@ -3886,7 +3889,7 @@ class SuperRefactorModalContainer extends React.Component {
                 }}>{children}</blockquote>
             ),
             a: ({href, children}) => (
-                <a href={href} style={{color: '#4d97ff'}} target="_blank" rel="noopener noreferrer">{children}</a>
+                <a href={href} style={{color: 'var(--sr-accent)'}} target="_blank" rel="noopener noreferrer">{children}</a>
             ),
             table: ({children}) => (
                 <table style={{borderCollapse: 'collapse', margin: '0.8em 0'}}>{children}</table>
@@ -4248,12 +4251,15 @@ class SuperRefactorModalContainer extends React.Component {
         const isDarkTheme = theme && typeof theme.isDark === 'function' ? theme.isDark() : false;
         const primary = this.getThemePrimaryColor();
         const colors = {
-            background: isDarkTheme ? '#1E1E1E' : '#ffffff',
-            text: isDarkTheme ? '#e0e0e0' : '#333333',
-            textSecondary: isDarkTheme ? '#a0a0a0' : '#666666',
-            border: isDarkTheme ? '#444444' : '#cccccc',
-            headerBg: isDarkTheme ? '#252525' : '#f5f5f5',
-            buttonBg: isDarkTheme ? '#2a2a2a' : '#f5f5f5'
+            background: 'var(--sr-surface)',
+            text: 'var(--sr-text)',
+            textSecondary: 'var(--sr-muted)',
+            border: 'var(--sr-border)',
+            headerBg: 'var(--sr-raised)',
+            inputBg: 'var(--sr-input)',
+            inputBorder: 'var(--sr-border)',
+            buttonBg: 'var(--sr-raised)',
+            primary: 'var(--sr-accent)'
         };
         return (
             <Modal
@@ -4337,12 +4343,15 @@ class SuperRefactorModalContainer extends React.Component {
         const {theme} = this.props;
         const isDarkTheme = theme && typeof theme.isDark === 'function' ? theme.isDark() : false;
         const colors = {
-            background: isDarkTheme ? '#1E1E1E' : '#ffffff',
-            text: isDarkTheme ? '#e0e0e0' : '#333333',
-            textSecondary: isDarkTheme ? '#a0a0a0' : '#666666',
-            border: isDarkTheme ? '#444444' : '#cccccc',
-            headerBg: isDarkTheme ? '#1E1E1E' : '#f5f5f5',
-            buttonBg: isDarkTheme ? '#2a2a2a' : '#f5f5f5'
+            background: 'var(--sr-surface)',
+            text: 'var(--sr-text)',
+            textSecondary: 'var(--sr-muted)',
+            border: 'var(--sr-border)',
+            headerBg: 'var(--sr-raised)',
+            inputBg: 'var(--sr-input)',
+            inputBorder: 'var(--sr-border)',
+            buttonBg: 'var(--sr-raised)',
+            primary: 'var(--sr-accent)'
         };
         const primary = this.getThemePrimaryColor();
         const {fractchApplyMode, fractchApplyTargets, fractchApplyStage, fractchApplySprites} = this.state;
@@ -4459,7 +4468,7 @@ class SuperRefactorModalContainer extends React.Component {
                         </button>
                         <button
                             onClick={() => this.doFractchApply()}
-                            style={{padding: '7px 16px', border: 'none', borderRadius: '4px', background: primary, color: '#fff', fontSize: '12px', cursor: 'pointer'}}
+                            style={{padding: '7px 16px', border: 'none', borderRadius: '4px', background: primary, color: 'var(--sr-accent-foreground)', fontSize: '12px', cursor: 'pointer'}}
                         >
                             {this.t(messages.fractchApplyConfirm)}
                         </button>
@@ -4504,7 +4513,7 @@ class SuperRefactorModalContainer extends React.Component {
                 style={{
                     display: 'inline-flex', alignItems: 'center', gap: '4px',
                     padding: '5px 10px', border: 'none',
-                    borderBottom: fractchPanelTab === tab && fractchPanelOpen ? `2px solid ${colors.primary || '#4d97ff'}` : '2px solid transparent',
+                    borderBottom: fractchPanelTab === tab && fractchPanelOpen ? `2px solid ${colors.primary || 'var(--sr-accent)'}` : '2px solid transparent',
                     background: 'transparent', color: fractchPanelTab === tab ? colors.text : colors.textSecondary,
                     fontSize: '12px', fontWeight: fractchPanelTab === tab ? 'bold' : 'normal', cursor: 'pointer'
                 }}
@@ -4512,7 +4521,7 @@ class SuperRefactorModalContainer extends React.Component {
                 <Icon size={13} />
                 {label}
                 {tab === 'problems' && problems.length ? (
-                    <span style={{background: '#c0392b', color: '#fff', borderRadius: '8px', padding: '0 5px', fontSize: '10px'}}>
+                    <span style={{background: 'var(--sr-danger)', color: 'var(--sr-accent-foreground)', borderRadius: '8px', padding: '0 5px', fontSize: '10px'}}>
                         {problems.length}
                     </span>
                 ) : null}
@@ -4520,9 +4529,9 @@ class SuperRefactorModalContainer extends React.Component {
         );
 
         const severityIcon = severity => {
-            if (severity === 'error') return <CircleX size={13} color="#e74c3c" />;
-            if (severity === 'warning') return <AlertTriangle size={13} color="#e6a700" />;
-            return <Info size={13} color="#3498db" />;
+            if (severity === 'error') return <CircleX size={13} color="var(--sr-danger)" />;
+            if (severity === 'warning') return <AlertTriangle size={13} color="var(--sr-warning)" />;
+            return <Info size={13} color="var(--sr-info)" />;
         };
 
         return (
@@ -4629,13 +4638,13 @@ class SuperRefactorModalContainer extends React.Component {
                     {this.renderTextEditorPane(colors, 'monaco-fractch')}
                 </div>
                 <div style={{display: 'flex', gap: '6px', padding: '6px', borderTop: `1px solid ${colors.border}`, background: colors.headerBg}}>
-                    <button onClick={() => this.fractchCheck()} style={{display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '5px 12px', border: `1px solid ${colors.border}`, borderRadius: '4px', background: colors.buttonBg, color: colors.text, fontSize: '12px', cursor: 'pointer'}}>
+                    <button onClick={() => this.fractchCheck()} style={{display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '5px 12px', border: `1px solid ${colors.border}`, borderRadius: '6px', background: colors.buttonBg, color: colors.text, fontSize: '12px', cursor: 'pointer'}} className="sr-button">
                         {this.t(messages.fractchCheck)}
                     </button>
-                    <button onClick={() => this.fractchApply({})} style={{display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '5px 12px', border: `1px solid ${colors.border}`, borderRadius: '4px', background: colors.buttonBg, color: colors.text, fontSize: '12px', cursor: 'pointer'}}>
+                    <button onClick={() => this.fractchApply({})} style={{display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '5px 12px', border: `1px solid ${colors.border}`, borderRadius: '6px', background: colors.buttonBg, color: colors.text, fontSize: '12px', cursor: 'pointer'}} className="sr-button">
                         {this.t(messages.fractchApplyCode)}
                     </button>
-                    <button onClick={() => this.fractchRun()} style={{display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '5px 12px', border: 'none', borderRadius: '4px', background: '#4d97ff', color: '#fff', fontSize: '12px', cursor: 'pointer'}}>
+                    <button onClick={() => this.fractchRun()} style={{display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '5px 12px', border: 'none', borderRadius: '6px', background: 'var(--sr-accent)', color: 'var(--sr-accent-foreground)', fontSize: '12px', cursor: 'pointer'}} className="sr-button sr-button-primary">
                         <Play size={12} />
                         {this.t(messages.fractchRun)}
                     </button>
@@ -4662,17 +4671,18 @@ class SuperRefactorModalContainer extends React.Component {
         
         // 主题颜色
         const colors = {
-            background: isDarkTheme ? '#1E1E1E' : '#ffffff',
-            text: isDarkTheme ? '#e0e0e0' : '#333333',
-            textSecondary: isDarkTheme ? '#a0a0a0' : '#666666',
-            border: isDarkTheme ? '#3a3a3a' : '#cccccc',
-            headerBg: isDarkTheme ? '#1E1E1E' : '#f5f5f5',
-            inputBg: isDarkTheme ? '#1E1E1E' : '#ffffff',
-            inputBorder: isDarkTheme ? '#555555' : '#cccccc',
-            buttonBg: isDarkTheme ? '#1E1E1E' : '#f5f5f5',
-            buttonHover: isDarkTheme ? '#1a1a1a' : '#e0e0e0',
-            // 文本编辑器区域保持原有深色，不跟随窗口变成纯黑
-            editorBg: isDarkTheme ? '#1e1e1e' : '#ffffff'
+            background: 'var(--sr-surface)',
+            text: 'var(--sr-text)',
+            textSecondary: 'var(--sr-muted)',
+            border: 'var(--sr-border)',
+            headerBg: 'var(--sr-raised)',
+            inputBg: 'var(--sr-input)',
+            inputBorder: 'var(--sr-border)',
+            buttonBg: 'var(--sr-raised)',
+            buttonHover: 'var(--sr-hover)',
+            // 文本编辑器区域跟随工作台表面色（Monaco 自身主题独立）
+            editorBg: 'var(--sr-input)',
+            primary: 'var(--sr-accent)'
         };
 
         // 是否可以编辑（新建/导入的自定义文件按后缀处理，未知后缀当普通文本）
@@ -4727,8 +4737,8 @@ class SuperRefactorModalContainer extends React.Component {
             minHeight: '34px',
             padding: '7px 14px',
             boxSizing: 'border-box',
-            border: `1px solid ${isDarkTheme ? '#4a4a4a' : '#b9b9b9'}`,
-            borderRadius: '4px',
+            border: `1px solid var(--sr-border)`,
+            borderRadius: '6px',
             background: colors.buttonBg,
             color: colors.text,
             fontSize: '13px',
@@ -4745,8 +4755,8 @@ class SuperRefactorModalContainer extends React.Component {
             height: '36px',
             padding: 0,
             boxSizing: 'border-box',
-            border: `1px solid ${isDarkTheme ? '#4a4a4a' : '#b9b9b9'}`,
-            borderRadius: '4px',
+            border: `1px solid var(--sr-border)`,
+            borderRadius: '6px',
             background: colors.buttonBg,
             color: colors.textSecondary,
             cursor: 'pointer',
@@ -4801,9 +4811,9 @@ class SuperRefactorModalContainer extends React.Component {
                             {message && (
                                 <div style={{
                                     padding: '8px 16px',
-                                    background: message.includes('✓') ? '#4CAF50' : 
-                                               message.includes('✗') ? '#f44336' : '#4d97ff',
-                                    color: 'white',
+                                    background: message.includes('✓') ? 'var(--sr-success)' :
+                                               message.includes('✗') ? 'var(--sr-danger)' : 'var(--sr-accent)',
+                                    color: 'var(--sr-accent-foreground)',
                                     borderRadius: '4px',
                                     fontSize: '14px'
                                 }}>
@@ -4876,8 +4886,8 @@ class SuperRefactorModalContainer extends React.Component {
                                             onClick={this.clearSearch}
                                             style={{
                                                 padding: '6px 10px',
-                                                background: '#f44336',
-                                                color: 'white',
+                                                background: 'var(--sr-danger)',
+                                                color: 'var(--sr-accent-foreground)',
                                                 border: 'none',
                                                 borderRadius: '4px',
                                                 cursor: 'pointer',
@@ -4910,7 +4920,7 @@ class SuperRefactorModalContainer extends React.Component {
                                         <div style={{
                                             padding: '20px',
                                             textAlign: 'center',
-                                            color: '#999',
+                                            color: 'var(--sr-muted)',
                                             fontSize: '13px'
                                         }}>
                                             {this.t(messages.noMatchingFiles)}
@@ -4922,13 +4932,14 @@ class SuperRefactorModalContainer extends React.Component {
                                             return (
                                                 <div
                                                 key={index}
+                                                className={`sr-file-row${isSelected ? ' sr-selected' : ''}`}
                                                 onClick={() => this.selectFile(index)}
                                                 onContextMenu={e => this.openFileContextMenu(e, file.id)}
                                                 style={{
                                                     padding: '10px 12px',
                                                     cursor: 'pointer',
-                                                    background: isSelected ? '#4d97ff' : colors.background,
-                                                    color: isSelected ? 'white' : colors.text,
+                                                    background: isSelected ? 'var(--sr-selected)' : colors.background,
+                                                    color: isSelected ? 'var(--sr-text)' : colors.text,
                                                     borderBottom: `1px solid ${colors.border}`,
                                                     fontSize: '12px',
                                                     fontFamily: 'monospace',
@@ -5005,8 +5016,8 @@ class SuperRefactorModalContainer extends React.Component {
                                             })}
                                             style={{
                                                 padding: '4px 8px',
-                                                background: hcmlMapMode === 'local' ? '#4d97ff' : colors.buttonBg,
-                                                color: hcmlMapMode === 'local' ? 'white' : colors.text,
+                                                background: hcmlMapMode === 'local' ? 'var(--sr-accent)' : colors.buttonBg,
+                                                color: hcmlMapMode === 'local' ? 'var(--sr-accent-foreground)' : colors.text,
                                                 border: `1px solid ${colors.border}`,
                                                 borderRadius: '3px',
                                                 cursor: 'pointer',
@@ -5030,8 +5041,8 @@ class SuperRefactorModalContainer extends React.Component {
                                                     onClick={() => this.setRfdMode(mode)}
                                                     style={{
                                                         padding: '4px 8px',
-                                                        background: this.state.rfdMode === mode ? '#4d97ff' : colors.buttonBg,
-                                                        color: this.state.rfdMode === mode ? 'white' : colors.text,
+                                                        background: this.state.rfdMode === mode ? 'var(--sr-accent)' : colors.buttonBg,
+                                                        color: this.state.rfdMode === mode ? 'var(--sr-accent-foreground)' : colors.text,
                                                         border: `1px solid ${colors.border}`,
                                                         borderRadius: '3px',
                                                         cursor: 'pointer',
@@ -5048,8 +5059,8 @@ class SuperRefactorModalContainer extends React.Component {
                                             onClick={this.toggleViewMode}
                                             style={{
                                                 padding: '4px 8px',
-                                                background: viewMode === 'code' ? '#4d97ff' : colors.buttonBg,
-                                                color: viewMode === 'code' ? 'white' : colors.text,
+                                                background: viewMode === 'code' ? 'var(--sr-accent)' : colors.buttonBg,
+                                                color: viewMode === 'code' ? 'var(--sr-accent-foreground)' : colors.text,
                                                 border: `1px solid ${colors.border}`,
                                                 borderRadius: '3px',
                                                 cursor: 'pointer',
@@ -5218,7 +5229,7 @@ class SuperRefactorModalContainer extends React.Component {
                                                     <svg dangerouslySetInnerHTML={{ __html: content }} />
                                                 </div>
                                             ) : (
-                                                <div style={{color: '#999'}}>{this.t(messages.svgPreviewError)}</div>
+                                                <div style={{color: 'var(--sr-muted)'}}>{this.t(messages.svgPreviewError)}</div>
                                             )}
                                         </div>
                                     </div>
@@ -5377,7 +5388,7 @@ class SuperRefactorModalContainer extends React.Component {
                                             }}
                                         />
                                     ) : (
-                                        <div style={{color: '#999'}}>{this.t(messages.imagePreviewError)}</div>
+                                        <div style={{color: 'var(--sr-muted)'}}>{this.t(messages.imagePreviewError)}</div>
                                     )}
                                 </div>
                             ) : (
