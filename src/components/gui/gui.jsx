@@ -479,13 +479,15 @@ const GUIComponent = props => {
                 })();
             setSuperRefactorTabEnabled(enabled);
             // 关闭 tab 时若当前正处于该 tab，切回积木 tab，避免 selectedIndex 越界
-            if (!enabled && activeTabIndex === SUPER_REFACTOR_TAB_INDEX && props.dispatch) {
+            // 用 props.activeTabIndex 而不是解构变量 activeTabIndex：后者在下方才用 const
+            // 解构声明，effect 回调会形成闭包并在依赖数组求值时提前引用，触发 TDZ 崩溃
+            if (!enabled && props.activeTabIndex === SUPER_REFACTOR_TAB_INDEX && props.dispatch) {
                 props.dispatch({type: 'scratch-gui/navigation/ACTIVATE_TAB', activeTabIndex: BLOCKS_TAB_INDEX});
             }
         };
         window.addEventListener('mw-super-refactor-tab-changed', onChange);
         return () => window.removeEventListener('mw-super-refactor-tab-changed', onChange);
-    }, [activeTabIndex, props.dispatch]);
+    }, [props.activeTabIndex, props.dispatch]);
     // 超级重构有两种入口：①「代码」tab 内嵌实例（常驻）；②菜单/快捷键/命令面板
     // dispatch OPEN_MODAL superRefactorModal 弹出的独立浮动窗口。两者共享同一份作品数据。
     // 不再在此桥接切 tab——让 modal state 驱动浮动窗口真正弹出。
