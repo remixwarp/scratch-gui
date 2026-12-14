@@ -106,7 +106,7 @@ import {Theme} from '../../lib/themes';
 
 import {setStageSize} from '../../reducers/stage-size';
 import {showOnboarding} from '../../reducers/onboarding';
-import {COSTUMES_TAB_INDEX, SOUNDS_TAB_INDEX, SUPER_REFACTOR_TAB_INDEX} from '../../reducers/editor-tab';
+import {BLOCKS_TAB_INDEX, COSTUMES_TAB_INDEX, SOUNDS_TAB_INDEX, SUPER_REFACTOR_TAB_INDEX} from '../../reducers/editor-tab';
 import {
     openGitModal,
     openAIAgentModal,
@@ -459,6 +459,33 @@ const GUIComponent = props => {
         window.addEventListener('mw-activity-bar-changed', onChange);
         return () => window.removeEventListener('mw-activity-bar-changed', onChange);
     }, []);
+
+    // 是否在积木同行标签栏中新建「代码」tab（高级设置-实验性-新建代码标签页）。
+    // 默认开启；关闭后移除 tab 与其面板，但菜单/快捷键入口的浮动窗口仍可用。
+    const [superRefactorTabEnabled, setSuperRefactorTabEnabled] = useState(() => {
+        try {
+            return localStorage.getItem('mw:super-refactor-new-tab') !== 'false';
+        } catch (e) {
+            return true;
+        }
+    });
+    useEffect(() => {
+        const onChange = e => {
+            const enabled = e && e.detail && typeof e.detail.enabled === 'boolean' ?
+                e.detail.enabled :
+                (() => {
+                    try { return localStorage.getItem('mw:super-refactor-new-tab') !== 'false'; }
+                    catch (err) { return true; }
+                })();
+            setSuperRefactorTabEnabled(enabled);
+            // 关闭 tab 时若当前正处于该 tab，切回积木 tab，避免 selectedIndex 越界
+            if (!enabled && activeTabIndex === SUPER_REFACTOR_TAB_INDEX && props.dispatch) {
+                props.dispatch({type: 'scratch-gui/navigation/ACTIVATE_TAB', activeTabIndex: BLOCKS_TAB_INDEX});
+            }
+        };
+        window.addEventListener('mw-super-refactor-tab-changed', onChange);
+        return () => window.removeEventListener('mw-super-refactor-tab-changed', onChange);
+    }, [activeTabIndex, props.dispatch]);
     // 超级重构有两种入口：①「代码」tab 内嵌实例（常驻）；②菜单/快捷键/命令面板
     // dispatch OPEN_MODAL superRefactorModal 弹出的独立浮动窗口。两者共享同一份作品数据。
     // 不再在此桥接切 tab——让 modal state 驱动浮动窗口真正弹出。
@@ -1986,7 +2013,7 @@ const GUIComponent = props => {
     // 依据设置中的顺序/开关过滤出要渲染的活动栏按钮
     // superRefactor（代码）按钮固定显示在顶部活动栏最前面（若设置中启用）
     const activityBarVisibleIds = getActivityBarVisibleIds();
-    const superRefactorVisible = activityBarVisibleIds.indexOf('superRefactor') !== -1;
+    const superRefactorVisible = superRefactorTabEnabled && activityBarVisibleIds.indexOf('superRefactor') !== -1;
     const activityBarItems = activityBarVisibleIds
         .filter(id => id !== 'superRefactor')
         .map(id => ({id, def: activityBarDefs[id]}))
@@ -2188,7 +2215,7 @@ const GUIComponent = props => {
                                         ? `${tabClassNames.vscodeList}`
                                         : tabClassNames.tabs
                                 }
-                                selectedIndex={activeTabIndex}
+                                selectedIndex={superRefactorTabEnabled ? activeTabIndex : Math.min(activeTabIndex, SOUNDS_TAB_INDEX)}
                                 selectedTabClassName={tabClassNames.tabSelected}
                                 selectedTabPanelClassName={tabClassNames.tabPanelSelected}
                                 onSelect={onActivateTab}
@@ -2240,26 +2267,29 @@ const GUIComponent = props => {
                                             />
                                         )}
                                     </Tab>
-                                    <Tab
-                                        className={tabClassNames.tab}
-                                        title={intl.formatMessage({defaultMessage: '代码', id: 'mw.superRefactor.tabTitle'})}
-                                    >
-                                        <CodeIcon size={20} />
-                                        {!vscodeLayout && (
-                                            <FormattedMessage
-                                                defaultMessage="Code"
-                                                description="Super refactor code tab"
-                                                id="mw.superRefactor.tabTitle"
-                                            />
-                                        )}
-                                    </Tab>
+                                    {superRefactorTabEnabled && (
+                                        <Tab
+                                            className={tabClassNames.tab}
+                                            title={intl.formatMessage({defaultMessage: '代码', id: 'mw.superRefactor.tabTitle'})}
+                                        >
+                                            <CodeIcon size={20} />
+                                            {!vscodeLayout && (
+                                                <FormattedMessage
+                                                    defaultMessage="Code"
+                                                    description="Super refactor code tab"
+                                                    id="mw.superRefactor.tabTitle"
+                                                />
+                                            )}
+                                        </Tab>
+                                    )}
                                     {canShowReadme &&
                                         <button
                                             className={styles.readmeButton}
                                             style={!vscodeLayout ? {
                                                 marginLeft: "130px",
                                                 flexShrink: 0,
-                                                whiteSpace: 'nowrap'
+                                                whiteSpace: 'nowrap',
+                                                alignSelf: 'center'
                                             } : {}}
                                             onClick={() => props.dispatch && props.dispatch({type: 'scratch-gui/modals/OPEN_MODAL', modal: 'readme'})}
                                         >
@@ -2343,12 +2373,14 @@ const GUIComponent = props => {
                                 <TabPanel className={tabClassNames.tabPanel}>
                                     {soundsTabVisible ? <SoundTab vm={vm} /> : null}
                                 </TabPanel>
-                                <TabPanel className={tabClassNames.tabPanel}>
-                                    {/* 超级重构（代码）界面固定内嵌在此 tab，不再是浮动自由窗口 */}
-                                    <React.Suspense fallback={null}>
-                                        <SuperRefactorModal embedded />
-                                    </React.Suspense>
-                                </TabPanel>
+                                {superRefactorTabEnabled && (
+                                    <TabPanel className={tabClassNames.tabPanel}>
+                                        {/* 超级重构（代码）界面内嵌在此 tab；由「新建代码标签页」开关控制显隐 */}
+                                        <React.Suspense fallback={null}>
+                                            <SuperRefactorModal embedded />
+                                        </React.Suspense>
+                                    </TabPanel>
+                                )}
                             </Tabs>
                             {backpackVisible ? (
                                 <Backpack host={backpackHost} />

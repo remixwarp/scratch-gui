@@ -55,6 +55,21 @@ import {
     renderRfdSvg
 } from '../lib/super-refactor-rfd.js';
 import './super-refactor-modal.css';
+
+// 超级重构可配置化设置（扩展名 / 外观 / 插件 / 自定义 CSS）
+import {
+    CONFIG_KEY as SR_CONFIG_KEY,
+    DEFAULT_EXTENSIONS,
+    ICON_PRESETS as SR_ICON_PRESETS,
+    CSS_PRESETS as SR_CSS_PRESETS,
+    defaultConfig as srDefaultConfig,
+    normalizeConfig as srNormalizeConfig,
+    loadConfig as srLoadConfig,
+    saveConfig as srSaveConfig,
+    findExtension as srFindExtension,
+    iconCssValue as srIconCssValue,
+    iconDefault as srIconDefault
+} from '../lib/super-refactor-config.js';
 // HCML 本地映射表：不依赖网络服务，直接在浏览器内完成中文标签 -> HTML 的转换
 import {hcmlToHtml, TAG_MAP, ATTR_MAP} from '../lib/hcml/hcml-convert.js';
 
@@ -708,6 +723,377 @@ const messages = defineMessages({
         defaultMessage: '完成',
         description: 'Button that closes the settings window'
     },
+
+    // ---- 设置面板：左侧栏导航 ----
+    settingsNavGeneral: {
+        id: 'mw.superRefactor.settings.nav.general',
+        defaultMessage: '通用',
+        description: 'Settings sidebar group: general'
+    },
+    settingsNavFiles: {
+        id: 'mw.superRefactor.settings.nav.files',
+        defaultMessage: '文件',
+        description: 'Settings sidebar group: files'
+    },
+    settingsNavPlugins: {
+        id: 'mw.superRefactor.settings.nav.plugins',
+        defaultMessage: '插件',
+        description: 'Settings sidebar group: plugins'
+    },
+    settingsPageEditor: {
+        id: 'mw.superRefactor.settings.page.editor',
+        defaultMessage: '编辑器',
+        description: 'Settings page: editor'
+    },
+    settingsPageAppearance: {
+        id: 'mw.superRefactor.settings.page.appearance',
+        defaultMessage: '外观',
+        description: 'Settings page: appearance'
+    },
+    settingsPageAddFile: {
+        id: 'mw.superRefactor.settings.page.addFile',
+        defaultMessage: '添加文件窗口',
+        description: 'Settings page: add file window'
+    },
+    settingsSearchPlaceholder: {
+        id: 'mw.superRefactor.settings.searchPlaceholder',
+        defaultMessage: '搜索设置…',
+        description: 'Settings search box placeholder'
+    },
+    settingsResetAll: {
+        id: 'mw.superRefactor.settings.resetAll',
+        defaultMessage: '恢复全部默认设置',
+        description: 'Button to reset all super refactor settings'
+    },
+    settingsResetAllConfirm: {
+        id: 'mw.superRefactor.settings.resetAllConfirm',
+        defaultMessage: '确定恢复全部默认设置？自定义 CSS、图标与插件配置将被清除。',
+        description: 'Confirm text for resetting all settings'
+    },
+    // ---- 外观页 ----
+    appearanceTitle: {
+        id: 'mw.superRefactor.settings.appearance.title',
+        defaultMessage: '外观',
+        description: 'Appearance settings title'
+    },
+    appearanceCustomCss: {
+        id: 'mw.superRefactor.settings.appearance.customCss',
+        defaultMessage: '自定义 CSS',
+        description: 'Appearance: custom CSS label'
+    },
+    appearanceCustomCssHint: {
+        id: 'mw.superRefactor.settings.appearance.customCssHint',
+        defaultMessage: '粘贴 CSS 样式以修改整个编辑器的外观，可作用于 .super-refactor-root 内的任意元素。',
+        description: 'Appearance: custom CSS hint'
+    },
+    appearanceCssPreset: {
+        id: 'mw.superRefactor.settings.appearance.cssPreset',
+        defaultMessage: 'CSS 预设',
+        description: 'Appearance: CSS preset label'
+    },
+    appearanceCssApply: {
+        id: 'mw.superRefactor.settings.appearance.cssApply',
+        defaultMessage: '应用预设',
+        description: 'Appearance: apply CSS preset button'
+    },
+    appearanceCssApplied: {
+        id: 'mw.superRefactor.settings.appearance.cssApplied',
+        defaultMessage: '预设已应用，可继续编辑下方样式',
+        description: 'Appearance: preset applied hint'
+    },
+    appearanceIcons: {
+        id: 'mw.superRefactor.settings.appearance.icons',
+        defaultMessage: '文件扩展名图标',
+        description: 'Appearance: extension icons section'
+    },
+    appearanceIconsHint: {
+        id: 'mw.superRefactor.settings.appearance.iconsHint',
+        defaultMessage: '为每个扩展名更换文件列表中显示在名称前的图标。支持 emoji、图片 URL 或上传文件。',
+        description: 'Appearance: extension icons hint'
+    },
+    iconPreset: {
+        id: 'mw.superRefactor.settings.appearance.iconPreset',
+        defaultMessage: '图标预设',
+        description: 'Appearance: icon preset label'
+    },
+    iconPreview: {
+        id: 'mw.superRefactor.settings.appearance.iconPreview',
+        defaultMessage: '当前图标',
+        description: 'Appearance: current icon preview label'
+    },
+    iconKindDefault: {
+        id: 'mw.superRefactor.settings.appearance.iconKindDefault',
+        defaultMessage: '默认',
+        description: 'Icon kind: default'
+    },
+    iconKindEmoji: {
+        id: 'mw.superRefactor.settings.appearance.iconKindEmoji',
+        defaultMessage: 'Emoji',
+        description: 'Icon kind: emoji'
+    },
+    iconKindUrl: {
+        id: 'mw.superRefactor.settings.appearance.iconKindUrl',
+        defaultMessage: '图片 URL',
+        description: 'Icon kind: url'
+    },
+    iconUrlPlaceholder: {
+        id: 'mw.superRefactor.settings.appearance.iconUrlPlaceholder',
+        defaultMessage: 'https://example.com/icon.png',
+        description: 'Icon URL input placeholder'
+    },
+    iconUpload: {
+        id: 'mw.superRefactor.settings.appearance.iconUpload',
+        defaultMessage: '上传',
+        description: 'Icon upload button'
+    },
+    iconUseUrl: {
+        id: 'mw.superRefactor.settings.appearance.iconUseUrl',
+        defaultMessage: '使用 URL',
+        description: 'Use icon URL button'
+    },
+    iconReset: {
+        id: 'mw.superRefactor.settings.appearance.iconReset',
+        defaultMessage: '恢复默认图标',
+        description: 'Reset icon button'
+    },
+    iconUploadTitle: {
+        id: 'mw.superRefactor.settings.appearance.iconUploadTitle',
+        defaultMessage: '更换“{ext}”图标',
+        description: 'Icon upload window title'
+    },
+    iconUploadTabFile: {
+        id: 'mw.superRefactor.settings.appearance.iconUploadTabFile',
+        defaultMessage: '上传文件',
+        description: 'Icon upload: file tab'
+    },
+    iconUploadTabUrl: {
+        id: 'mw.superRefactor.settings.appearance.iconUploadTabUrl',
+        defaultMessage: '使用 URL',
+        description: 'Icon upload: URL tab'
+    },
+    iconUploadFileHint: {
+        id: 'mw.superRefactor.settings.appearance.iconUploadFileHint',
+        defaultMessage: '选择一张图片作为该扩展名的图标（PNG / SVG / GIF）。',
+        description: 'Icon upload: file hint'
+    },
+    iconUploadUrlHint: {
+        id: 'mw.superRefactor.settings.appearance.iconUploadUrlHint',
+        defaultMessage: '粘贴一个图片地址作为该扩展名的图标。',
+        description: 'Icon upload: URL hint'
+    },
+    iconUploadConfirm: {
+        id: 'mw.superRefactor.settings.appearance.iconUploadConfirm',
+        defaultMessage: '确定',
+        description: 'Icon upload: confirm'
+    },
+    // ---- 添加文件窗口页 ----
+    addFileTitle: {
+        id: 'mw.superRefactor.settings.addFile.title',
+        defaultMessage: '添加文件窗口',
+        description: 'Add file window settings title'
+    },
+    addFileHint: {
+        id: 'mw.superRefactor.settings.addFile.hint',
+        defaultMessage: '调整“+”新建文件窗口中每个卡片的位置、开关与内容，也可添加新的文件扩展名。',
+        description: 'Add file settings hint'
+    },
+    addFileEnabled: {
+        id: 'mw.superRefactor.settings.addFile.enabled',
+        defaultMessage: '启用',
+        description: 'Add file: enabled label'
+    },
+    addFileMoveUp: {
+        id: 'mw.superRefactor.settings.addFile.moveUp',
+        defaultMessage: '上移',
+        description: 'Add file: move up'
+    },
+    addFileMoveDown: {
+        id: 'mw.superRefactor.settings.addFile.moveDown',
+        defaultMessage: '下移',
+        description: 'Add file: move down'
+    },
+    addFileGotoIcon: {
+        id: 'mw.superRefactor.settings.addFile.gotoIcon',
+        defaultMessage: '转到外观设置该扩展名图标',
+        description: 'Add file: jump to appearance icon settings'
+    },
+    addFileLabel: {
+        id: 'mw.superRefactor.settings.addFile.label',
+        defaultMessage: '框内标题',
+        description: 'Add file: card title label'
+    },
+    addFileDescLabel: {
+        id: 'mw.superRefactor.settings.addFile.desc',
+        defaultMessage: '描述',
+        description: 'Add file: card description label'
+    },
+    addFileDefaultName: {
+        id: 'mw.superRefactor.settings.addFile.defaultName',
+        defaultMessage: '默认文件名称（不含扩展名）',
+        description: 'Add file: default file name'
+    },
+    addFileDefaultContent: {
+        id: 'mw.superRefactor.settings.addFile.defaultContent',
+        defaultMessage: '默认文件内容',
+        description: 'Add file: default file content'
+    },
+    addFileAddNew: {
+        id: 'mw.superRefactor.settings.addFile.addNew',
+        defaultMessage: '添加新文件类型',
+        description: 'Add file: add new type button'
+    },
+    addFileNewExt: {
+        id: 'mw.superRefactor.settings.addFile.newExt',
+        defaultMessage: '扩展名（不含点）',
+        description: 'Add file: new extension field'
+    },
+    addFileRemove: {
+        id: 'mw.superRefactor.settings.addFile.remove',
+        defaultMessage: '删除',
+        description: 'Add file: remove type button'
+    },
+    addFileEditorButtons: {
+        id: 'mw.superRefactor.settings.addFile.editorButtons',
+        defaultMessage: '编辑器顶部按钮',
+        description: 'Add file: editor toolbar buttons section'
+    },
+    addFilePluginItems: {
+        id: 'mw.superRefactor.settings.addFile.pluginItems',
+        defaultMessage: '插件下拉框按钮',
+        description: 'Add file: plugin dropdown items section'
+    },
+    addFileAddButton: {
+        id: 'mw.superRefactor.settings.addFile.addButton',
+        defaultMessage: '添加按钮',
+        description: 'Add file: add button'
+    },
+    addFileButtonLabel: {
+        id: 'mw.superRefactor.settings.addFile.buttonLabel',
+        defaultMessage: '按钮名称',
+        description: 'Add file: button label field'
+    },
+    addFileButtonAction: {
+        id: 'mw.superRefactor.settings.addFile.buttonAction',
+        defaultMessage: '点击动作',
+        description: 'Add file: button action field'
+    },
+    addFileButtonPayload: {
+        id: 'mw.superRefactor.settings.addFile.buttonPayload',
+        defaultMessage: '动作参数 / 代码',
+        description: 'Add file: button payload field'
+    },
+    addFileActionInsert: {
+        id: 'mw.superRefactor.settings.addFile.actionInsert',
+        defaultMessage: '插入代码',
+        description: 'Button action: insert code'
+    },
+    addFileActionCheck: {
+        id: 'mw.superRefactor.settings.addFile.actionCheck',
+        defaultMessage: '检查代码',
+        description: 'Button action: check code'
+    },
+    addFileActionApply: {
+        id: 'mw.superRefactor.settings.addFile.actionApply',
+        defaultMessage: '应用到积木',
+        description: 'Button action: apply code'
+    },
+    addFileActionRun: {
+        id: 'mw.superRefactor.settings.addFile.actionRun',
+        defaultMessage: '运行代码',
+        description: 'Button action: run code'
+    },
+    addFileParamKey: {
+        id: 'mw.superRefactor.settings.addFile.paramKey',
+        defaultMessage: '参数名',
+        description: 'Plugin param: key'
+    },
+    addFileParamLabel: {
+        id: 'mw.superRefactor.settings.addFile.paramLabel',
+        defaultMessage: '参数说明',
+        description: 'Plugin param: label'
+    },
+    addFileParamType: {
+        id: 'mw.superRefactor.settings.addFile.paramType',
+        defaultMessage: '类型',
+        description: 'Plugin param: type'
+    },
+    addFileParamDefault: {
+        id: 'mw.superRefactor.settings.addFile.paramDefault',
+        defaultMessage: '默认值',
+        description: 'Plugin param: default'
+    },
+    addFileAddParam: {
+        id: 'mw.superRefactor.settings.addFile.addParam',
+        defaultMessage: '添加参数',
+        description: 'Add plugin param'
+    },
+    addFileRemoveParam: {
+        id: 'mw.superRefactor.settings.addFile.removeParam',
+        defaultMessage: '删除参数',
+        description: 'Remove plugin param'
+    },
+    // ---- 插件页 ----
+    pluginsTitle: {
+        id: 'mw.superRefactor.settings.plugins.title',
+        defaultMessage: '插件',
+        description: 'Plugins settings title'
+    },
+    pluginsHint: {
+        id: 'mw.superRefactor.settings.plugins.hint',
+        defaultMessage: '管理每个默认扩展名的按钮与代码参数。删除扩展名会同时移除其 tab；新增扩展名会新增 tab。',
+        description: 'Plugins settings hint'
+    },
+    pluginsNoCode: {
+        id: 'mw.superRefactor.settings.plugins.noCode',
+        defaultMessage: '该扩展名页面还没有配置代码。',
+        description: 'Plugin page: no code hint'
+    },
+    pluginsNoCodeGoto: {
+        id: 'mw.superRefactor.settings.plugins.noCodeGoto',
+        defaultMessage: '转到“文件 → 添加文件窗口”配置',
+        description: 'Plugin page: goto add-file settings'
+    },
+    pluginsParams: {
+        id: 'mw.superRefactor.settings.plugins.params',
+        defaultMessage: '代码参数',
+        description: 'Plugin page: code params'
+    },
+    pluginsSave: {
+        id: 'mw.superRefactor.settings.plugins.save',
+        defaultMessage: '保存参数',
+        description: 'Plugin page: save params'
+    },
+    pluginsSaved: {
+        id: 'mw.superRefactor.settings.plugins.saved',
+        defaultMessage: '参数已保存',
+        description: 'Plugin page: params saved'
+    },
+    pluginsParamEmpty: {
+        id: 'mw.superRefactor.settings.plugins.paramEmpty',
+        defaultMessage: '此插件没有可配置的参数。',
+        description: 'Plugin page: no params'
+    },
+    // ---- 插件下拉与参数窗口 ----
+    pluginMenuLabel: {
+        id: 'mw.superRefactor.pluginMenu.label',
+        defaultMessage: '插件',
+        description: 'Editor plugin dropdown label'
+    },
+    pluginParamWindowTitle: {
+        id: 'mw.superRefactor.pluginParam.title',
+        defaultMessage: '设置“{name}”参数',
+        description: 'Plugin param window title'
+    },
+    pluginParamWindowSave: {
+        id: 'mw.superRefactor.pluginParam.save',
+        defaultMessage: '保存',
+        description: 'Plugin param window save'
+    },
+    pluginParamWindowCancel: {
+        id: 'mw.superRefactor.pluginParam.cancel',
+        defaultMessage: '取消',
+        description: 'Plugin param window cancel'
+    },
     // .rfd 流程图
     rfdDisplayTitle: {
         id: 'mw.superRefactor.rfd.displayTitle',
@@ -1360,10 +1746,48 @@ class SuperRefactorModalContainer extends React.Component {
             'createFolder',
             'getThemePrimaryColor',
             'renderCreateMenuWindow',
-            'renderFractchApplyTargetWindow'
+            'renderFractchApplyTargetWindow',
+            'updateConfig',
+            'resetAllConfig',
+            'setAppearancePage',
+            'setCustomCss',
+            'applyCssPreset',
+            'applyIconPreset',
+            'openIconUploadWindow',
+            'closeIconUploadWindow',
+            'handleIconFileUpload',
+            'setIconKind',
+            'setIconValue',
+            'resetIcon',
+            'confirmIconUpload',
+            'setAddFileEnabled',
+            'moveExtension',
+            'updateExtensionField',
+            'addNewExtension',
+            'removeExtension',
+            'addEditorButton',
+            'updateEditorButton',
+            'removeEditorButton',
+            'addPluginItem',
+            'updatePluginItem',
+            'removePluginItem',
+            'addPluginParam',
+            'updatePluginParam',
+            'removePluginParam',
+            'gotoAppearanceIcon',
+            'gotoAddFileForExt',
+            'setPluginPageExt',
+            'savePluginParamValue',
+            'openPluginParamWindow',
+            'closePluginParamWindow',
+            'setPluginParamDraftValue',
+            'savePluginParamWindow',
+            'handlePluginButtonAction',
+            'injectCustomCss'
         ]);
 
         const savedSettings = loadSuperRefactorSettings();
+        const savedConfig = srLoadConfig();
 
         this.state = {
             files: [],
@@ -1409,6 +1833,21 @@ class SuperRefactorModalContainer extends React.Component {
             renameValue: '',
             renameWholeName: false, // 输入框接受完整文件名（含扩展名）
             fileContextMenu: null, // {x, y, fileId}
+            // 新设置面板（高级设置式左侧栏）：srConfig 存所有可配置项
+            srConfig: savedConfig,
+            settingsGroup: 'general', // general | files | plugins
+            settingsPage: 'editor',   // editor | appearance | addfile（通用/files 组内页面）
+            settingsQuery: '',
+            pluginPageExt: '',        // 插件组当前选中的扩展名
+            iconUploadExt: '',        // 正在更换图标的扩展名
+            iconUploadVisible: false,
+            iconUploadTab: 'file',    // file | url
+            iconUploadUrl: '',
+            iconUploadPreview: null,  // {kind, value} 待确认
+            cssPresetApplied: false,
+            pluginParamWindow: null,  // {ext, itemId, draft:{}}
+            pluginMenuOpenExt: '',    // 当前展开的插件下拉所属扩展名
+            pluginSavedFlash: false,
             modalWidth: Math.min(1100, window.innerWidth - 60),
             modalHeight: Math.min(700, window.innerHeight - 80)
         };
@@ -1422,6 +1861,7 @@ class SuperRefactorModalContainer extends React.Component {
     componentDidMount () {
         this.loadProjectFiles();
         this.applyThemeToWindow();
+        this.injectCustomCss();
         window.addEventListener('resize', this.handleWindowResize);
         window.addEventListener('message', this.handleMonacoMessage);
     }
@@ -2060,8 +2500,9 @@ class SuperRefactorModalContainer extends React.Component {
 
     // 按类型在当前目录下创建文件，随后文件名变成输入框等待用户命名
     handleCreateFileOfType (ext) {
-        const defaults = CREATE_FILE_DEFAULTS[ext];
-        if (!defaults) return;
+        const builtinDefaults = CREATE_FILE_DEFAULTS[ext];
+        const configured = srFindExtension(this.state.srConfig, ext);
+        if (!builtinDefaults && !configured) return;
 
         const files = this.state.files;
         const dir = this.getCurrentDirectory();
@@ -2069,7 +2510,9 @@ class SuperRefactorModalContainer extends React.Component {
         files.forEach(file => {
             usedNames[file.name] = true;
         });
-        const basePrefix = this.t(defaults.prefix);
+        // 配置里的默认文件名称优先
+        const customName = configured && configured.defaultName;
+        const basePrefix = customName || (builtinDefaults ? this.t(builtinDefaults.prefix) : ext);
         let prefix = basePrefix;
         let name = `${dir}${prefix}.${ext}`;
         let seq = 2;
@@ -2079,8 +2522,15 @@ class SuperRefactorModalContainer extends React.Component {
             seq++;
         }
 
-        const content = defaults.content.id ?
-            this.t(defaults.content) : defaults.content;
+        // 配置里的默认文件内容优先
+        let content;
+        if (configured && typeof configured.defaultContent === 'string') {
+            content = configured.defaultContent.replace(/\r\n/g, '\n');
+        } else if (builtinDefaults) {
+            content = builtinDefaults.content.id ? this.t(builtinDefaults.content) : builtinDefaults.content;
+        } else {
+            content = '';
+        }
         const newFile = {
             id: `extra:${name}:${Date.now()}`,
             name,
@@ -3150,7 +3600,23 @@ class SuperRefactorModalContainer extends React.Component {
     }
 
     // 获取文件图标（复用编辑器图标库 lucide-react）
-    getFileIcon (type) {
+    // 外观设置里的扩展名图标覆盖优先：支持 emoji / 图片 URL，其余回退到内置分类图标。
+    getFileIcon (type, name) {
+        const custom = (ext => {
+            if (!ext) return null;
+            const override = this.state.srConfig && this.state.srConfig.extensionIcons[ext];
+            return srIconCssValue(override);
+        })(extOfFileName(name || '') || type);
+        if (custom) {
+            if (custom.kind === 'emoji') {
+                return <span className="sr-row-icon sr-row-icon-custom" data-type={type || 'file'}>{custom.value}</span>;
+            }
+            return (
+                <span className="sr-row-icon sr-row-icon-custom" data-type={type || 'file'}>
+                    <img src={custom.value} alt="" draggable={false} />
+                </span>
+            );
+        }
         // 对齐 mistwarp 变量管理器：图标按类别着色，颜色由 CSS .sr-row-icon[data-type] 提供
         switch (type) {
             case 'json': return <span className="sr-row-icon" data-type="json"><FileCode size={14} /></span>;
@@ -3271,7 +3737,7 @@ class SuperRefactorModalContainer extends React.Component {
                     style={{paddingLeft: `${indent}px`}}
                 >
                     <span style={{display: 'flex', alignItems: 'center', flexShrink: 0}}>
-                        {this.getFileIcon(file.type)}
+                        {this.getFileIcon(file.type, file.name)}
                     </span>
                     <span className="sr-row-name">{this.renderFileLabel(file, colors)}</span>
                 </div>
@@ -3308,6 +3774,331 @@ class SuperRefactorModalContainer extends React.Component {
     // -----------------------------------------------------------------------
     // 设置自由窗口
     // -----------------------------------------------------------------------
+    // -----------------------------------------------------------------------
+    // 可配置化设置：外观 / 添加文件窗口 / 插件 / 自定义 CSS
+    // -----------------------------------------------------------------------
+
+    // 把自定义 CSS 注入到 <head>，作用于整个编辑器（含内嵌 tab 与同文档自由窗口）。
+    injectCustomCss () {
+        try {
+            const id = 'mw-super-refactor-custom-css';
+            let style = document.getElementById(id);
+            if (!style) {
+                style = document.createElement('style');
+                style.id = id;
+                (document.head || document.documentElement).appendChild(style);
+            }
+            style.textContent = (this.state.srConfig && this.state.srConfig.customCss) || '';
+        } catch (e) { /* DOM 不可用时忽略 */ }
+    }
+
+    // 统一更新 srConfig 的入口：支持对象或函数，写 localStorage 并重注入 CSS。
+    updateConfig (patch) {
+        this.setState(prevState => {
+            const next = typeof patch === 'function' ? patch(prevState.srConfig) : Object.assign({}, prevState.srConfig, patch);
+            srSaveConfig(next);
+            return {srConfig: next};
+        }, () => this.injectCustomCss());
+    }
+
+    // 更新 extensions 数组的便捷方法
+    updateExtensions (mapper) {
+        this.updateConfig(cfg => Object.assign({}, cfg, {
+            extensions: mapper(cfg.extensions || [])
+        }));
+    }
+
+    resetAllConfig () {
+        /* eslint-disable no-alert */
+        if (typeof window !== 'undefined' && !window.confirm(this.t(messages.settingsResetAllConfirm))) return;
+        /* eslint-enable no-alert */
+        try { localStorage.removeItem(SR_CONFIG_KEY); } catch (e) { /* ignore */ }
+        this.setState({
+            srConfig: srDefaultConfig(),
+            cssPresetApplied: false,
+            pluginPageExt: '',
+            settingsQuery: ''
+        }, () => this.injectCustomCss());
+    }
+
+    setAppearancePage (settingsPage) {
+        this.setState({settingsGroup: 'general', settingsPage: settingsPage || 'editor'});
+    }
+
+    setCustomCss (customCss) {
+        this.updateConfig(cfg => Object.assign({}, cfg, {customCss, cssPreset: ''}));
+    }
+
+    applyCssPreset (presetId) {
+        const preset = SR_CSS_PRESETS.find(item => item.id === presetId) || SR_CSS_PRESETS[0];
+        this.updateConfig(cfg => Object.assign({}, cfg, {customCss: preset.css, cssPreset: presetId}));
+        this.setState({cssPresetApplied: true});
+    }
+
+    applyIconPreset (presetId) {
+        const preset = SR_ICON_PRESETS.find(item => item.id === presetId);
+        this.updateConfig(cfg => Object.assign({}, cfg, {
+            iconPreset: presetId,
+            extensionIcons: preset ? Object.assign({}, cfg.extensionIcons, preset.icons) : cfg.extensionIcons
+        }));
+    }
+
+    // ---- 图标更换自由窗口 ----
+    openIconUploadWindow (ext) {
+        this.setState({
+            iconUploadExt: ext,
+            iconUploadVisible: true,
+            iconUploadTab: 'file',
+            iconUploadUrl: '',
+            iconUploadPreview: null
+        });
+    }
+
+    closeIconUploadWindow () {
+        this.setState({iconUploadVisible: false, iconUploadExt: '', iconUploadPreview: null, iconUploadUrl: ''});
+    }
+
+    setIconKind (ext, kind) {
+        this.updateConfig(cfg => {
+            const current = cfg.extensionIcons[ext] || {kind: 'default', value: ''};
+            // 切换类型时尽量保留已填写的值（尤其是 URL 输入框里的内容）
+            const value = (kind === 'default') ? '' : (current.value || '');
+            return Object.assign({}, cfg, {
+                extensionIcons: Object.assign({}, cfg.extensionIcons, {[ext]: {kind, value}})
+            });
+        });
+        this.setState({cssPresetApplied: false});
+    }
+
+    setIconValue (ext, value) {
+        const current = (this.state.srConfig.extensionIcons[ext]) || {kind: 'emoji', value: ''};
+        this.updateConfig(cfg => Object.assign({}, cfg, {
+            extensionIcons: Object.assign({}, cfg.extensionIcons, {[ext]: {kind: current.kind || 'emoji', value}})
+        }));
+    }
+
+    resetIcon (ext) {
+        this.updateConfig(cfg => {
+            const icons = Object.assign({}, cfg.extensionIcons);
+            delete icons[ext];
+            return Object.assign({}, cfg, {extensionIcons: icons});
+        });
+    }
+
+    handleIconFileUpload (ext, file) {
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => this.setState({iconUploadPreview: {kind: 'url', value: reader.result}});
+        reader.onerror = () => this.setState({iconUploadPreview: null});
+        reader.readAsDataURL(file);
+    }
+
+    confirmIconUpload () {
+        const ext = this.state.iconUploadExt;
+        const preview = this.state.iconUploadPreview || (
+            this.state.iconUploadUrl ? {kind: 'url', value: this.state.iconUploadUrl} : null
+        );
+        if (ext && preview) {
+            this.updateConfig(cfg => Object.assign({}, cfg, {
+                extensionIcons: Object.assign({}, cfg.extensionIcons, {[ext]: preview})
+            }));
+            this.setState({cssPresetApplied: false});
+        }
+        this.closeIconUploadWindow();
+    }
+
+    // ---- 添加文件窗口：开关 / 排序 / 字段编辑 ----
+    setAddFileEnabled (ext, enabled) {
+        this.updateExtensions(list => list.map(item => item.ext === ext ? Object.assign({}, item, {enabled}) : item));
+    }
+
+    moveExtension (ext, delta) {
+        this.updateExtensions(list => {
+            const idx = list.findIndex(item => item.ext === ext);
+            const target = idx + delta;
+            if (idx === -1 || target < 0 || target >= list.length) return list;
+            const next = list.slice();
+            const tmp = next[idx];
+            next[idx] = next[target];
+            next[target] = tmp;
+            return next;
+        });
+    }
+
+    updateExtensionField (ext, field, value) {
+        this.updateExtensions(list => list.map(item => item.ext === ext ? Object.assign({}, item, {[field]: value}) : item));
+    }
+
+    addNewExtension () {
+        /* eslint-disable no-alert */
+        const raw = typeof window !== 'undefined' ? window.prompt(this.t(messages.addFileNewExt)) : null;
+        /* eslint-enable no-alert */
+        const ext = String(raw || '').trim().toLowerCase().replace(/^\./, '').replace(/[^a-z0-9_-]/g, '');
+        if (!ext) return;
+        if ((this.state.srConfig.extensions || []).some(item => item.ext === ext)) return;
+        const newItem = {
+            ext, label: ext.toUpperCase(), desc: '',
+            enabled: true, icon: srIconDefault(),
+            defaultName: 'untitled', defaultContent: '',
+            editorButtons: [], pluginItems: []
+        };
+        this.updateExtensions(list => list.concat(newItem));
+        this.setState({pluginPageExt: ext});
+    }
+
+    removeExtension (ext) {
+        this.updateExtensions(list => list.filter(item => item.ext !== ext));
+        this.updateConfig(cfg => {
+            const icons = Object.assign({}, cfg.extensionIcons);
+            delete icons[ext];
+            return Object.assign({}, cfg, {extensionIcons: icons});
+        });
+        if (this.state.pluginPageExt === ext) this.setState({pluginPageExt: ''});
+    }
+
+    // ---- 编辑器顶部按钮 ----
+    addEditorButton (ext) {
+        const button = {id: `btn-${Date.now().toString(36)}`, label: this.t(messages.addFileButtonLabel), action: 'insert', payload: ''};
+        this.updateExtensions(list => list.map(item => item.ext === ext ?
+            Object.assign({}, item, {editorButtons: (item.editorButtons || []).concat(button)}) : item));
+    }
+
+    updateEditorButton (ext, id, field, value) {
+        this.updateExtensions(list => list.map(item => item.ext === ext ?
+            Object.assign({}, item, {editorButtons: (item.editorButtons || []).map(btn =>
+                btn.id === id ? Object.assign({}, btn, {[field]: value}) : btn)}) : item));
+    }
+
+    removeEditorButton (ext, id) {
+        this.updateExtensions(list => list.map(item => item.ext === ext ?
+            Object.assign({}, item, {editorButtons: (item.editorButtons || []).filter(btn => btn.id !== id)}) : item));
+    }
+
+    // ---- 插件下拉框按钮 ----
+    addPluginItem (ext) {
+        const item = {id: `plugin-${Date.now().toString(36)}`, label: this.t(messages.addFileButtonLabel), params: []};
+        this.updateExtensions(list => list.map(x => x.ext === ext ?
+            Object.assign({}, x, {pluginItems: (x.pluginItems || []).concat(item)}) : x));
+    }
+
+    updatePluginItem (ext, id, field, value) {
+        this.updateExtensions(list => list.map(x => x.ext === ext ?
+            Object.assign({}, x, {pluginItems: (x.pluginItems || []).map(p =>
+                p.id === id ? Object.assign({}, p, {[field]: value}) : p)}) : x));
+    }
+
+    removePluginItem (ext, id) {
+        this.updateExtensions(list => list.map(x => x.ext === ext ?
+            Object.assign({}, x, {pluginItems: (x.pluginItems || []).filter(p => p.id !== id)}) : x));
+    }
+
+    addPluginParam (ext, itemId) {
+        const param = {key: 'param', label: this.t(messages.addFileParamLabel), type: 'text', default: ''};
+        this.updateExtensions(list => list.map(x => x.ext === ext ?
+            Object.assign({}, x, {pluginItems: (x.pluginItems || []).map(p =>
+                p.id === itemId ? Object.assign({}, p, {params: (p.params || []).concat(param)}) : p)}) : x));
+    }
+
+    updatePluginParam (ext, itemId, index, field, value) {
+        this.updateExtensions(list => list.map(x => x.ext === ext ?
+            Object.assign({}, x, {pluginItems: (x.pluginItems || []).map(p =>
+                p.id === itemId ? Object.assign({}, p, {params: (p.params || []).map((prm, i) =>
+                    i === index ? Object.assign({}, prm, {[field]: value}) : prm)}) : p)}) : x));
+    }
+
+    removePluginParam (ext, itemId, index) {
+        this.updateExtensions(list => list.map(x => x.ext === ext ?
+            Object.assign({}, x, {pluginItems: (x.pluginItems || []).map(p =>
+                p.id === itemId ? Object.assign({}, p, {params: (p.params || []).filter((prm, i) => i !== index)}) : p)}) : x));
+    }
+
+    // ---- 跳转 ----
+    gotoAppearanceIcon (ext) {
+        this.setState({settingsGroup: 'general', settingsPage: 'appearance', pluginPageExt: ext});
+    }
+
+    gotoAddFileForExt (ext) {
+        this.setState({settingsGroup: 'files', settingsPage: 'addfile', pluginPageExt: ext});
+    }
+
+    setPluginPageExt (ext) {
+        this.setState({settingsGroup: 'plugins', pluginPageExt: ext});
+    }
+
+    savePluginParamValue (ext, itemId, key, value) {
+        this.updateConfig(cfg => Object.assign({}, cfg, {
+            pluginParams: Object.assign({}, cfg.pluginParams, {[`${ext}:${itemId}:${key}`]: value})
+        }));
+    }
+
+    // ---- 插件参数自由窗口 ----
+    openPluginParamWindow (ext, item) {
+        const draft = {};
+        (item.params || []).forEach(param => {
+            const storeKey = `${ext}:${item.id}:${param.key}`;
+            draft[param.key] = (this.state.srConfig.pluginParams || {})[storeKey] !== undefined ?
+                this.state.srConfig.pluginParams[storeKey] : param.default;
+        });
+        this.setState({pluginParamWindow: {ext, itemId: item.id, item, draft}});
+    }
+
+    closePluginParamWindow () {
+        this.setState({pluginParamWindow: null});
+    }
+
+    setPluginParamDraftValue (key, value) {
+        this.setState(prevState => prevState.pluginParamWindow ? ({
+            pluginParamWindow: Object.assign({}, prevState.pluginParamWindow, {
+                draft: Object.assign({}, prevState.pluginParamWindow.draft, {[key]: value})
+            })
+        }) : {});
+    }
+
+    savePluginParamWindow () {
+        const win = this.state.pluginParamWindow;
+        if (!win) return;
+        this.updateConfig(cfg => {
+            const params = Object.assign({}, cfg.pluginParams);
+            Object.keys(win.draft).forEach(key => {
+                params[`${win.ext}:${win.itemId}:${key}`] = win.draft[key];
+            });
+            return Object.assign({}, cfg, {pluginParams: params});
+        });
+        this.closePluginParamWindow();
+    }
+
+    // ---- 编辑器/插件按钮点击后的响应链路 ----
+    handlePluginButtonAction (button, ext) {
+        const payload = button.payload || '';
+        switch (button.action) {
+            case 'check':
+                this.fractchCheck();
+                break;
+            case 'apply':
+                this.fractchApply();
+                break;
+            case 'run':
+                this.fractchRun();
+                break;
+            case 'insert':
+            default: {
+                let text = payload;
+                // 支持 {{param}} 占位：读取插件传参后替换，实现“传参后响应”的链路
+                text = String(text || '').replace(/\{\{([^}]+)\}\}/g, (m, key) => {
+                    const k = String(key).trim();
+                    const value = (this.state.srConfig.pluginParams || {})[`${ext}:plugin:${k}`];
+                    return value !== undefined ? String(value) : m;
+                });
+                if (text) {
+                    this.setState(prevState => ({
+                        content: (prevState.content || '') + text
+                    }), () => this.handleFileChange({target: {value: this.state.content}}));
+                }
+                break;
+            }
+        }
+    }
+
     renderSettingRadio (name, label, checked, onSelect) {
         return (
             <label style={{
@@ -3383,35 +4174,450 @@ class SuperRefactorModalContainer extends React.Component {
         );
     }
 
+    // 设置项辅助渲染（复用现有外观风格）
+    renderSettingRadioLocal (name, label, checked, onSelect) {
+        return (
+            <label className="sr-set-row" key={name + '-' + label}>
+                <input type="radio" name={name} checked={checked} onChange={onSelect} />
+                <span>{label}</span>
+            </label>
+        );
+    }
+
+    renderSettingToggleLocal (label, checked, onChange) {
+        return (
+            <label className="sr-set-row" key={label}>
+                <span>{label}</span>
+                <input type="checkbox" checked={!!checked} onChange={e => onChange(e.target.checked)} />
+            </label>
+        );
+    }
+
+    renderSettingSelectLocal (label, value, options, onChange) {
+        return (
+            <label className="sr-set-row" key={label}>
+                <span>{label}</span>
+                <select value={value} onChange={e => onChange(e.target.value)}>
+                    {options.map(option => (
+                        <option key={option.value} value={option.value}>{option.label}</option>
+                    ))}
+                </select>
+            </label>
+        );
+    }
+
     renderSettingsWindow () {
         const {theme} = this.props;
         const isDarkTheme = theme && typeof theme.isDark === 'function' ? theme.isDark() : false;
-        const colors = {
-            background: 'var(--sr-surface)',
-            text: 'var(--sr-text)',
-            textSecondary: 'var(--sr-muted)',
-            border: 'var(--sr-border)',
-            headerBg: 'var(--sr-raised)',
-            inputBg: 'var(--sr-input)',
-            inputBorder: 'var(--sr-border)',
-            buttonBg: 'var(--sr-raised)',
-            primary: 'var(--sr-accent)'
-        };
-        const {fileViewMode, useMonacoEditor, editorOptions} = this.state;
+        const {fileViewMode, useMonacoEditor, editorOptions, srConfig, settingsGroup,
+            settingsPage, settingsQuery, pluginPageExt} = this.state;
 
-        const sectionStyle = {
-            border: `1px solid ${colors.border}`,
-            borderRadius: '6px',
-            padding: '10px 14px',
-            marginBottom: '14px',
-            background: colors.headerBg
-        };
-        const sectionTitleStyle = {
-            fontSize: '13px',
-            fontWeight: 'bold',
-            marginBottom: '4px',
-            color: colors.text
-        };
+        // 主题主色：设置面板里所有“浅蓝/强调色”统一读取当前主题主色，而非固定色值。
+        const primary = this.getThemePrimaryColor();
+
+        // ---- 通用 > 编辑器：复用现有设置控件 ----
+        const editorPage = (
+            <div className="sr-set-section">
+                <div className="sr-set-section-title">{this.t(messages.settingsFileList)}</div>
+                {this.renderSettingRadioLocal('tree-file-view', this.t(messages.settingTreeView),
+                    fileViewMode === 'tree', () => this.setFileViewMode('tree'))}
+                {this.renderSettingRadioLocal('tree-file-view', this.t(messages.settingListView),
+                    fileViewMode === 'list', () => this.setFileViewMode('list'))}
+
+                <div className="sr-set-section-title">{this.t(messages.settingsEditorVersion)}</div>
+                {this.renderSettingRadioLocal('editor-version', this.t(messages.settingMonacoEditor),
+                    useMonacoEditor, () => this.setEditorVersion(true))}
+                {this.renderSettingRadioLocal('editor-version', this.t(messages.settingBuiltinEditor),
+                    !useMonacoEditor, () => this.setEditorVersion(false))}
+
+                {useMonacoEditor && (
+                    <React.Fragment>
+                        <div className="sr-set-section-title">{this.t(messages.settingsMonacoOptions)}</div>
+                        {this.renderSettingToggleLocal(this.t(messages.settingMinimap), editorOptions.minimap,
+                            value => this.setEditorOption('minimap', value))}
+                        {this.renderSettingToggleLocal(this.t(messages.settingFolding), editorOptions.folding,
+                            value => this.setEditorOption('folding', value))}
+                        {editorOptions.folding && this.renderSettingSelectLocal(this.t(messages.settingFoldingControls),
+                            editorOptions.foldingControls,
+                            [
+                                {value: 'always', label: this.t(messages.settingFoldingAlways)},
+                                {value: 'mouseover', label: this.t(messages.settingFoldingMouseover)}
+                            ],
+                            value => this.setEditorOption('foldingControls', value))}
+                        {this.renderSettingToggleLocal(this.t(messages.settingBreadcrumbs), editorOptions.breadcrumbs,
+                            value => this.setEditorOption('breadcrumbs', value))}
+                        {this.renderSettingToggleLocal(this.t(messages.settingStickyScroll), editorOptions.stickyScroll,
+                            value => this.setEditorOption('stickyScroll', value))}
+                        {this.renderSettingToggleLocal(this.t(messages.settingLineNumbers), editorOptions.lineNumbers,
+                            value => this.setEditorOption('lineNumbers', value))}
+                        {this.renderSettingToggleLocal(this.t(messages.settingIndentGuides), editorOptions.indentationGuides,
+                            value => this.setEditorOption('indentationGuides', value))}
+                        {this.renderSettingToggleLocal(this.t(messages.settingHighlightActiveLine), editorOptions.highlightActiveLine,
+                            value => this.setEditorOption('highlightActiveLine', value))}
+                        {this.renderSettingToggleLocal(this.t(messages.settingSmoothScrolling), editorOptions.smoothScrolling,
+                            value => this.setEditorOption('smoothScrolling', value))}
+                        {this.renderSettingToggleLocal(this.t(messages.settingMouseWheelZoom), editorOptions.mouseWheelZoom,
+                            value => this.setEditorOption('mouseWheelZoom', value))}
+                        {this.renderSettingSelectLocal(this.t(messages.settingFontSize), String(editorOptions.fontSize),
+                            ['12', '13', '14', '16', '18', '20'].map(v => ({value: v, label: v})),
+                            value => this.setEditorOption('fontSize', Number(value)))}
+                        {this.renderSettingSelectLocal(this.t(messages.settingTabSize), String(editorOptions.tabSize),
+                            ['2', '4', '8'].map(v => ({value: v, label: v})),
+                            value => this.setEditorOption('tabSize', Number(value)))}
+                        {this.renderSettingSelectLocal(this.t(messages.settingWhitespace), editorOptions.renderWhitespace,
+                            [
+                                {value: 'none', label: this.t(messages.settingWhitespaceNone)},
+                                {value: 'selection', label: this.t(messages.settingWhitespaceSelection)},
+                                {value: 'all', label: this.t(messages.settingWhitespaceAll)}
+                            ],
+                            value => this.setEditorOption('renderWhitespace', value))}
+                        <div className="sr-set-actions">
+                            <button className="sr-set-btn" onClick={this.resetEditorOptions}>
+                                {this.t(messages.settingResetDefaults)}
+                            </button>
+                        </div>
+                    </React.Fragment>
+                )}
+            </div>
+        );
+
+        // ---- 通用 > 外观：自定义 CSS + 预设 + 每扩展名图标 ----
+        const appearancePage = (
+            <div className="sr-set-section">
+                <div className="sr-set-section-title">{this.t(messages.appearanceCustomCss)}</div>
+                <div className="sr-set-hint">{this.t(messages.appearanceCustomCssHint)}</div>
+                <div className="sr-set-inline">
+                    <select
+                        value={srConfig.cssPreset || 'none'}
+                        onChange={e => this.applyCssPreset(e.target.value)}
+                    >
+                        {SR_CSS_PRESETS.map(preset => (
+                            <option key={preset.id} value={preset.id}>
+                                {preset.labelId ? this.t({id: preset.labelId, defaultMessage: preset.label}) : preset.label}
+                            </option>
+                        ))}
+                    </select>
+                    <button className="sr-set-btn" onClick={() => this.applyCssPreset(srConfig.cssPreset || 'none')}>
+                        {this.t(messages.appearanceCssApply)}
+                    </button>
+                </div>
+                {this.state.cssPresetApplied && (
+                    <div className="sr-set-hint success">{this.t(messages.appearanceCssApplied)}</div>
+                )}
+                <textarea
+                    className="sr-set-textarea sr-set-css-area"
+                    value={srConfig.customCss || ''}
+                    onChange={e => this.setCustomCss(e.target.value)}
+                    spellCheck={false}
+                    placeholder="/* CSS */"
+                />
+
+                <div className="sr-set-section-title">{this.t(messages.appearanceIcons)}</div>
+                <div className="sr-set-hint">{this.t(messages.appearanceIconsHint)}</div>
+                <div className="sr-set-inline">
+                    <label>{this.t(messages.iconPreset)}</label>
+                    <select value={srConfig.iconPreset || ''} onChange={e => this.applyIconPreset(e.target.value)}>
+                        <option value="">—</option>
+                        {SR_ICON_PRESETS.map(preset => (
+                            <option key={preset.id} value={preset.id}>
+                                {preset.labelId ? this.t({id: preset.labelId, defaultMessage: preset.label}) : preset.label}
+                            </option>
+                        ))}
+                    </select>
+                </div>
+                <div className="sr-icon-list">
+                    {(srConfig.extensions || []).map(ext => {
+                        const icon = srConfig.extensionIcons[ext.ext];
+                        const kind = icon ? icon.kind : 'default';
+                        const preview = icon && icon.value;
+                        return (
+                            <div className="sr-icon-row" key={ext.ext}>
+                                <div className="sr-icon-row-head">
+                                    <span className="sr-icon-preview">
+                                        {kind === 'emoji' && preview ? preview :
+                                            (kind === 'url' && preview ? <img src={preview} alt="" /> :
+                                                this.getFileIcon(ext.ext, `file.${ext.ext}`))}
+                                    </span>
+                                    <span className="sr-icon-ext">.{ext.ext}</span>
+                                    <span className="sr-icon-label">
+                                        {ext.labelId ? this.t({id: ext.labelId, defaultMessage: ext.label}) : ext.label}
+                                    </span>
+                                </div>
+                                <div className="sr-icon-row-controls">
+                                    <button className={'sr-set-btn' + (kind === 'default' ? ' active' : '')}
+                                        onClick={() => this.resetIcon(ext.ext)}>
+                                        {this.t(messages.iconKindDefault)}
+                                    </button>
+                                    <button className="sr-set-btn" onClick={() => this.openIconUploadWindow(ext.ext)}>
+                                        {this.t(messages.iconUpload)}
+                                    </button>
+                                    <input
+                                        className="sr-icon-url-input"
+                                        value={(kind === 'url' && preview) ? preview : ''}
+                                        placeholder={this.t(messages.iconUrlPlaceholder)}
+                                        onChange={e => this.setIconValue(ext.ext, e.target.value)}
+                                        onKeyDown={e => { if (e.key === 'Enter') this.setIconKind(ext.ext, 'url'); }}
+                                    />
+                                    <button className="sr-set-btn" onClick={() => this.setIconKind(ext.ext, 'url')}>
+                                        {this.t(messages.iconUseUrl)}
+                                    </button>
+                                </div>
+                            </div>
+                        );
+                    })}
+                </div>
+            </div>
+        );
+
+        // ---- 文件 > 添加文件窗口 ----
+        const actionSelect = action => (
+            <select value={action} onChange={e => {/* 动作由按钮定义时确定，此处只读展示 */}}>
+                <option value="insert">{this.t(messages.addFileActionInsert)}</option>
+                <option value="check">{this.t(messages.addFileActionCheck)}</option>
+                <option value="apply">{this.t(messages.addFileActionApply)}</option>
+                <option value="run">{this.t(messages.addFileActionRun)}</option>
+            </select>
+        );
+
+        const addFilePage = (
+            <div className="sr-set-section">
+                <div className="sr-set-section-title">{this.t(messages.addFileTitle)}</div>
+                <div className="sr-set-hint">{this.t(messages.addFileHint)}</div>
+                <div className="sr-ext-cards">
+                    {(srConfig.extensions || []).map((ext, idx) => (
+                        <div className={'sr-ext-card' + (ext.enabled ? '' : ' disabled')} key={ext.ext}>
+                            <div className="sr-ext-card-head">
+                                <span className="sr-icon-preview">
+                                    {this.getFileIcon(ext.ext, `file.${ext.ext}`)}
+                                </span>
+                                <input
+                                    className="sr-ext-ext-input"
+                                    value={ext.ext}
+                                    readOnly
+                                    title={'.' + ext.ext}
+                                />
+                                <label className="sr-ext-enabled">
+                                    <input type="checkbox" checked={!!ext.enabled}
+                                        onChange={e => this.setAddFileEnabled(ext.ext, e.target.checked)} />
+                                    {this.t(messages.addFileEnabled)}
+                                </label>
+                                <div className="sr-ext-move">
+                                    <button className="sr-set-btn sr-icon-btn" title={this.t(messages.addFileMoveUp)}
+                                        disabled={idx === 0} onClick={() => this.moveExtension(ext.ext, -1)}>↑</button>
+                                    <button className="sr-set-btn sr-icon-btn"
+                                        title={this.t(messages.addFileMoveDown)}
+                                        disabled={idx === (srConfig.extensions || []).length - 1}
+                                        onClick={() => this.moveExtension(ext.ext, 1)}>↓</button>
+                                </div>
+                            </div>
+                            <div className="sr-ext-card-body">
+                                <label className="sr-field">
+                                    <span>{this.t(messages.addFileLabel)}</span>
+                                    <input value={ext.label || ''} onChange={e => this.updateExtensionField(ext.ext, 'label', e.target.value)} />
+                                </label>
+                                <label className="sr-field">
+                                    <span>{this.t(messages.addFileDescLabel)}</span>
+                                    <input value={ext.desc || ''} onChange={e => this.updateExtensionField(ext.ext, 'desc', e.target.value)} />
+                                </label>
+                                <label className="sr-field">
+                                    <span>{this.t(messages.addFileDefaultName)}</span>
+                                    <input value={ext.defaultName || ''} onChange={e => this.updateExtensionField(ext.ext, 'defaultName', e.target.value)} />
+                                </label>
+                                <label className="sr-field">
+                                    <span>{this.t(messages.addFileDefaultContent)}</span>
+                                    <textarea className="sr-set-textarea" value={ext.defaultContent || ''}
+                                        onChange={e => this.updateExtensionField(ext.ext, 'defaultContent', e.target.value)} />
+                                </label>
+
+                                <div className="sr-set-subtitle">{this.t(messages.addFileEditorButtons)}</div>
+                                <div className="sr-button-list">
+                                    {(ext.editorButtons || []).map(btn => (
+                                        <div className="sr-button-row" key={btn.id}>
+                                            <input value={btn.label || ''} placeholder={this.t(messages.addFileButtonLabel)}
+                                                onChange={e => this.updateEditorButton(ext.ext, btn.id, 'label', e.target.value)} />
+                                            <select value={btn.action || 'insert'}
+                                                onChange={e => this.updateEditorButton(ext.ext, btn.id, 'action', e.target.value)}>
+                                                <option value="insert">{this.t(messages.addFileActionInsert)}</option>
+                                                <option value="check">{this.t(messages.addFileActionCheck)}</option>
+                                                <option value="apply">{this.t(messages.addFileActionApply)}</option>
+                                                <option value="run">{this.t(messages.addFileActionRun)}</option>
+                                            </select>
+                                            <input value={btn.payload || ''} placeholder={this.t(messages.addFileButtonPayload)}
+                                                onChange={e => this.updateEditorButton(ext.ext, btn.id, 'payload', e.target.value)} />
+                                            <button className="sr-set-btn danger"
+                                                onClick={() => this.removeEditorButton(ext.ext, btn.id)}>×</button>
+                                        </div>
+                                    ))}
+                                    <button className="sr-set-btn" onClick={() => this.addEditorButton(ext.ext)}>
+                                        + {this.t(messages.addFileAddButton)}
+                                    </button>
+                                </div>
+
+                                <div className="sr-set-subtitle">{this.t(messages.addFilePluginItems)}</div>
+                                <div className="sr-plugin-list">
+                                    {(ext.pluginItems || []).map(item => (
+                                        <div className="sr-plugin-item" key={item.id}>
+                                            <div className="sr-plugin-item-head">
+                                                <input value={item.label || ''} placeholder={this.t(messages.addFileButtonLabel)}
+                                                    onChange={e => this.updatePluginItem(ext.ext, item.id, 'label', e.target.value)} />
+                                                <button className="sr-set-btn danger"
+                                                    onClick={() => this.removePluginItem(ext.ext, item.id)}>×</button>
+                                            </div>
+                                            <div className="sr-param-list">
+                                                {(item.params || []).map((param, pIdx) => (
+                                                    <div className="sr-param-row" key={pIdx}>
+                                                        <input value={param.key || ''} placeholder={this.t(messages.addFileParamKey)}
+                                                            onChange={e => this.updatePluginParam(ext.ext, item.id, pIdx, 'key', e.target.value)} />
+                                                        <input value={param.label || ''} placeholder={this.t(messages.addFileParamLabel)}
+                                                            onChange={e => this.updatePluginParam(ext.ext, item.id, pIdx, 'label', e.target.value)} />
+                                                        <select value={param.type || 'text'}
+                                                            onChange={e => this.updatePluginParam(ext.ext, item.id, pIdx, 'type', e.target.value)}>
+                                                            <option value="text">text</option>
+                                                            <option value="checkbox">checkbox</option>
+                                                            <option value="number">number</option>
+                                                        </select>
+                                                        <input value={String(param.default === undefined ? '' : param.default)}
+                                                            placeholder={this.t(messages.addFileParamDefault)}
+                                                            onChange={e => this.updatePluginParam(ext.ext, item.id, pIdx, 'default', e.target.value)} />
+                                                        <button className="sr-set-btn danger"
+                                                            onClick={() => this.removePluginParam(ext.ext, item.id, pIdx)}>×</button>
+                                                    </div>
+                                                ))}
+                                                <button className="sr-set-btn"
+                                                    onClick={() => this.addPluginParam(ext.ext, item.id)}>
+                                                    + {this.t(messages.addFileAddParam)}
+                                                </button>
+                                            </div>
+                                        </div>
+                                    ))}
+                                    <button className="sr-set-btn" onClick={() => this.addPluginItem(ext.ext)}>
+                                        + {this.t(messages.addFileAddButton)}
+                                    </button>
+                                </div>
+
+                                <div className="sr-ext-card-footer">
+                                    <button className="sr-set-btn link" onClick={() => this.gotoAppearanceIcon(ext.ext)}>
+                                        {this.t(messages.addFileGotoIcon)}
+                                    </button>
+                                    <button className="sr-set-btn danger" onClick={() => this.removeExtension(ext.ext)}>
+                                        {this.t(messages.addFileRemove)}
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    ))}
+                    <button className="sr-set-btn primary" onClick={this.addNewExtension}>
+                        + {this.t(messages.addFileAddNew)}
+                    </button>
+                </div>
+            </div>
+        );
+
+        // ---- 插件：按扩展名 tab 管理代码参数 ----
+        const pluginExt = pluginPageExt || ((srConfig.extensions || [])[0] && srConfig.extensions[0].ext);
+        const pluginExtObj = srFindExtension(srConfig, pluginExt);
+        const pluginPage = (
+            <div className="sr-set-section">
+                <div className="sr-set-section-title">{this.t(messages.pluginsTitle)}</div>
+                <div className="sr-set-hint">{this.t(messages.pluginsHint)}</div>
+                <div className="sr-plugin-tabs">
+                    {(srConfig.extensions || []).map(ext => (
+                        <button key={ext.ext}
+                            className={'sr-plugin-tab' + (ext.ext === pluginExt ? ' active' : '')}
+                            onClick={() => this.setPluginPageExt(ext.ext)}>
+                            {ext.ext}
+                        </button>
+                    ))}
+                </div>
+                {pluginExtObj ? (
+                    <div className="sr-plugin-body">
+                        <div className="sr-set-section-title">.{pluginExtObj.ext}</div>
+                        {(!pluginExtObj.editorButtons || pluginExtObj.editorButtons.length === 0) &&
+                         (!pluginExtObj.pluginItems || pluginExtObj.pluginItems.length === 0) ? (
+                            <div className="sr-plugin-empty">
+                                <p>{this.t(messages.pluginsNoCode)}</p>
+                                <button className="sr-set-btn primary" onClick={() => this.gotoAddFileForExt(pluginExtObj.ext)}>
+                                    {this.t(messages.pluginsNoCodeGoto)}
+                                </button>
+                            </div>
+                        ) : (
+                            <React.Fragment>
+                                <div className="sr-set-subtitle">{this.t(messages.pluginsParams)}</div>
+                                {(pluginExtObj.pluginItems || []).map(item => (
+                                    <div className="sr-plugin-params-card" key={item.id}>
+                                        <div className="sr-plugin-item-head">
+                                            <strong>{item.label}</strong>
+                                            <button className="sr-set-btn" onClick={() => this.openPluginParamWindow(pluginExtObj.ext, item)}>
+                                                {this.t(messages.pluginMenuLabel)}
+                                            </button>
+                                        </div>
+                                        {(item.params || []).length === 0 ? (
+                                            <div className="sr-set-hint">{this.t(messages.pluginsParamEmpty)}</div>
+                                        ) : (
+                                            (item.params || []).map(param => {
+                                                const storeKey = `${pluginExtObj.ext}:${item.id}:${param.key}`;
+                                                const value = (srConfig.pluginParams || {})[storeKey] !== undefined ?
+                                                    srConfig.pluginParams[storeKey] : param.default;
+                                                return (
+                                                    <label className="sr-field" key={param.key}>
+                                                        <span>{param.label || param.key}</span>
+                                                        {param.type === 'checkbox' ? (
+                                                            <input type="checkbox" checked={!!value}
+                                                                onChange={e => this.savePluginParamValue(pluginExtObj.ext, item.id, param.key, e.target.checked)} />
+                                                        ) : (
+                                                            <input value={value === undefined ? '' : value}
+                                                                onChange={e => this.savePluginParamValue(pluginExtObj.ext, item.id, param.key, e.target.value)} />
+                                                        )}
+                                                    </label>
+                                                );
+                                            })
+                                        )}
+                                    </div>
+                                ))}
+                                {this.state.pluginSavedFlash && (
+                                    <div className="sr-set-hint success">{this.t(messages.pluginsSaved)}</div>
+                                )}
+                                <div className="sr-set-actions">
+                                    <button className="sr-set-btn primary" onClick={() => {
+                                        srSaveConfig(srConfig);
+                                        this.setState({pluginSavedFlash: true});
+                                        setTimeout(() => this.setState({pluginSavedFlash: false}), 1500);
+                                    }}>
+                                        {this.t(messages.pluginsSave)}
+                                    </button>
+                                </div>
+                            </React.Fragment>
+                        )}
+                    </div>
+                ) : (
+                    <div className="sr-plugin-empty">
+                        <p>{this.t(messages.pluginsNoCode)}</p>
+                        <button className="sr-set-btn primary" onClick={this.addNewExtension}>
+                            + {this.t(messages.addFileAddNew)}
+                        </button>
+                    </div>
+                )}
+            </div>
+        );
+
+        // ---- 根据 settingsGroup / settingsPage 选择正文 ----
+        let pageContent;
+        if (settingsGroup === 'general') {
+            pageContent = settingsPage === 'appearance' ? appearancePage : editorPage;
+        } else if (settingsGroup === 'files') {
+            pageContent = addFilePage;
+        } else {
+            pageContent = pluginPage;
+        }
+
+        // 搜索过滤（按 group 名称与页面标题）——仅做导航层过滤提示，配置本身仍全部可见。
+        const groups = [
+            {id: 'general', label: this.t(messages.settingsNavGeneral)},
+            {id: 'files', label: this.t(messages.settingsNavFiles)},
+            {id: 'plugins', label: this.t(messages.settingsNavPlugins)}
+        ];
+        const visibleGroups = settingsQuery.trim() ?
+            groups.filter(g => g.label.toLowerCase().indexOf(settingsQuery.trim().toLowerCase()) !== -1) : groups;
 
         return (
             <Modal
@@ -3421,124 +4627,189 @@ class SuperRefactorModalContainer extends React.Component {
                 className={`super-refactor-modal ${isDarkTheme ? 'dark-theme' : ''}`}
                 onRequestClose={this.closeSettings}
                 showHeader
-                width={460}
-                height={Math.min(620, window.innerHeight - 100)}
+                width={900}
+                height={Math.min(680, window.innerHeight - 100)}
             >
-                <div style={{
-                    height: 'calc(100% - 40px)',
-                    overflow: 'auto',
-                    padding: '16px 20px',
-                    boxSizing: 'border-box',
-                    background: colors.background,
-                    color: colors.text
-                }}>
-                    <div style={sectionStyle}>
-                        <div style={sectionTitleStyle}>{this.t(messages.settingsFileList)}</div>
-                        {this.renderSettingRadio('tree-file-view', this.t(messages.settingTreeView),
-                            fileViewMode === 'tree', () => this.setFileViewMode('tree'))}
-                        {this.renderSettingRadio('tree-file-view', this.t(messages.settingListView),
-                            fileViewMode === 'list', () => this.setFileViewMode('list'))}
+                <div className="sr-settings-shell" style={{'--sr-accent-runtime': primary}}>
+                    <aside className="sr-settings-sidebar">
+                        <input className="sr-settings-search" value={settingsQuery}
+                            placeholder={this.t(messages.settingsSearchPlaceholder)}
+                            onChange={e => this.setState({settingsQuery: e.target.value})} />
+                        <nav className="sr-settings-nav">
+                            {visibleGroups.map(group => (
+                                <div className="sr-nav-group" key={group.id}>
+                                    <button className={'sr-nav-group-title' + (settingsGroup === group.id ? ' active' : '')}
+                                        onClick={() => this.setState({
+                                            settingsGroup: group.id,
+                                            settingsPage: group.id === 'general' ? 'editor' : (group.id === 'files' ? 'addfile' : 'plugin')
+                                        })}>
+                                        <span className="sr-nav-caret">{settingsGroup === group.id ? '▾' : '▸'}</span>
+                                        {group.label}
+                                    </button>
+                                    {settingsGroup === group.id && (
+                                        <div className="sr-nav-children">
+                                            {group.id === 'general' && (
+                                                <React.Fragment>
+                                                    <button className={'sr-nav-child' + (settingsPage === 'editor' ? ' active' : '')}
+                                                        onClick={() => this.setState({settingsPage: 'editor'})}>
+                                                        {this.t(messages.settingsPageEditor)}
+                                                    </button>
+                                                    <button className={'sr-nav-child' + (settingsPage === 'appearance' ? ' active' : '')}
+                                                        onClick={() => this.setState({settingsPage: 'appearance'})}>
+                                                        {this.t(messages.settingsPageAppearance)}
+                                                    </button>
+                                                </React.Fragment>
+                                            )}
+                                            {group.id === 'files' && (
+                                                <button className="sr-nav-child active">{this.t(messages.settingsPageAddFile)}</button>
+                                            )}
+                                            {group.id === 'plugins' && (srConfig.extensions || []).map(ext => (
+                                                <button key={ext.ext}
+                                                    className={'sr-nav-child' + (pluginPageExt === ext.ext ? ' active' : '')}
+                                                    onClick={() => this.setPluginPageExt(ext.ext)}>
+                                                    .{ext.ext}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+                            ))}
+                        </nav>
+                        <div className="sr-settings-sidebar-footer">
+                            <button className="sr-set-btn danger" onClick={this.resetAllConfig}>
+                                {this.t(messages.settingsResetAll)}
+                            </button>
+                        </div>
+                    </aside>
+                    <div className="sr-settings-content">
+                        <div className="sr-settings-content-scroll">{pageContent}</div>
+                        <div className="sr-settings-content-footer">
+                            <Button onClick={this.closeSettings}>{this.t(messages.done)}</Button>
+                        </div>
                     </div>
+                </div>
+            </Modal>
+        );
+    }
 
-                    <div style={sectionStyle}>
-                        <div style={sectionTitleStyle}>{this.t(messages.settingsEditorVersion)}</div>
-                        {this.renderSettingRadio('editor-version', this.t(messages.settingMonacoEditor),
-                            useMonacoEditor, () => this.setEditorVersion(true))}
-                        {this.renderSettingRadio('editor-version', this.t(messages.settingBuiltinEditor),
-                            !useMonacoEditor, () => this.setEditorVersion(false))}
+    // 图标更换自由窗口：上传文件 / 使用 URL 两种方式替换某扩展名的图标。
+    renderIconUploadWindow () {
+        const {theme} = this.props;
+        const isDarkTheme = theme && typeof theme.isDark === 'function' ? theme.isDark() : false;
+        const {iconUploadExt, iconUploadTab, iconUploadUrl, iconUploadPreview} = this.state;
+        const primary = this.getThemePrimaryColor();
+        return (
+            <Modal
+                id="superRefactorIconUploadModal"
+                contentLabel={this.t(messages.iconUploadTitle, {ext: '.' + iconUploadExt})}
+                visible={!!this.state.iconUploadVisible}
+                className={`super-refactor-modal ${isDarkTheme ? 'dark-theme' : ''}`}
+                onRequestClose={this.closeIconUploadWindow}
+                showHeader
+                width={460}
+                height={Math.min(460, window.innerHeight - 120)}
+            >
+                <div className="sr-set-section" style={{padding: '16px 20px', height: 'calc(100% - 40px)', overflow: 'auto'}}>
+                    <div className="sr-set-section-title">{this.t(messages.iconUploadTitle, {ext: '.' + iconUploadExt})}</div>
+                    <div className="sr-seg" style={{marginBottom: 12}}>
+                        <button className={'sr-seg-btn' + (iconUploadTab === 'file' ? ' active' : '')}
+                            style={iconUploadTab === 'file' ? {borderBottomColor: primary} : {}}
+                            onClick={() => this.setState({iconUploadTab: 'file'})}>
+                            {this.t(messages.iconUploadTabFile)}
+                        </button>
+                        <button className={'sr-seg-btn' + (iconUploadTab === 'url' ? ' active' : '')}
+                            style={iconUploadTab === 'url' ? {borderBottomColor: primary} : {}}
+                            onClick={() => this.setState({iconUploadTab: 'url'})}>
+                            {this.t(messages.iconUploadTabUrl)}
+                        </button>
                     </div>
-
-                    {useMonacoEditor && (
-                        <div style={sectionStyle}>
-                            <div style={sectionTitleStyle}>{this.t(messages.settingsMonacoOptions)}</div>
-                            {this.renderSettingToggle(this.t(messages.settingMinimap),
-                                editorOptions.minimap,
-                                value => this.setEditorOption('minimap', value))}
-                            {this.renderSettingToggle(this.t(messages.settingFolding),
-                                editorOptions.folding,
-                                value => this.setEditorOption('folding', value))}
-                            {editorOptions.folding && this.renderSettingSelect(this.t(messages.settingFoldingControls),
-                                editorOptions.foldingControls,
-                                [
-                                    {value: 'always', label: this.t(messages.settingFoldingAlways)},
-                                    {value: 'mouseover', label: this.t(messages.settingFoldingMouseover)}
-                                ],
-                                value => this.setEditorOption('foldingControls', value),
-                                colors)}
-                            {this.renderSettingToggle(this.t(messages.settingBreadcrumbs),
-                                editorOptions.breadcrumbs,
-                                value => this.setEditorOption('breadcrumbs', value))}
-                            {this.renderSettingToggle(this.t(messages.settingStickyScroll),
-                                editorOptions.stickyScroll,
-                                value => this.setEditorOption('stickyScroll', value))}
-                            {this.renderSettingToggle(this.t(messages.settingLineNumbers),
-                                editorOptions.lineNumbers,
-                                value => this.setEditorOption('lineNumbers', value))}
-                            {this.renderSettingToggle(this.t(messages.settingIndentGuides),
-                                editorOptions.indentationGuides,
-                                value => this.setEditorOption('indentationGuides', value))}
-                            {this.renderSettingToggle(this.t(messages.settingHighlightActiveLine),
-                                editorOptions.highlightActiveLine,
-                                value => this.setEditorOption('highlightActiveLine', value))}
-                            {this.renderSettingToggle(this.t(messages.settingSmoothScrolling),
-                                editorOptions.smoothScrolling,
-                                value => this.setEditorOption('smoothScrolling', value))}
-                            {this.renderSettingToggle(this.t(messages.settingMouseWheelZoom),
-                                editorOptions.mouseWheelZoom,
-                                value => this.setEditorOption('mouseWheelZoom', value))}
-                            {this.renderSettingSelect(this.t(messages.settingFontSize),
-                                String(editorOptions.fontSize),
-                                [
-                                    {value: '12', label: '12'},
-                                    {value: '13', label: '13'},
-                                    {value: '14', label: '14'},
-                                    {value: '16', label: '16'},
-                                    {value: '18', label: '18'},
-                                    {value: '20', label: '20'}
-                                ],
-                                value => this.setEditorOption('fontSize', Number(value)),
-                                colors)}
-                            {this.renderSettingSelect(this.t(messages.settingTabSize),
-                                String(editorOptions.tabSize),
-                                [
-                                    {value: '2', label: '2'},
-                                    {value: '4', label: '4'},
-                                    {value: '8', label: '8'}
-                                ],
-                                value => this.setEditorOption('tabSize', Number(value)),
-                                colors)}
-                            {this.renderSettingSelect(this.t(messages.settingWhitespace),
-                                editorOptions.renderWhitespace,
-                                [
-                                    {value: 'none', label: this.t(messages.settingWhitespaceNone)},
-                                    {value: 'selection', label: this.t(messages.settingWhitespaceSelection)},
-                                    {value: 'all', label: this.t(messages.settingWhitespaceAll)}
-                                ],
-                                value => this.setEditorOption('renderWhitespace', value),
-                                colors)}
-                            <div style={{display: 'flex', justifyContent: 'flex-end', marginTop: '6px'}}>
-                                <button
-                                    onClick={this.resetEditorOptions}
-                                    style={{
-                                        padding: '4px 10px',
-                                        background: 'transparent',
-                                        color: colors.textSecondary,
-                                        border: `1px solid ${colors.border}`,
-                                        borderRadius: '3px',
-                                        cursor: 'pointer',
-                                        fontSize: '12px'
-                                    }}
-                                >
-                                    {this.t(messages.settingResetDefaults)}
-                                </button>
-                            </div>
+                    <div className="sr-icon-upload-preview">
+                        {iconUploadPreview && iconUploadPreview.kind === 'url' ? (
+                            <img src={iconUploadPreview.value} alt="" />
+                        ) : (iconUploadPreview && iconUploadPreview.kind === 'emoji') ? (
+                            <span style={{fontSize: 32}}>{iconUploadPreview.value}</span>
+                        ) : (
+                            this.getFileIcon(iconUploadExt, `file.${iconUploadExt}`)
+                        )}
+                    </div>
+                    {iconUploadTab === 'file' ? (
+                        <div className="sr-icon-upload-body">
+                            <div className="sr-set-hint">{this.t(messages.iconUploadFileHint)}</div>
+                            <input
+                                type="file"
+                                accept="image/png,image/svg+xml,image/gif,image/jpeg,image/webp"
+                                onChange={e => this.handleIconFileUpload(iconUploadExt, e.target.files && e.target.files[0])}
+                            />
+                        </div>
+                    ) : (
+                        <div className="sr-icon-upload-body">
+                            <div className="sr-set-hint">{this.t(messages.iconUploadUrlHint)}</div>
+                            <input className="sr-icon-url-input" value={iconUploadUrl}
+                                placeholder={this.t(messages.iconUrlPlaceholder)}
+                                onChange={e => {
+                                    this.setState({iconUploadUrl: e.target.value});
+                                    if (e.target.value) this.setState({iconUploadPreview: {kind: 'url', value: e.target.value}});
+                                }} />
                         </div>
                     )}
+                    <div className="sr-set-actions" style={{marginTop: 16, justifyContent: 'flex-end'}}>
+                        <button className="sr-set-btn" onClick={this.closeIconUploadWindow}>
+                            {this.t(messages.pluginParamWindowCancel)}
+                        </button>
+                        <button className="sr-set-btn primary" onClick={this.confirmIconUpload}
+                            disabled={!iconUploadPreview && !iconUploadUrl}>
+                            {this.t(messages.iconUploadConfirm)}
+                        </button>
+                    </div>
+                </div>
+            </Modal>
+        );
+    }
 
-                    <div style={{display: 'flex', justifyContent: 'flex-end'}}>
-                        <Button onClick={this.closeSettings}>
-                            {this.t(messages.done)}
-                        </Button>
+    // 插件参数自由窗口：为某个插件按钮的传参项填写值，保存后写入 srConfig.pluginParams。
+    renderPluginParamWindow () {
+        const {theme} = this.props;
+        const isDarkTheme = theme && typeof theme.isDark === 'function' ? theme.isDark() : false;
+        const win = this.state.pluginParamWindow;
+        if (!win) return null;
+        return (
+            <Modal
+                id="superRefactorPluginParamModal"
+                contentLabel={this.t(messages.pluginParamWindowTitle, {name: win.item.label || win.item.id})}
+                visible={!!win}
+                className={`super-refactor-modal ${isDarkTheme ? 'dark-theme' : ''}`}
+                onRequestClose={this.closePluginParamWindow}
+                showHeader
+                width={480}
+                height={Math.min(520, window.innerHeight - 120)}
+            >
+                <div className="sr-set-section" style={{padding: '16px 20px', height: 'calc(100% - 40px)', overflow: 'auto'}}>
+                    <div className="sr-set-section-title">
+                        {this.t(messages.pluginParamWindowTitle, {name: win.item.label || win.item.id})}
+                    </div>
+                    {(win.item.params || []).length === 0 ? (
+                        <div className="sr-set-hint">{this.t(messages.pluginsParamEmpty)}</div>
+                    ) : (
+                        (win.item.params || []).map(param => (
+                            <label className="sr-field" key={param.key}>
+                                <span>{param.label || param.key}</span>
+                                {param.type === 'checkbox' ? (
+                                    <input type="checkbox" checked={!!win.draft[param.key]}
+                                        onChange={e => this.setPluginParamDraftValue(param.key, e.target.checked)} />
+                                ) : (
+                                    <input value={win.draft[param.key] === undefined ? '' : win.draft[param.key]}
+                                        onChange={e => this.setPluginParamDraftValue(param.key, e.target.value)} />
+                                )}
+                            </label>
+                        ))
+                    )}
+                    <div className="sr-set-actions" style={{marginTop: 16, justifyContent: 'flex-end'}}>
+                        <button className="sr-set-btn" onClick={this.closePluginParamWindow}>
+                            {this.t(messages.pluginParamWindowCancel)}
+                        </button>
+                        <button className="sr-set-btn primary" onClick={this.savePluginParamWindow}>
+                            {this.t(messages.pluginParamWindowSave)}
+                        </button>
                     </div>
                 </div>
             </Modal>
@@ -4189,7 +5460,7 @@ class SuperRefactorModalContainer extends React.Component {
     // 注意：不能读 --ui-primary —— 暗色主题下它是 #111111（近黑背景色），
     // 把它当文字/选中色用就会出现“暗色模式下文字是黑色”的问题。
     // 真正的主色是 accent：优先从当前 Theme 实例的 guiColors.looks-secondary / motion-primary 取，
-    // 其次从 <html> 上的 --looks-secondary / --motion-primary 取，兜底 #4d97ff。
+    // 其次从 <html> 上的 --looks-secondary / --motion-primary 取；最后才用中性兜底色，不写死浅蓝。
     // 用于文件扩展名、radio / checkbox 选中态、按钮强调色。
     getThemePrimaryColor () {
         try {
@@ -4212,7 +5483,16 @@ class SuperRefactorModalContainer extends React.Component {
                 if (value && value.trim() && !value.trim().startsWith('var(')) return value.trim();
             }
         } catch (e) { /* 读取失败时用兜底色 */ }
-        return '#4d97ff';
+        // 兜底同样优先取主题 CSS 变量，避免任何固定浅蓝色写死在代码里。
+        try {
+            const cs = window.getComputedStyle ? window.getComputedStyle(document.documentElement) : null;
+            if (cs && cs.getPropertyValue) {
+                const v = cs.getPropertyValue('--looks-secondary');
+                if (v && v.trim() && !v.trim().startsWith('var(')) return v.trim();
+            }
+        } catch (e) { /* ignore */ }
+        // 主题变量完全不可用时的最终中性兜底（不是浅蓝）
+        return 'currentColor';
     }
 
     // 新建文件自由窗口：把原来的内联弹窗改为编辑器统一的自由窗口引擎
@@ -4280,7 +5560,7 @@ class SuperRefactorModalContainer extends React.Component {
                                 </span>
                             </button>
                         ))}
-                        {CREATE_FILE_TYPES.map(item => (
+                        {(this.state.srConfig.extensions || []).filter(item => item.enabled !== false).map(item => (
                             <button
                                 key={item.ext}
                                 onClick={() => this.handleCreateFileOfType(item.ext)}
@@ -4292,11 +5572,13 @@ class SuperRefactorModalContainer extends React.Component {
                                 }}
                             >
                                 <span style={{display: 'flex', alignItems: 'baseline', gap: '6px'}}>
-                                    <span style={{fontSize: '14px', fontWeight: 'bold'}}>{item.label}</span>
+                                    <span style={{fontSize: '14px', fontWeight: 'bold'}}>
+                                        {item.labelId ? this.t({id: item.labelId, defaultMessage: item.label}) : item.label}
+                                    </span>
                                     <span style={{fontSize: '11px', color: primary}}>.{item.ext}</span>
                                 </span>
                                 <span style={{fontSize: '11px', color: colors.textSecondary, lineHeight: 1.5}}>
-                                    {this.t(item.desc)}
+                                    {item.descId ? this.t({id: item.descId, defaultMessage: item.desc}) : item.desc}
                                 </span>
                             </button>
                         ))}
@@ -4679,6 +5961,9 @@ class SuperRefactorModalContainer extends React.Component {
         const isRfd = currentFileType === 'rjf' || currentFileType === 'rfd' || isRjfFileName(currentFileName);
         // 是否是 FRACTCH 代码文件（code 模式：代码编辑器 + 问题/输出/参考面板）
         const isFractch = currentFileType === 'fractch' || /\.fractch$/i.test(currentFileName);
+        // 当前文件扩展名对应的可配置对象（编辑器顶部按钮 / 插件下拉按钮来源）
+        const currentExtName = extOfFileName(currentFileName) || currentFileType || '';
+        const currentExtObj = srFindExtension(this.state.srConfig, currentExtName);
         // 是否显示「代码 / 预览」切换按钮（.rfd 有自己的三模式按钮，.fractch 用代码模式面板）
         const showToggleButton = !!previewKind && !isRfd && !isFractch;
 
@@ -4780,7 +6065,7 @@ class SuperRefactorModalContainer extends React.Component {
                                                 title={file.name}
                                             >
                                                     <span style={{display: 'flex', alignItems: 'center', flexShrink: 0}}>
-                        {this.getFileIcon(file.type)}
+                        {this.getFileIcon(file.type, file.name)}
                     </span>
                                                     <span className="sr-row-name">
                                                         {this.renderFileLabel(file, colors, true)}
@@ -4798,6 +6083,43 @@ class SuperRefactorModalContainer extends React.Component {
                             <div className="sr-editor-head">
                                 <span className="sr-editor-title">{currentFileName}</span>
                                 <div className="sr-editor-head-right">
+                                    {/* 由「文件 → 添加文件窗口」配置的编辑器顶部按钮 */}
+                                    {currentExtObj && (currentExtObj.editorButtons || []).length > 0 && (
+                                        <span className="sr-config-buttons">
+                                            {(currentExtObj.editorButtons || []).map(btn => (
+                                                <button
+                                                    key={btn.id}
+                                                    className="sr-set-btn sr-config-btn"
+                                                    title={btn.payload || ''}
+                                                    onClick={() => this.handlePluginButtonAction(btn, currentExtObj.ext)}
+                                                >
+                                                    {btn.label}
+                                                </button>
+                                            ))}
+                                        </span>
+                                    )}
+                                    {/* 由插件配置生成的下拉按钮：点击打开参数窗口，传参后写入配置 */}
+                                    {currentExtObj && (currentExtObj.pluginItems || []).length > 0 && (
+                                        <span className="sr-plugin-menu-wrap">
+                                            <button className="sr-set-btn sr-config-btn sr-plugin-menu-trigger"
+                                                onClick={() => this.setState(prev => ({pluginMenuOpenExt: prev.pluginMenuOpenExt === currentExtObj.ext ? '' : currentExtObj.ext}))}>
+                                                {this.t(messages.pluginMenuLabel)} ▾
+                                            </button>
+                                            {this.state.pluginMenuOpenExt === currentExtObj.ext && (
+                                                <span className="sr-plugin-menu">
+                                                    {(currentExtObj.pluginItems || []).map(item => (
+                                                        <button key={item.id} className="sr-plugin-menu-item"
+                                                            onClick={() => {
+                                                                this.openPluginParamWindow(currentExtObj.ext, item);
+                                                                this.setState({pluginMenuOpenExt: ''});
+                                                            }}>
+                                                            {item.label}
+                                                        </button>
+                                                    ))}
+                                                </span>
+                                            )}
+                                        </span>
+                                    )}
                                     {currentFileObj && (
                                         <span className="sr-type-chip">
                                             {currentFileObj.type === 'json' ? 'JSON' : 
@@ -5287,6 +6609,12 @@ class SuperRefactorModalContainer extends React.Component {
 
                 {/* 设置自由窗口（独立浮动窗口） */}
                 {this.state.settingsVisible && this.renderSettingsWindow()}
+
+                {/* 图标更换自由窗口 */}
+                {this.state.iconUploadVisible && this.renderIconUploadWindow()}
+
+                {/* 插件参数自由窗口 */}
+                {this.state.pluginParamWindow && this.renderPluginParamWindow()}
             </Shell>
         );
     }

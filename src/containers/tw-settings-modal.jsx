@@ -53,6 +53,7 @@ class UsernameModal extends React.Component {
             viewCompiledMode: localStorage.getItem('mw:view-compiled-mode') === 'true',
             storeThemeInProject: localStorage.getItem('mw:store-theme-in-project') === 'true',
             superRefactor: localStorage.getItem('mw:super-refactor') !== 'false',
+            superRefactorNewTab: localStorage.getItem('mw:super-refactor-new-tab') !== 'false',
             multiWorkspaces: localStorage.getItem('mw:multi-workspaces') === 'true',
             hatBlockCommentReminder: localStorage.getItem('mw:hat-block-comment-reminder') !== 'false',
             hatReminderCheckInterval: parseInt(localStorage.getItem('mw:hat-reminder-check-interval'), 10) || 500,
@@ -94,6 +95,7 @@ class UsernameModal extends React.Component {
             'handleViewCompiledModeChange',
             'handleStoreThemeInProjectChange',
             'handleSuperRefactorChange',
+            'handleSuperRefactorNewTabChange',
             'handleMultiWorkspacesChange',
             'handleHatBlockCommentReminderChange',
             'handleHatReminderCheckIntervalChange',
@@ -358,6 +360,22 @@ class UsernameModal extends React.Component {
         }
     }
 
+
+    handleSuperRefactorNewTabChange (e) {
+        this.setState({superRefactorNewTab: e.target.checked});
+        try {
+            localStorage.setItem('mw:super-refactor-new-tab', e.target.checked);
+        } catch (err) {
+            // ignore
+        }
+        // 通知 GUI 实时增删「代码」tab，无需刷新页面
+        try {
+            window.dispatchEvent(new CustomEvent('mw-super-refactor-tab-changed', {detail: {enabled: e.target.checked}}));
+        } catch (err) {
+            // ignore
+        }
+    }
+
     handleMultiWorkspacesChange (e) {
         this.setState({multiWorkspaces: e.target.checked});
         try {
@@ -474,6 +492,7 @@ class UsernameModal extends React.Component {
                 onViewCompiledModeChange={this.handleViewCompiledModeChange}
                 onStoreThemeInProjectChange={this.handleStoreThemeInProjectChange}
                 onSuperRefactorChange={this.handleSuperRefactorChange}
+                onSuperRefactorNewTabChange={this.handleSuperRefactorNewTabChange}
                 onMultiWorkspacesChange={this.handleMultiWorkspacesChange}
                 onHatBlockCommentReminderChange={this.handleHatBlockCommentReminderChange}
                 hatBlockCommentReminder={this.state.hatBlockCommentReminder}
@@ -490,6 +509,7 @@ class UsernameModal extends React.Component {
                 viewCompiledMode={this.state.viewCompiledMode}
                 storeThemeInProject={this.state.storeThemeInProject}
                 superRefactor={this.state.superRefactor}
+                superRefactorNewTab={this.state.superRefactorNewTab}
                 multiWorkspaces={this.state.multiWorkspaces}
                 tabStyle={this.state.tabStyle}
                 onTabStyleChange={this.handleTabStyleChange}

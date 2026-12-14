@@ -591,7 +591,7 @@
     height: $stage-menu-height;
     width: 250px; /* Match width of the toolbox */
     display: flex;
-    align-items: flex-end;
+    align-items: center; /* 标签与右侧搜索/按钮垂直居中 */
     flex-shrink: 0;
     padding-left: 0.3rem;
 
@@ -609,7 +609,7 @@
 .tab {
     flex-grow: 1;
     height: 80%;
-    top: -4px;
+    top: 0; /* 与右侧按钮垂直居中对齐（对齐 mistwarp 标签栏） */
 
     border-radius: 0 0 0 0;
     border: 1px solid $ui-black-transparent;

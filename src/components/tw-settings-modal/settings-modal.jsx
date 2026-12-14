@@ -1537,6 +1537,20 @@ const settingDefinitions = {
             id: 'tw.settingsModal.superRefactorHelp'
         }
     },
+
+    superRefactorNewTab: {
+        label: {
+            defaultMessage: '新建代码标签页',
+            description: 'Super Refactor: create dedicated code tab setting',
+            id: 'tw.settingsModal.superRefactorNewTab'
+        },
+        help: {
+            // eslint-disable-next-line max-len
+            defaultMessage: '开启后，在积木所在标签栏中新建一个「代码」标签页，超级重构编辑器直接内嵌其中；关闭后不新建该标签页，但仍可通过编辑菜单中的超级重构打开独立窗口。',
+            description: 'Super Refactor: create code tab help',
+            id: 'tw.settingsModal.superRefactorNewTabHelp'
+        }
+    },
     multiWorkspaces: {
         label: {
             defaultMessage: '多工作区',
@@ -1642,6 +1656,7 @@ const WarpTimer = createBooleanSetting('WarpTimer', settingDefinitions.warpTimer
 const CaseSensitiveLists = createBooleanSetting('CaseSensitiveLists', settingDefinitions.caseSensitiveLists);
 const RealLayerIndexes = createBooleanSetting('RealLayerIndexes', settingDefinitions.realLayerIndexes);
 const SuperRefactor = createBooleanSetting('SuperRefactor', settingDefinitions.superRefactor);
+const SuperRefactorNewTab = createBooleanSetting('SuperRefactorNewTab', settingDefinitions.superRefactorNewTab);
 const MultiWorkspaces = createBooleanSetting('MultiWorkspaces', settingDefinitions.multiWorkspaces);
 const WindowAnimation = createBooleanSetting('WindowAnimation', settingDefinitions.windowAnimation);
 const EnableStageResize = createBooleanSetting('EnableStageResize', settingDefinitions.enableStageResize);
@@ -2485,6 +2500,13 @@ const pageConfigurations = {
                         props: props => ({
                             value: props.superRefactor,
                             onChange: props.onSuperRefactorChange
+                        })
+                    },
+                    {
+                        component: SuperRefactorNewTab,
+                        props: props => ({
+                            value: props.superRefactorNewTab,
+                            onChange: props.onSuperRefactorNewTabChange
                         })
                     },
                     {
