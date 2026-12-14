@@ -277,6 +277,8 @@ const normalizeConfig = (raw) => {
             if (!Array.isArray(merged.editorButtons)) merged.editorButtons = [];
             if (!Array.isArray(merged.pluginItems)) merged.pluginItems = [];
             if (typeof merged.uiHtml !== 'string') merged.uiHtml = '';
+            // 自定义代码块：{id, name, language, code}，文件打开编辑时按语言自动运行
+            if (!Array.isArray(merged.customCodes)) merged.customCodes = [];
             return merged;
         });
     }

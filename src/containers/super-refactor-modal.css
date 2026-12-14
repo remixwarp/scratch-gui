@@ -578,89 +578,167 @@
 }
 
 /* ---- 设置窗口：左侧栏 + 右侧内容 ---- */
+/* 完全同步高级设置（tw-settings-modal）左侧栏样式 */
 :global(.super-refactor-modal .sr-settings-shell){
     display: flex;
+    flex: 1;
     height: calc(100% - 40px);
     min-height: 0;
-    background: var(--sr-surface);
-    color: var(--sr-text);
+    overflow: hidden;
+    backdrop-filter: blur(10px);
+    background: var(--ui-modal-background, var(--sr-surface));
+    color: var(--text-primary, var(--sr-text));
 }
 :global(.super-refactor-modal .sr-settings-sidebar){
-    width: 220px;
-    flex-shrink: 0;
+    width: 250px;
+    min-width: 250px;
+    max-width: 250px;
+    background: var(--ui-secondary, var(--sr-sidebar));
+    border-right: 1px solid var(--ui-black-transparent, var(--sr-border));
     display: flex;
     flex-direction: column;
-    background: var(--sr-sidebar);
-    border-right: 1px solid var(--sr-border);
-    padding: 12px 10px;
+    flex-shrink: 0;
+    min-height: 100%;
+    box-shadow: 2px 0 8px rgba(0, 0, 0, 0.1);
+}
+/* 搜索框：对齐高级设置 .search-container */
+:global(.super-refactor-modal .sr-search-container){
+    display: flex;
+    background-color: var(--ui-secondary, var(--sr-sidebar));
+    border: 1px solid var(--ui-black-transparent, var(--sr-border));
+    border-radius: 4px;
+    margin: 0.5rem 0.75rem;
+    flex-shrink: 0;
+}
+:global(.super-refactor-modal .sr-search-container:focus-within){
+    box-shadow: 0 0 0 3px var(--looks-transparent, var(--sr-selected));
 }
 :global(.super-refactor-modal .sr-settings-search){
-    width: 100%;
-    padding: 6px 8px;
-    margin-bottom: 10px;
-    border: 1px solid var(--sr-border);
-    border-radius: 6px;
-    background: var(--sr-input);
-    color: var(--sr-text);
-    font-size: 12px;
+    color: inherit;
+    flex: 1;
+    min-width: 0;
+    height: 16px;
+    padding: 10px 0 10px 15px;
+    border: none;
+    outline: none;
+    background-color: transparent;
+    font-size: 14px;
+}
+:global(.super-refactor-modal .sr-search-button){
+    height: 36px;
+    width: 36px;
+    border: none;
+    outline: none;
+    background-color: transparent;
+    background-image: url("../../addons/settings/icons/search.svg");
+    background-repeat: no-repeat;
+    background-position: center;
+    filter: var(--filter-icon-black, none);
+    flex-shrink: 0;
 }
 :global(.super-refactor-modal .sr-settings-nav){
     flex: 1;
-    overflow: auto;
+    overflow-y: auto;
+    padding: 0.5rem;
+    height: 100%;
 }
-:global(.super-refactor-modal .sr-nav-group){
-    margin-bottom: 4px;
+:global(.super-refactor-modal .sr-settings-nav::-webkit-scrollbar){ width: 6px; }
+:global(.super-refactor-modal .sr-settings-nav::-webkit-scrollbar-track){ background: transparent; }
+:global(.super-refactor-modal .sr-settings-nav::-webkit-scrollbar-thumb){
+    background: var(--ui-black-transparent, var(--sr-border));
+    border-radius: 3px;
 }
+:global(.super-refactor-modal .sr-nav-group){ margin-bottom: 0.5rem; }
+/* 分组标题：对齐高级设置 .sidebarGroupHeader */
 :global(.super-refactor-modal .sr-nav-group-title){
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 0.25rem;
     width: 100%;
-    padding: 7px 8px;
-    border: none;
-    border-radius: 6px;
+    padding: 0.75rem 1rem 0.25rem;
+    border: 0;
     background: transparent;
-    color: var(--sr-text);
-    font-size: 13px;
-    font-weight: 600;
+    font-family: inherit;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
     text-align: left;
+    color: color-mix(in srgb, var(--text-primary, var(--sr-text)) 55%, transparent);
     cursor: pointer;
+    user-select: none;
 }
-:global(.super-refactor-modal .sr-nav-group-title:hover),
-:global(.super-refactor-modal .sr-nav-group-title.active){
-    background: var(--sr-hover);
-}
-:global(.super-refactor-modal .sr-nav-group-title.active){
-    color: var(--sr-accent-runtime, var(--sr-accent));
+:global(.super-refactor-modal .sr-nav-group-title:hover){
+    color: color-mix(in srgb, var(--text-primary, var(--sr-text)) 85%, transparent);
 }
 :global(.super-refactor-modal .sr-nav-caret){
-    display: inline-block;
-    width: 10px;
-    color: var(--sr-muted);
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    color: color-mix(in srgb, var(--text-primary, var(--sr-text)) 55%, transparent);
+    transition: transform 0.2s ease;
 }
+:global(.super-refactor-modal .sr-nav-caret.collapsed){ transform: rotate(-90deg); }
+/* 子项列表 */
 :global(.super-refactor-modal .sr-nav-children){
     display: flex;
     flex-direction: column;
-    padding: 2px 0 2px 18px;
 }
+/* 导航项：对齐高级设置 .sidebarItem */
 :global(.super-refactor-modal .sr-nav-child){
-    padding: 6px 8px;
-    border: none;
-    border-radius: 5px;
-    background: transparent;
-    color: var(--sr-muted);
-    font-size: 12px;
-    text-align: left;
+    display: flex;
+    align-items: center;
+    padding: 0.75rem 1rem;
+    margin: 0.25rem 0;
+    border-radius: 8px;
+    border: 0;
     cursor: pointer;
+    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    font-family: inherit;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--text-primary, var(--sr-text));
+    text-align: left;
+    position: relative;
+    overflow: hidden;
+    background: transparent;
 }
+:global(.super-refactor-modal .sr-nav-child::before){
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: rgba(255, 255, 255, 0.1);
+    opacity: 0;
+    transition: opacity 0.2s ease;
+}
+:global(.super-refactor-modal .sr-nav-child:hover::before){ opacity: 1; }
 :global(.super-refactor-modal .sr-nav-child:hover){
-    background: var(--sr-hover);
-    color: var(--sr-text);
+    background: var(--ui-tertiary, var(--sr-hover));
+    transform: translateX(2px);
 }
 :global(.super-refactor-modal .sr-nav-child.active){
-    background: var(--sr-selected);
-    color: var(--sr-text);
-    border-left: 2px solid var(--sr-accent-runtime, var(--sr-accent));
+    background: var(--looks-secondary, var(--sr-accent));
+    color: #fff;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+}
+:global(.super-refactor-modal .sr-nav-child.active::before){ opacity: 0; }
+/* 图标 + 文字：对齐高级设置 .sidebarIcon / .sidebarLabel */
+:global(.super-refactor-modal .sr-nav-icon){
+    width: 18px;
+    height: 18px;
+    margin-right: 0.75rem;
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+}
+:global(.super-refactor-modal .sr-nav-label){
+    flex: 1;
+    position: relative;
+    z-index: 1;
 }
 :global(.super-refactor-modal .sr-settings-sidebar-footer){
     padding-top: 10px;
@@ -1172,4 +1250,93 @@
     background: var(--sr-input);
     color: var(--sr-text);
     font-size: 12px;
+}
+
+/* ==========================================================================
+ * 第十四轮 — 两类代码框 / 预设下拉 / 自定义代码块 / 预览
+ * ========================================================================== */
+
+/* 代码块容器 */
+:global(.super-refactor-modal .sr-code-block){
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 12px 0;
+    padding: 12px;
+    border: 1px solid var(--sr-border);
+    border-radius: 10px;
+    background: var(--sr-raised);
+}
+:global(.super-refactor-modal .sr-code-block-head){
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+:global(.super-refactor-modal .sr-code-block-title){
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--sr-text);
+}
+:global(.super-refactor-modal .sr-code-block-actions){
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+/* 预设下拉：标注“预设用”，本质是文字按钮质感的下拉 */
+:global(.super-refactor-modal .sr-code-preset-select){
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+:global(.super-refactor-modal .sr-code-preset-tag){
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: var(--sr-selected);
+    color: var(--looks-secondary, var(--sr-accent));
+    font-size: 10px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+:global(.super-refactor-modal .sr-code-preset-select select){
+    max-width: 190px;
+}
+
+/* 自定义代码块 */
+:global(.super-refactor-modal .sr-custom-code){
+    margin-top: 10px;
+    padding: 10px;
+    border: 1px dashed var(--sr-border);
+    border-radius: 8px;
+    background: var(--sr-input);
+}
+:global(.super-refactor-modal .sr-custom-code-head){
+    display: flex;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+:global(.super-refactor-modal .sr-custom-code-name){
+    flex: 1;
+    min-width: 0;
+}
+:global(.super-refactor-modal .sr-custom-code-lang){
+    width: 130px;
+}
+:global(.super-refactor-modal .sr-custom-code-area){
+    min-height: 120px;
+}
+
+/* 预览：放在代码最下面 */
+:global(.super-refactor-modal .sr-code-preview-block){
+    margin-top: 18px;
+}
+:global(.super-refactor-modal .sr-code-preview-frame){
+    width: 100%;
+    min-height: 220px;
+    margin-top: 8px;
+    border: 1px solid var(--sr-border);
+    border-radius: 8px;
+    background: #fff;
 }

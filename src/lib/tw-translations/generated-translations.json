@@ -2669,7 +2669,19 @@
         "mw.superRefactor.preset.previewImage": "Image Preview",
         "mw.superRefactor.preset.previewTable": "Table Preview",
         "mw.superRefactor.preset.previewMarkdown": "Markdown Preview",
-        "mw.superRefactor.preset.previewFlow": "Flowchart Preview"
+        "mw.superRefactor.preset.previewFlow": "Flowchart Preview",
+        "mw.superRefactor.settings.code.presetTag": "For presets",
+        "mw.superRefactor.settings.code.toolbarTitle": "Toolbar Buttons",
+        "mw.superRefactor.settings.code.toolbarSelectPreset": "Select a button preset…",
+        "mw.superRefactor.settings.code.uiSelectPreset": "Select a UI preset…",
+        "mw.superRefactor.settings.code.clear": "Clear",
+        "mw.superRefactor.settings.code.clearArmed": "Click again to confirm clear",
+        "mw.superRefactor.settings.code.customCodeTitle": "Custom Code",
+        "mw.superRefactor.settings.code.customCodeAdd": "New",
+        "mw.superRefactor.settings.code.customCodeHint": "Create code boxes in any language; JavaScript code runs automatically when a file of this extension is opened for editing.",
+        "mw.superRefactor.settings.code.customCodeNamePlaceholder": "Code name (optional)",
+        "mw.superRefactor.settings.code.customCodeRemove": "Remove",
+        "mw.superRefactor.settings.code.previewTitle": "Preview"
     },
     "geng": {
         "mw.multiWorkspaces.targetStage": "舞台",
@@ -5267,7 +5279,19 @@
         "mw.superRefactor.preset.previewImage": "图片预览",
         "mw.superRefactor.preset.previewTable": "表格预览",
         "mw.superRefactor.preset.previewMarkdown": "Markdown 预览",
-        "mw.superRefactor.preset.previewFlow": "流程图预览"
+        "mw.superRefactor.preset.previewFlow": "流程图预览",
+        "mw.superRefactor.settings.code.presetTag": "预设用的",
+        "mw.superRefactor.settings.code.toolbarTitle": "上栏按钮",
+        "mw.superRefactor.settings.code.toolbarSelectPreset": "选择按钮预设…",
+        "mw.superRefactor.settings.code.uiSelectPreset": "选择界面预设…",
+        "mw.superRefactor.settings.code.clear": "清空",
+        "mw.superRefactor.settings.code.clearArmed": "再点一次确认清空",
+        "mw.superRefactor.settings.code.customCodeTitle": "自定义代码",
+        "mw.superRefactor.settings.code.customCodeAdd": "新建",
+        "mw.superRefactor.settings.code.customCodeHint": "新建任意语言的代码框；当本扩展名的文件被打开进入编辑状态时，JavaScript 代码会自动运行。",
+        "mw.superRefactor.settings.code.customCodeNamePlaceholder": "代码名称（可选）",
+        "mw.superRefactor.settings.code.customCodeRemove": "删除",
+        "mw.superRefactor.settings.code.previewTitle": "预览"
     },
     "wenyan": {
         "mw.multiWorkspaces.targetStage": "舞臺",
@@ -7863,7 +7887,19 @@
         "mw.superRefactor.preset.previewImage": "圖片預覽",
         "mw.superRefactor.preset.previewTable": "表格預覽",
         "mw.superRefactor.preset.previewMarkdown": "Markdown 預覽",
-        "mw.superRefactor.preset.previewFlow": "流程圖預覽"
+        "mw.superRefactor.preset.previewFlow": "流程圖預覽",
+        "mw.superRefactor.settings.code.presetTag": "備預設之用",
+        "mw.superRefactor.settings.code.toolbarTitle": "上欄按鈕",
+        "mw.superRefactor.settings.code.toolbarSelectPreset": "選按鈕預設…",
+        "mw.superRefactor.settings.code.uiSelectPreset": "選介面預設…",
+        "mw.superRefactor.settings.code.clear": "清空",
+        "mw.superRefactor.settings.code.clearArmed": "再點一次以確認清空",
+        "mw.superRefactor.settings.code.customCodeTitle": "自訂程式碼",
+        "mw.superRefactor.settings.code.customCodeAdd": "新建",
+        "mw.superRefactor.settings.code.customCodeHint": "以任意語言建碼框；當本擴充名之檔案開啟編輯時，JavaScript 碼將自動執行。",
+        "mw.superRefactor.settings.code.customCodeNamePlaceholder": "碼名（可選）",
+        "mw.superRefactor.settings.code.customCodeRemove": "刪除",
+        "mw.superRefactor.settings.code.previewTitle": "預覽"
     },
     "zh-cn": {
         "mw.multiWorkspaces.targetStage": "舞台",
@@ -10458,7 +10494,19 @@
         "mw.superRefactor.preset.previewImage": "图片预览",
         "mw.superRefactor.preset.previewTable": "表格预览",
         "mw.superRefactor.preset.previewMarkdown": "Markdown 预览",
-        "mw.superRefactor.preset.previewFlow": "流程图预览"
+        "mw.superRefactor.preset.previewFlow": "流程图预览",
+        "mw.superRefactor.settings.code.presetTag": "预设用",
+        "mw.superRefactor.settings.code.toolbarTitle": "上栏按钮",
+        "mw.superRefactor.settings.code.toolbarSelectPreset": "选择按钮预设…",
+        "mw.superRefactor.settings.code.uiSelectPreset": "选择界面预设…",
+        "mw.superRefactor.settings.code.clear": "清空",
+        "mw.superRefactor.settings.code.clearArmed": "再点一次确认清空",
+        "mw.superRefactor.settings.code.customCodeTitle": "自定义代码",
+        "mw.superRefactor.settings.code.customCodeAdd": "新建",
+        "mw.superRefactor.settings.code.customCodeHint": "新建任意语言的代码框；当本扩展名的文件被打开进入编辑状态时，JavaScript 代码会自动运行。",
+        "mw.superRefactor.settings.code.customCodeNamePlaceholder": "代码名称（可选）",
+        "mw.superRefactor.settings.code.customCodeRemove": "删除",
+        "mw.superRefactor.settings.code.previewTitle": "预览"
     },
     "zh-geng": {
         "mw.multiWorkspaces.targetStage": "舞台",
@@ -13056,7 +13104,19 @@
         "mw.superRefactor.preset.previewImage": "图片预览",
         "mw.superRefactor.preset.previewTable": "表格预览",
         "mw.superRefactor.preset.previewMarkdown": "Markdown 预览",
-        "mw.superRefactor.preset.previewFlow": "流程图预览"
+        "mw.superRefactor.preset.previewFlow": "流程图预览",
+        "mw.superRefactor.settings.code.presetTag": "预设用的",
+        "mw.superRefactor.settings.code.toolbarTitle": "上栏按钮",
+        "mw.superRefactor.settings.code.toolbarSelectPreset": "选择按钮预设…",
+        "mw.superRefactor.settings.code.uiSelectPreset": "选择界面预设…",
+        "mw.superRefactor.settings.code.clear": "清空",
+        "mw.superRefactor.settings.code.clearArmed": "再点一次确认清空",
+        "mw.superRefactor.settings.code.customCodeTitle": "自定义代码",
+        "mw.superRefactor.settings.code.customCodeAdd": "新建",
+        "mw.superRefactor.settings.code.customCodeHint": "新建任意语言的代码框；当本扩展名的文件被打开进入编辑状态时，JavaScript 代码会自动运行。",
+        "mw.superRefactor.settings.code.customCodeNamePlaceholder": "代码名称（可选）",
+        "mw.superRefactor.settings.code.customCodeRemove": "删除",
+        "mw.superRefactor.settings.code.previewTitle": "预览"
     },
     "zh_geng": {
         "mw.multiWorkspaces.targetStage": "舞台",
@@ -15652,7 +15712,19 @@
         "mw.superRefactor.preset.previewImage": "图片预览",
         "mw.superRefactor.preset.previewTable": "表格预览",
         "mw.superRefactor.preset.previewMarkdown": "Markdown 预览",
-        "mw.superRefactor.preset.previewFlow": "流程图预览"
+        "mw.superRefactor.preset.previewFlow": "流程图预览",
+        "mw.superRefactor.settings.code.presetTag": "预设用的",
+        "mw.superRefactor.settings.code.toolbarTitle": "上栏按钮",
+        "mw.superRefactor.settings.code.toolbarSelectPreset": "选择按钮预设…",
+        "mw.superRefactor.settings.code.uiSelectPreset": "选择界面预设…",
+        "mw.superRefactor.settings.code.clear": "清空",
+        "mw.superRefactor.settings.code.clearArmed": "再点一次确认清空",
+        "mw.superRefactor.settings.code.customCodeTitle": "自定义代码",
+        "mw.superRefactor.settings.code.customCodeAdd": "新建",
+        "mw.superRefactor.settings.code.customCodeHint": "新建任意语言的代码框；当本扩展名的文件被打开进入编辑状态时，JavaScript 代码会自动运行。",
+        "mw.superRefactor.settings.code.customCodeNamePlaceholder": "代码名称（可选）",
+        "mw.superRefactor.settings.code.customCodeRemove": "删除",
+        "mw.superRefactor.settings.code.previewTitle": "预览"
     },
     "gdzx": {
         "gui.soundEditor.studio.selectEditor": "用 Scratch、Pulsegrid 或 Sonora 编辑当前声音",
@@ -18247,7 +18319,19 @@
         "mw.superRefactor.preset.previewImage": "图片预览",
         "mw.superRefactor.preset.previewTable": "表格预览",
         "mw.superRefactor.preset.previewMarkdown": "Markdown 预览",
-        "mw.superRefactor.preset.previewFlow": "流程图预览"
+        "mw.superRefactor.preset.previewFlow": "流程图预览",
+        "mw.superRefactor.settings.code.presetTag": "预设用",
+        "mw.superRefactor.settings.code.toolbarTitle": "上栏按钮",
+        "mw.superRefactor.settings.code.toolbarSelectPreset": "选择按钮预设…",
+        "mw.superRefactor.settings.code.uiSelectPreset": "选择界面预设…",
+        "mw.superRefactor.settings.code.clear": "清空",
+        "mw.superRefactor.settings.code.clearArmed": "再点一次确认清空",
+        "mw.superRefactor.settings.code.customCodeTitle": "自定义代码",
+        "mw.superRefactor.settings.code.customCodeAdd": "新建",
+        "mw.superRefactor.settings.code.customCodeHint": "新建任意语言的代码框；当本扩展名的文件被打开进入编辑状态时，JavaScript 代码会自动运行。",
+        "mw.superRefactor.settings.code.customCodeNamePlaceholder": "代码名称（可选）",
+        "mw.superRefactor.settings.code.customCodeRemove": "删除",
+        "mw.superRefactor.settings.code.previewTitle": "预览"
     },
     "wyw": {
         "gui.soundEditor.studio.selectEditor": "用 Scratch、Pulsegrid 或 Sonora 编辑当前声音",
@@ -20842,6 +20926,18 @@
         "mw.superRefactor.preset.previewImage": "圖片預覽",
         "mw.superRefactor.preset.previewTable": "表格預覽",
         "mw.superRefactor.preset.previewMarkdown": "Markdown 預覽",
-        "mw.superRefactor.preset.previewFlow": "流程圖預覽"
+        "mw.superRefactor.preset.previewFlow": "流程圖預覽",
+        "mw.superRefactor.settings.code.presetTag": "備預設之用",
+        "mw.superRefactor.settings.code.toolbarTitle": "上欄按鈕",
+        "mw.superRefactor.settings.code.toolbarSelectPreset": "選按鈕預設…",
+        "mw.superRefactor.settings.code.uiSelectPreset": "選介面預設…",
+        "mw.superRefactor.settings.code.clear": "清空",
+        "mw.superRefactor.settings.code.clearArmed": "再點一次以確認清空",
+        "mw.superRefactor.settings.code.customCodeTitle": "自訂程式碼",
+        "mw.superRefactor.settings.code.customCodeAdd": "新建",
+        "mw.superRefactor.settings.code.customCodeHint": "以任意語言建碼框；當本擴充名之檔案開啟編輯時，JavaScript 碼將自動執行。",
+        "mw.superRefactor.settings.code.customCodeNamePlaceholder": "碼名（可選）",
+        "mw.superRefactor.settings.code.customCodeRemove": "刪除",
+        "mw.superRefactor.settings.code.previewTitle": "預覽"
     }
 }
