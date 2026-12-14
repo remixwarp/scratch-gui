@@ -675,14 +675,20 @@
 }
 :global(.super-refactor-modal .sr-settings-content-scroll){
     flex: 1;
+    min-height: 0;
     overflow: auto;
-    padding: 16px 20px;
+    padding: 16px 20px 28px;
 }
 :global(.super-refactor-modal .sr-settings-content-footer){
     display: flex;
     justify-content: flex-end;
-    padding: 10px 20px;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+    min-height: 60px;
+    padding: 12px 20px 16px;
     border-top: 1px solid var(--sr-border);
+    background: var(--sr-surface);
 }
 
 /* ---- 设置内容通用控件 ---- */
@@ -1037,3 +1043,133 @@
     cursor: pointer;
 }
 :global(.super-refactor-modal .sr-plugin-menu-item:hover){ background: var(--sr-hover); }
+
+/* ==========================================================================
+ * 第十三轮 — 纯代码配置 / 紧凑单选 / 文字式下拉 / 底部按钮留白
+ * ========================================================================== */
+
+/* 单选：文字紧跟焦点框，参考插件设置那种紧凑排布 */
+:global(.super-refactor-modal .sr-set-radio){
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px 6px 0;
+    font-size: 12px;
+    cursor: pointer;
+}
+:global(.super-refactor-modal .sr-set-radio input[type="radio"]){
+    margin: 0;
+    accent-color: var(--sr-accent-runtime, var(--sr-accent));
+    cursor: pointer;
+}
+
+/* 错误提示 */
+:global(.super-refactor-modal .sr-set-hint.error){ color: var(--sr-danger); }
+
+/* 除左侧栏外的所有下拉框：文字按钮质感 + 主题色聚焦框 */
+:global(.super-refactor-modal .sr-settings-content select),
+:global(.super-refactor-modal .sr-set-row select),
+:global(.super-refactor-modal .sr-set-inline select){
+    appearance: none;
+    -webkit-appearance: none;
+    padding: 5px 26px 5px 10px;
+    border: 1px solid var(--sr-border);
+    border-radius: 6px;
+    background-color: var(--sr-input);
+    background-image: linear-gradient(45deg, transparent 50%, var(--sr-muted) 50%),
+                      linear-gradient(135deg, var(--sr-muted) 50%, transparent 50%);
+    background-position: calc(100% - 14px) 50%, calc(100% - 9px) 50%;
+    background-size: 5px 5px, 5px 5px;
+    background-repeat: no-repeat;
+    color: var(--sr-text);
+    font-size: 12px;
+    cursor: pointer;
+    transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+:global(.super-refactor-modal .sr-settings-content select:focus),
+:global(.super-refactor-modal .sr-set-row select:focus),
+:global(.super-refactor-modal .sr-set-inline select:focus){
+    outline: none;
+    border-color: var(--sr-accent-runtime, var(--sr-accent));
+    box-shadow: 0 0 0 2px var(--sr-selected);
+}
+
+/* 插件下拉触发器：本质是一段带按钮功能的文字 */
+:global(.super-refactor-modal .sr-plugin-menu-trigger){
+    border: none;
+    background: transparent;
+    color: var(--sr-accent-runtime, var(--sr-accent));
+    padding: 3px 6px;
+    font-size: 11px;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+:global(.super-refactor-modal .sr-plugin-menu-trigger:hover){ filter: brightness(1.12); }
+
+/* ---- 纯代码配置 ---- */
+:global(.super-refactor-modal .sr-code-config){ gap: 2px; }
+:global(.super-refactor-modal .sr-code-presets){
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 8px 0;
+    padding: 10px;
+    border: 1px solid var(--sr-border);
+    border-radius: 8px;
+    background: var(--sr-raised);
+}
+:global(.super-refactor-modal .sr-code-preset-groups),
+:global(.super-refactor-modal .sr-code-preset-items){
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+:global(.super-refactor-modal .sr-code-preset-group){
+    padding: 5px 12px;
+    border: 1px solid var(--sr-border);
+    border-radius: 14px;
+    background: var(--sr-input);
+    color: var(--sr-muted);
+    font-size: 12px;
+    cursor: pointer;
+}
+:global(.super-refactor-modal .sr-code-preset-group.active){
+    border-color: var(--sr-accent-runtime, var(--sr-accent));
+    color: var(--sr-accent-runtime, var(--sr-accent));
+    background: var(--sr-selected);
+}
+:global(.super-refactor-modal .sr-code-preset-item){
+    padding: 4px 10px;
+    border: 1px solid var(--sr-border);
+    border-radius: 6px;
+    background: var(--sr-input);
+    color: var(--sr-text);
+    font-size: 11px;
+    cursor: pointer;
+}
+:global(.super-refactor-modal .sr-code-preset-item:hover),
+:global(.super-refactor-modal .sr-code-preset-item.active){
+    border-color: var(--sr-accent-runtime, var(--sr-accent));
+    color: var(--sr-accent-runtime, var(--sr-accent));
+}
+:global(.super-refactor-modal .sr-code-area){
+    width: 100%;
+    min-height: 220px;
+    resize: vertical;
+    font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+    font-size: 12px;
+    line-height: 1.5;
+    tab-size: 2;
+}
+:global(.super-refactor-modal .sr-code-ui-area){ min-height: 150px; }
+:global(.super-refactor-modal .sr-new-ext){ margin-top: 14px; }
+:global(.super-refactor-modal .sr-new-ext input){
+    flex: 1;
+    min-width: 0;
+    padding: 6px 8px;
+    border: 1px solid var(--sr-border);
+    border-radius: 6px;
+    background: var(--sr-input);
+    color: var(--sr-text);
+    font-size: 12px;
+}

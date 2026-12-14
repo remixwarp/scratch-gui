@@ -205,6 +205,52 @@ const CSS_PRESETS = [
     }
 ];
 
+// ---- 纯代码配置预设：按钮点击 / 弹窗 / 预览（h5 片段） ----
+// 这些预设只提供数据，文案的 l10n descriptor 在 super-refactor-modal.jsx 中按 labelId 引用。
+const BUTTON_PRESETS = [
+    {id: 'insert', label: '插入代码', labelId: 'mw.superRefactor.preset.btnInsert', action: 'insert', payload: 'say "你好";'},
+    {id: 'check', label: '检查', labelId: 'mw.superRefactor.preset.btnCheck', action: 'check', payload: ''},
+    {id: 'apply', label: '应用', labelId: 'mw.superRefactor.preset.btnApply', action: 'apply', payload: ''},
+    {id: 'run', label: '运行', labelId: 'mw.superRefactor.preset.btnRun', action: 'run', payload: ''},
+    {id: 'copy', label: '复制', labelId: 'mw.superRefactor.preset.btnCopy', action: 'copy', payload: ''},
+    {id: 'clear', label: '清空', labelId: 'mw.superRefactor.preset.btnClear', action: 'clear', payload: ''}
+];
+
+const DIALOG_PRESETS = [
+    {
+        id: 'textDialog', label: '文本输入弹窗', labelId: 'mw.superRefactor.preset.dlgText',
+        params: [{key: 'text', label: '内容', labelId: 'mw.superRefactor.preset.paramText', type: 'text', default: 'say "你好";'}]
+    },
+    {
+        id: 'confirmDialog', label: '确认弹窗', labelId: 'mw.superRefactor.preset.dlgConfirm',
+        params: [{key: 'confirm', label: '确认', labelId: 'mw.superRefactor.preset.paramConfirm', type: 'checkbox', default: true}]
+    },
+    {
+        id: 'numberDialog', label: '数值弹窗', labelId: 'mw.superRefactor.preset.dlgNumber',
+        params: [{key: 'count', label: '数量', labelId: 'mw.superRefactor.preset.paramCount', type: 'number', default: 10}]
+    },
+    {
+        id: 'snippetDialog', label: '代码片段弹窗', labelId: 'mw.superRefactor.preset.dlgSnippet',
+        params: [
+            {key: 'text', label: '代码', labelId: 'mw.superRefactor.preset.paramText', type: 'text', default: 'say "你好";'},
+            {key: 'newline', label: '末尾换行', labelId: 'mw.superRefactor.preset.paramNewline', type: 'checkbox', default: true}
+        ]
+    }
+];
+
+const PREVIEW_PRESETS = [
+    {id: 'htmlCard', label: 'HTML 卡片', labelId: 'mw.superRefactor.preset.previewCard',
+        html: '<div style="padding:12px;border:1px solid var(--sr-border,#ccc);border-radius:8px">预览内容</div>'},
+    {id: 'image', label: '图片预览', labelId: 'mw.superRefactor.preset.previewImage',
+        html: '<img alt="preview" style="max-width:100%" src="data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\'/%3E" />'},
+    {id: 'table', label: '表格预览', labelId: 'mw.superRefactor.preset.previewTable',
+        html: '<table border="1" cellpadding="6"><tr><th>列</th></tr><tr><td>值</td></tr></table>'},
+    {id: 'markdown', label: 'Markdown 预览', labelId: 'mw.superRefactor.preset.previewMarkdown',
+        html: '<h1>标题</h1><p>在这里编写文档。</p>'},
+    {id: 'flow', label: '流程图预览', labelId: 'mw.superRefactor.preset.previewFlow',
+        html: '<div style="display:flex;gap:8px;align-items:center"><span>开始</span><span>→</span><span>结束</span></div>'}
+];
+
 const clone = value => JSON.parse(JSON.stringify(value));
 
 const defaultConfig = () => ({
@@ -230,6 +276,7 @@ const normalizeConfig = (raw) => {
             if (!merged.icon || typeof merged.icon !== 'object') merged.icon = iconDefault();
             if (!Array.isArray(merged.editorButtons)) merged.editorButtons = [];
             if (!Array.isArray(merged.pluginItems)) merged.pluginItems = [];
+            if (typeof merged.uiHtml !== 'string') merged.uiHtml = '';
             return merged;
         });
     }
@@ -265,16 +312,63 @@ const iconCssValue = icon => {
     return null;
 };
 
+// 把一个扩展名对象序列化为可编辑的“纯代码”文本（JSON）。
+// 用户可在设置面板里直接改这段文本，再点“全部应用”批量写回。
+const extToCode = ext => {
+    const clean = {
+        ext: ext.ext,
+        label: ext.label || '',
+        desc: ext.desc || '',
+        enabled: ext.enabled !== false,
+        defaultName: ext.defaultName || '',
+        defaultContent: ext.defaultContent || '',
+        uiHtml: ext.uiHtml || '',
+        editorButtons: ext.editorButtons || [],
+        pluginItems: ext.pluginItems || []
+    };
+    try { return JSON.stringify(clean, null, 2); } catch (e) { return '{}'; }
+};
+
+// 解析“纯代码”文本为扩展名对象。返回 {ok, value, error}。
+// 宽容处理：缺字段用默认值补齐，只要求合法 JSON 对象且 ext 存在。
+const codeToExt = (code, fallbackExt) => {
+    let parsed;
+    try {
+        parsed = JSON.parse(code);
+    } catch (e) {
+        return {ok: false, error: e && e.message ? e.message : String(e)};
+    }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return {ok: false, error: 'NOT_OBJECT'};
+    }
+    const ext = String(parsed.ext || fallbackExt || '').trim().toLowerCase().replace(/^\./, '').replace(/[^a-z0-9_-]/g, '');
+    if (!ext) return {ok: false, error: 'NO_EXT'};
+    const value = Object.assign({}, parsed, {
+        ext,
+        enabled: parsed.enabled !== false,
+        uiHtml: typeof parsed.uiHtml === 'string' ? parsed.uiHtml : '',
+        editorButtons: Array.isArray(parsed.editorButtons) ? parsed.editorButtons : [],
+        pluginItems: Array.isArray(parsed.pluginItems) ? parsed.pluginItems : [],
+        icon: (parsed.icon && typeof parsed.icon === 'object') ? parsed.icon : iconDefault()
+    });
+    return {ok: true, value};
+};
+
 export {
     CONFIG_KEY,
     DEFAULT_EXTENSIONS,
     ICON_PRESETS,
     CSS_PRESETS,
+    BUTTON_PRESETS,
+    DIALOG_PRESETS,
+    PREVIEW_PRESETS,
     defaultConfig,
     normalizeConfig,
     loadConfig,
     saveConfig,
     findExtension,
     iconCssValue,
-    iconDefault
+    iconDefault,
+    extToCode,
+    codeToExt
 };

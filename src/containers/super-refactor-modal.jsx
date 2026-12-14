@@ -62,13 +62,18 @@ import {
     DEFAULT_EXTENSIONS,
     ICON_PRESETS as SR_ICON_PRESETS,
     CSS_PRESETS as SR_CSS_PRESETS,
+    BUTTON_PRESETS as SR_BUTTON_PRESETS,
+    DIALOG_PRESETS as SR_DIALOG_PRESETS,
+    PREVIEW_PRESETS as SR_PREVIEW_PRESETS,
     defaultConfig as srDefaultConfig,
     normalizeConfig as srNormalizeConfig,
     loadConfig as srLoadConfig,
     saveConfig as srSaveConfig,
     findExtension as srFindExtension,
     iconCssValue as srIconCssValue,
-    iconDefault as srIconDefault
+    iconDefault as srIconDefault,
+    extToCode as srExtToCode,
+    codeToExt as srCodeToExt
 } from '../lib/super-refactor-config.js';
 // HCML 本地映射表：不依赖网络服务，直接在浏览器内完成中文标签 -> HTML 的转换
 import {hcmlToHtml, TAG_MAP, ATTR_MAP} from '../lib/hcml/hcml-convert.js';
@@ -755,6 +760,11 @@ const messages = defineMessages({
         defaultMessage: '添加文件窗口',
         description: 'Settings page: add file window'
     },
+    settingsPageCode: {
+        id: 'mw.superRefactor.settings.page.code',
+        defaultMessage: '配置代码',
+        description: 'Settings page: pure code configuration'
+    },
     settingsSearchPlaceholder: {
         id: 'mw.superRefactor.settings.searchPlaceholder',
         defaultMessage: '搜索设置…',
@@ -1304,6 +1314,103 @@ const messages = defineMessages({
         id: 'mw.superRefactor.completion.type.boolean',
         defaultMessage: '布尔值',
         description: 'Code completion type label: boolean block'
+    },
+
+    // ---- 第十三轮：纯代码配置模式 ----
+    codeConfigTitle: {
+        id: 'mw.superRefactor.settings.code.title',
+        defaultMessage: '配置代码',
+        description: 'Code-based configuration editor title'
+    },
+    codeConfigHint: {
+        id: 'mw.superRefactor.settings.code.hint',
+        defaultMessage: '直接编辑扩展名配置代码，可插入按钮 / 弹窗 / 预览预设，然后点“全部应用”一次写入。',
+        description: 'Code-based configuration hint'
+    },
+    codeUiHtmlTitle: {
+        id: 'mw.superRefactor.settings.code.uiHtml',
+        defaultMessage: '界面代码（H5）',
+        description: 'H5 UI code editor label'
+    },
+    codeUiHtmlHint: {
+        id: 'mw.superRefactor.settings.code.uiHtmlHint',
+        defaultMessage: '用 HTML 编写该扩展名编辑页面的界面；保存后在本扩展名编辑器中渲染。',
+        description: 'H5 UI code hint'
+    },
+    codePresetGroupButton: {
+        id: 'mw.superRefactor.settings.code.presetGroupButton',
+        defaultMessage: '按钮点击',
+        description: 'Preset group: button click'
+    },
+    codePresetGroupDialog: {
+        id: 'mw.superRefactor.settings.code.presetGroupDialog',
+        defaultMessage: '弹窗',
+        description: 'Preset group: dialog'
+    },
+    codePresetGroupPreview: {
+        id: 'mw.superRefactor.settings.code.presetGroupPreview',
+        defaultMessage: '预览',
+        description: 'Preset group: preview'
+    },
+    codeInsertPreset: {
+        id: 'mw.superRefactor.settings.code.insertPreset',
+        defaultMessage: '插入',
+        description: 'Insert selected preset into code'
+    },
+    codeApplyAll: {
+        id: 'mw.superRefactor.settings.code.applyAll',
+        defaultMessage: '全部应用',
+        description: 'Apply all edited config code'
+    },
+    codeReload: {
+        id: 'mw.superRefactor.settings.code.reload',
+        defaultMessage: '重新载入',
+        description: 'Reload config code from saved settings'
+    },
+    codeApplied: {
+        id: 'mw.superRefactor.settings.code.applied',
+        defaultMessage: '已应用全部配置。',
+        description: 'Config applied success hint'
+    },
+    codeInvalid: {
+        id: 'mw.superRefactor.settings.code.invalid',
+        defaultMessage: '代码不是合法的 JSON 配置，请检查后重试。',
+        description: 'Config code invalid hint'
+    },
+    codeExtMismatch: {
+        id: 'mw.superRefactor.settings.code.extMismatch',
+        defaultMessage: '代码中的扩展名与所选扩展名不一致，已按所选扩展名保存。',
+        description: 'Config ext mismatch hint'
+    },
+    codeEditForExt: {
+        id: 'mw.superRefactor.settings.code.editForExt',
+        defaultMessage: '编辑 .{ext} 的界面代码',
+        description: 'Edit H5 UI code for extension'
+    },
+    newExtPlaceholder: {
+        id: 'mw.superRefactor.settings.code.newExtPlaceholder',
+        defaultMessage: '输入新扩展名，例如 txt',
+        description: 'New extension inline input placeholder'
+    },
+    newExtAdd: {
+        id: 'mw.superRefactor.settings.code.newExtAdd',
+        defaultMessage: '添加扩展名',
+        description: 'Add extension button'
+    },
+    newExtInvalid: {
+        id: 'mw.superRefactor.settings.code.newExtInvalid',
+        defaultMessage: '扩展名无效或已存在。',
+        description: 'New extension invalid hint'
+    },
+    resetArmed: {
+        id: 'mw.superRefactor.settings.code.resetArmed',
+        defaultMessage: '再点一次确认恢复',
+        description: 'Second-click confirm label for reset all'
+    },
+    pluginGoEditUi: {
+        id: 'mw.superRefactor.settings.code.pluginGoEditUi',
+        defaultMessage: '前往文件设置编辑界面代码',
+        description: 'Go edit UI code from plugin page'
     }
 });
 
@@ -1783,7 +1890,20 @@ class SuperRefactorModalContainer extends React.Component {
             'setPluginParamDraftValue',
             'savePluginParamWindow',
             'handlePluginButtonAction',
-            'injectCustomCss'
+            'injectCustomCss',
+            'handleDocMouseDown',
+            // 第十三轮：纯代码配置模式
+            'openCodeConfig',
+            'setCodeConfigExt',
+            'setConfigCode',
+            'setConfigCodeUiHtml',
+            'setCodePresetGroup',
+            'applyCodePreset',
+            'applyConfigCode',
+            'reloadConfigCode',
+            'setNewExtDraft',
+            'addNewExtensionInline',
+            'confirmResetAll'
         ]);
 
         const savedSettings = loadSuperRefactorSettings();
@@ -1848,6 +1968,16 @@ class SuperRefactorModalContainer extends React.Component {
             pluginParamWindow: null,  // {ext, itemId, draft:{}}
             pluginMenuOpenExt: '',    // 当前展开的插件下拉所属扩展名
             pluginSavedFlash: false,
+            // ---- 第十三轮：纯代码配置模式 ----
+            configCodeExt: '',        // 代码配置当前选中的扩展名
+            configCode: '',           // 代码编辑区内容（JSON）
+            configCodeUiHtml: '',     // 该扩展名的 H5 界面代码
+            configCodeByExt: {},      // {ext: {code, uiHtml}} 暂存所有扩展名的编辑
+            configCodePresetGroup: 'button', // button | dialog | preview
+            configCodePresetIndex: 0,
+            configCodeFlash: '',      // applied | invalid | mismatch | newExtInvalid
+            newExtDraft: '',          // 内联新增扩展名输入
+            resetArmed: false,        // 恢复默认二次确认
             modalWidth: Math.min(1100, window.innerWidth - 60),
             modalHeight: Math.min(700, window.innerHeight - 80)
         };
@@ -1864,6 +1994,7 @@ class SuperRefactorModalContainer extends React.Component {
         this.injectCustomCss();
         window.addEventListener('resize', this.handleWindowResize);
         window.addEventListener('message', this.handleMonacoMessage);
+        document.addEventListener('mousedown', this.handleDocMouseDown);
     }
 
     componentDidUpdate (prevProps) {
@@ -1913,6 +2044,18 @@ class SuperRefactorModalContainer extends React.Component {
     componentWillUnmount () {
         window.removeEventListener('resize', this.handleWindowResize);
         window.removeEventListener('message', this.handleMonacoMessage);
+        document.removeEventListener('mousedown', this.handleDocMouseDown);
+        clearTimeout(this._codeFlashTimer);
+        clearTimeout(this._resetArmTimer);
+    }
+
+    // 点击下拉菜单之外的区域时收起自定义下拉（插件菜单），解决“点开收不回”。
+    handleDocMouseDown (e) {
+        if (!this.state.pluginMenuOpenExt) return;
+        const root = this.modalRootRef && this.modalRootRef.current;
+        if (!root || (e.target && root.contains(e.target))) return;
+        // 点在窗口系统其它地方：收起
+        this.setState({pluginMenuOpenExt: ''});
     }
 
     handleWindowResize () {
@@ -3808,17 +3951,159 @@ class SuperRefactorModalContainer extends React.Component {
         }));
     }
 
+    // ---- 第十三轮：纯代码配置模式 ----
+    // 打开代码配置：定位到某个扩展名并载入其配置代码与 H5 界面代码。
+    openCodeConfig (ext) {
+        const extensions = this.state.srConfig.extensions || [];
+        const target = ext || this.state.configCodeExt ||
+            (extensions[0] && extensions[0].ext) || '';
+        this.setState({
+            settingsGroup: 'files',
+            settingsPage: 'addfile',
+            pluginPageExt: target,
+            configCodeExt: target
+        }, () => this.reloadConfigCode());
+    }
+
+    // 把当前编辑区内容暂存进 configCodeByExt（切换扩展名 / 全部应用前调用）。
+    stashCurrentCode () {
+        const ext = this.state.configCodeExt;
+        if (!ext) return {};
+        return Object.assign({}, this.state.configCodeByExt, {
+            [ext]: {code: this.state.configCode, uiHtml: this.state.configCodeUiHtml}
+        });
+    }
+
+    // 切换代码配置选中的扩展名：暂存当前编辑，载入目标扩展名代码。
+    setCodeConfigExt (ext) {
+        if (ext === this.state.configCodeExt) return;
+        const stash = this.stashCurrentCode();
+        this.setState({
+            configCodeByExt: stash,
+            configCodeExt: ext,
+            pluginPageExt: ext,
+            configCodeFlash: ''
+        }, () => this.reloadConfigCode());
+    }
+
+    setConfigCode (code) {
+        this.setState({configCode: code, configCodeFlash: ''});
+    }
+
+    setConfigCodeUiHtml (code) {
+        this.setState({configCodeUiHtml: code});
+    }
+
+    setCodePresetGroup (group) {
+        this.setState({configCodePresetGroup: group, configCodePresetIndex: 0});
+    }
+
+    // 选中的一个预设：把它的配置片段合并进当前编辑区的 JSON 代码。
+    applyCodePreset (index) {
+        const group = this.state.configCodePresetGroup;
+        const list = group === 'button' ? SR_BUTTON_PRESETS :
+            group === 'dialog' ? SR_DIALOG_PRESETS : SR_PREVIEW_PRESETS;
+        const preset = list[index] || list[0];
+        if (!preset) return;
+        const parsed = srCodeToExt(this.state.configCode, this.state.configCodeExt);
+        const base = parsed.ok ? parsed.value : srFindExtension(this.state.srConfig, this.state.configCodeExt) || {};
+        const next = JSON.parse(JSON.stringify(base));
+        next.ext = next.ext || this.state.configCodeExt;
+        if (group === 'button') {
+            next.editorButtons = next.editorButtons || [];
+            next.editorButtons.push({
+                id: `preset-${preset.id}-${Date.now().toString(36)}`,
+                label: preset.label, labelId: preset.labelId,
+                action: preset.action, payload: preset.payload || ''
+            });
+        } else if (group === 'dialog') {
+            next.pluginItems = next.pluginItems || [];
+            next.pluginItems.push({
+                id: `preset-${preset.id}-${Date.now().toString(36)}`,
+                label: preset.label, labelId: preset.labelId,
+                params: JSON.parse(JSON.stringify(preset.params || []))
+            });
+        } else if (group === 'preview') {
+            next.uiHtml = (next.uiHtml ? next.uiHtml + '\n' : '') + (preset.html || '');
+        }
+        this.setState({configCode: srExtToCode(next), configCodePresetIndex: index});
+    }
+
+    // 全部应用：把当前编辑 + 所有暂存代码依次解析，一次性写回配置。
+    applyConfigCode () {
+        const extensions = this.state.srConfig.extensions || [];
+        const stash = this.stashCurrentCode();
+        let invalid = false;
+        const merged = extensions.map(item => {
+            const edited = stash[item.ext];
+            if (!edited || typeof edited.code !== 'string') return item;
+            const parsed = srCodeToExt(edited.code, item.ext);
+            if (!parsed.ok) { invalid = true; return item; }
+            // 界面代码（H5）以独立编辑框为准
+            parsed.value.uiHtml = typeof edited.uiHtml === 'string' ? edited.uiHtml : (parsed.value.uiHtml || '');
+            // 图标不随代码改动，沿用原值
+            parsed.value.icon = item.icon || srIconDefault();
+            return parsed.value;
+        });
+        if (invalid) {
+            this.setState({configCodeFlash: 'invalid'});
+            clearTimeout(this._codeFlashTimer);
+            this._codeFlashTimer = setTimeout(() => this.setState({configCodeFlash: ''}), 2600);
+            return;
+        }
+        this.updateConfig(cfg => Object.assign({}, cfg, {extensions: merged}));
+        this.setState({configCodeByExt: {}, configCodeFlash: 'applied'},
+            () => this.injectCustomCss());
+        clearTimeout(this._codeFlashTimer);
+        this._codeFlashTimer = setTimeout(() => this.setState({configCodeFlash: ''}), 2200);
+    }
+
+    reloadConfigCode () {
+        const extensions = this.state.srConfig.extensions || [];
+        let ext = this.state.configCodeExt;
+        if (!ext || !srFindExtension(this.state.srConfig, ext)) {
+            ext = (extensions[0] && extensions[0].ext) || '';
+        }
+        if (!ext) {
+            this.setState({configCode: '', configCodeUiHtml: '', configCodeExt: ''});
+            return;
+        }
+        const obj = srFindExtension(this.state.srConfig, ext);
+        const staged = this.state.configCodeByExt[ext];
+        this.setState({
+            configCodeExt: ext,
+            pluginPageExt: ext,
+            configCode: staged && typeof staged.code === 'string' ? staged.code : srExtToCode(obj),
+            configCodeUiHtml: staged && typeof staged.uiHtml === 'string' ? staged.uiHtml : (obj.uiHtml || '')
+        });
+    }
+
     resetAllConfig () {
-        /* eslint-disable no-alert */
-        if (typeof window !== 'undefined' && !window.confirm(this.t(messages.settingsResetAllConfirm))) return;
-        /* eslint-enable no-alert */
+        // 不用 window.confirm：改为应用内二次确认，避免调用浏览器弹窗 API。
+        if (!this.state.resetArmed) {
+            this.setState({resetArmed: true});
+            clearTimeout(this._resetArmTimer);
+            this._resetArmTimer = setTimeout(() => this.setState({resetArmed: false}), 3000);
+            return;
+        }
+        clearTimeout(this._resetArmTimer);
+        this.setState({resetArmed: false});
         try { localStorage.removeItem(SR_CONFIG_KEY); } catch (e) { /* ignore */ }
         this.setState({
             srConfig: srDefaultConfig(),
             cssPresetApplied: false,
             pluginPageExt: '',
-            settingsQuery: ''
+            settingsQuery: '',
+            configCodeExt: '',
+            configCode: '',
+            configCodeUiHtml: '',
+            configCodeFlash: ''
         }, () => this.injectCustomCss());
+    }
+
+    // 供外部/按钮显式调用的“确认恢复”（当前与 resetAllConfig 同一逻辑）
+    confirmResetAll () {
+        this.resetAllConfig();
     }
 
     setAppearancePage (settingsPage) {
@@ -3930,20 +4215,33 @@ class SuperRefactorModalContainer extends React.Component {
     }
 
     addNewExtension () {
-        /* eslint-disable no-alert */
-        const raw = typeof window !== 'undefined' ? window.prompt(this.t(messages.addFileNewExt)) : null;
-        /* eslint-enable no-alert */
-        const ext = String(raw || '').trim().toLowerCase().replace(/^\./, '').replace(/[^a-z0-9_-]/g, '');
-        if (!ext) return;
-        if ((this.state.srConfig.extensions || []).some(item => item.ext === ext)) return;
+        // 兼容旧调用：直接用当前内联草稿新增。真正输入在设置面板内联输入框完成，
+        // 不使用 window.prompt，避免调用浏览器输入 API。
+        this.addNewExtensionInline();
+    }
+
+    setNewExtDraft (value) {
+        this.setState({newExtDraft: value});
+    }
+
+    addNewExtensionInline () {
+        const ext = String(this.state.newExtDraft || '').trim().toLowerCase()
+            .replace(/^\./, '').replace(/[^a-z0-9_-]/g, '');
+        if (!ext || (this.state.srConfig.extensions || []).some(item => item.ext === ext)) {
+            this.setState({configCodeFlash: 'newExtInvalid'});
+            clearTimeout(this._codeFlashTimer);
+            this._codeFlashTimer = setTimeout(() => this.setState({configCodeFlash: ''}), 2200);
+            return;
+        }
         const newItem = {
             ext, label: ext.toUpperCase(), desc: '',
             enabled: true, icon: srIconDefault(),
-            defaultName: 'untitled', defaultContent: '',
+            defaultName: 'untitled', defaultContent: '', uiHtml: '',
             editorButtons: [], pluginItems: []
         };
         this.updateExtensions(list => list.concat(newItem));
-        this.setState({pluginPageExt: ext});
+        this.setState({newExtDraft: '', pluginPageExt: ext, configCodeExt: ext, configCodeFlash: ''},
+            () => this.reloadConfigCode());
     }
 
     removeExtension (ext) {
@@ -4018,7 +4316,11 @@ class SuperRefactorModalContainer extends React.Component {
     }
 
     gotoAddFileForExt (ext) {
-        this.setState({settingsGroup: 'files', settingsPage: 'addfile', pluginPageExt: ext});
+        // 插件里每个扩展名的界面，统一到「文件 > 配置代码」里对应扩展名的代码框编辑
+        this.setState({
+            settingsGroup: 'files', settingsPage: 'code',
+            pluginPageExt: ext, configCodeExt: ext
+        }, () => this.reloadConfigCode());
     }
 
     setPluginPageExt (ext) {
@@ -4174,10 +4476,10 @@ class SuperRefactorModalContainer extends React.Component {
         );
     }
 
-    // 设置项辅助渲染（复用现有外观风格）
+    // 设置项辅助渲染（单选：文字紧跟焦点框，参考插件设置的紧凑样式）
     renderSettingRadioLocal (name, label, checked, onSelect) {
         return (
-            <label className="sr-set-row" key={name + '-' + label}>
+            <label className="sr-set-radio" key={name + '-' + label}>
                 <input type="radio" name={name} checked={checked} onChange={onSelect} />
                 <span>{label}</span>
             </label>
@@ -4210,7 +4512,9 @@ class SuperRefactorModalContainer extends React.Component {
         const {theme} = this.props;
         const isDarkTheme = theme && typeof theme.isDark === 'function' ? theme.isDark() : false;
         const {fileViewMode, useMonacoEditor, editorOptions, srConfig, settingsGroup,
-            settingsPage, settingsQuery, pluginPageExt} = this.state;
+            settingsPage, settingsQuery, pluginPageExt,
+            configCodeExt, configCode, configCodeUiHtml, configCodePresetGroup,
+            configCodePresetIndex, configCodeFlash, newExtDraft, resetArmed} = this.state;
 
         // 主题主色：设置面板里所有“浅蓝/强调色”统一读取当前主题主色，而非固定色值。
         const primary = this.getThemePrimaryColor();
@@ -4369,7 +4673,104 @@ class SuperRefactorModalContainer extends React.Component {
             </div>
         );
 
-        // ---- 文件 > 添加文件窗口 ----
+        // ---- 文件 > 纯代码配置：一个代码输入框 + 预设 + 全部应用 ----
+        const codePresetGroups = [
+            {id: 'button', label: this.t(messages.codePresetGroupButton), list: SR_BUTTON_PRESETS},
+            {id: 'dialog', label: this.t(messages.codePresetGroupDialog), list: SR_DIALOG_PRESETS},
+            {id: 'preview', label: this.t(messages.codePresetGroupPreview), list: SR_PREVIEW_PRESETS}
+        ];
+        const activePresetGroup = codePresetGroups.find(g => g.id === configCodePresetGroup) || codePresetGroups[0];
+
+        const codeConfigPage = (
+            <div className="sr-set-section sr-code-config">
+                <div className="sr-set-section-title">{this.t(messages.codeConfigTitle)}</div>
+                <div className="sr-set-hint">{this.t(messages.codeConfigHint)}</div>
+
+                {/* 扩展名页签：与插件下拉框共用同一扩展名，切到哪就在哪个框里编辑 */}
+                <div className="sr-plugin-tabs">
+                    {(srConfig.extensions || []).map(ext => (
+                        <button key={ext.ext}
+                            className={'sr-plugin-tab' + (ext.ext === configCodeExt ? ' active' : '')}
+                            onClick={() => this.setCodeConfigExt(ext.ext)}>
+                            {ext.ext}
+                        </button>
+                    ))}
+                </div>
+
+                {/* 预设：按钮点击 / 弹窗 / 预览，选中后插入到代码 */}
+                <div className="sr-code-presets">
+                    <div className="sr-code-preset-groups">
+                        {codePresetGroups.map(g => (
+                            <button key={g.id}
+                                className={'sr-code-preset-group' + (g.id === configCodePresetGroup ? ' active' : '')}
+                                onClick={() => this.setCodePresetGroup(g.id)}>
+                                {g.label}
+                            </button>
+                        ))}
+                    </div>
+                    <div className="sr-code-preset-items">
+                        {activePresetGroup.list.map((preset, idx) => (
+                            <button key={preset.id}
+                                className={'sr-code-preset-item' + (idx === configCodePresetIndex ? ' active' : '')}
+                                onClick={() => this.applyCodePreset(idx)}>
+                                {preset.labelId ? this.t({id: preset.labelId, defaultMessage: preset.label}) : preset.label}
+                            </button>
+                        ))}
+                    </div>
+                </div>
+
+                {/* 配置代码输入框（JSON），可整段编辑、一次全部应用 */}
+                <div className="sr-set-subtitle">.{configCodeExt}</div>
+                <textarea
+                    className="sr-set-textarea sr-code-area"
+                    value={configCode}
+                    onChange={e => this.setConfigCode(e.target.value)}
+                    spellCheck={false}
+                    placeholder="{ }"
+                />
+
+                {/* H5 界面代码：该扩展名编辑页面的界面，用 HTML 编写 */}
+                <div className="sr-set-section-title">{this.t(messages.codeUiHtmlTitle)}</div>
+                <div className="sr-set-hint">{this.t(messages.codeUiHtmlHint)}</div>
+                <textarea
+                    className="sr-set-textarea sr-code-area sr-code-ui-area"
+                    value={configCodeUiHtml}
+                    onChange={e => this.setConfigCodeUiHtml(e.target.value)}
+                    spellCheck={false}
+                    placeholder="<!-- HTML -->"
+                />
+
+                <div className="sr-set-actions">
+                    <button className="sr-set-btn primary" onClick={this.applyConfigCode}>
+                        {this.t(messages.codeApplyAll)}
+                    </button>
+                    <button className="sr-set-btn" onClick={this.reloadConfigCode}>
+                        {this.t(messages.codeReload)}
+                    </button>
+                </div>
+                {configCodeFlash === 'applied' && (
+                    <div className="sr-set-hint success">{this.t(messages.codeApplied)}</div>
+                )}
+                {configCodeFlash === 'invalid' && (
+                    <div className="sr-set-hint error">{this.t(messages.codeInvalid)}</div>
+                )}
+                {configCodeFlash === 'newExtInvalid' && (
+                    <div className="sr-set-hint error">{this.t(messages.newExtInvalid)}</div>
+                )}
+
+                {/* 新增扩展名：内联输入，不再用浏览器 prompt */}
+                <div className="sr-set-inline sr-new-ext">
+                    <input value={newExtDraft} placeholder={this.t(messages.newExtPlaceholder)}
+                        onChange={e => this.setNewExtDraft(e.target.value)}
+                        onKeyDown={e => { if (e.key === 'Enter') this.addNewExtensionInline(); }} />
+                    <button className="sr-set-btn" onClick={this.addNewExtensionInline}>
+                        {this.t(messages.newExtAdd)}
+                    </button>
+                </div>
+            </div>
+        );
+
+        // ---- 文件 > 添加文件窗口（表单方式，与代码方式并存） ----
         const actionSelect = action => (
             <select value={action} onChange={e => {/* 动作由按钮定义时确定，此处只读展示 */}}>
                 <option value="insert">{this.t(messages.addFileActionInsert)}</option>
@@ -4532,6 +4933,11 @@ class SuperRefactorModalContainer extends React.Component {
                 {pluginExtObj ? (
                     <div className="sr-plugin-body">
                         <div className="sr-set-section-title">.{pluginExtObj.ext}</div>
+                        <div className="sr-set-actions">
+                            <button className="sr-set-btn" onClick={() => this.gotoAddFileForExt(pluginExtObj.ext)}>
+                                {this.t(messages.pluginGoEditUi)}
+                            </button>
+                        </div>
                         {(!pluginExtObj.editorButtons || pluginExtObj.editorButtons.length === 0) &&
                          (!pluginExtObj.pluginItems || pluginExtObj.pluginItems.length === 0) ? (
                             <div className="sr-plugin-empty">
@@ -4605,7 +5011,7 @@ class SuperRefactorModalContainer extends React.Component {
         if (settingsGroup === 'general') {
             pageContent = settingsPage === 'appearance' ? appearancePage : editorPage;
         } else if (settingsGroup === 'files') {
-            pageContent = addFilePage;
+            pageContent = settingsPage === 'code' ? codeConfigPage : addFilePage;
         } else {
             pageContent = pluginPage;
         }
@@ -4641,7 +5047,9 @@ class SuperRefactorModalContainer extends React.Component {
                                     <button className={'sr-nav-group-title' + (settingsGroup === group.id ? ' active' : '')}
                                         onClick={() => this.setState({
                                             settingsGroup: group.id,
-                                            settingsPage: group.id === 'general' ? 'editor' : (group.id === 'files' ? 'addfile' : 'plugin')
+                                            settingsPage: group.id === 'general' ? 'editor' : (group.id === 'files' ? 'code' : 'plugin')
+                                        }, () => {
+                                            if (group.id === 'files') this.reloadConfigCode();
                                         })}>
                                         <span className="sr-nav-caret">{settingsGroup === group.id ? '▾' : '▸'}</span>
                                         {group.label}
@@ -4661,7 +5069,16 @@ class SuperRefactorModalContainer extends React.Component {
                                                 </React.Fragment>
                                             )}
                                             {group.id === 'files' && (
-                                                <button className="sr-nav-child active">{this.t(messages.settingsPageAddFile)}</button>
+                                                <React.Fragment>
+                                                    <button className={'sr-nav-child' + (settingsPage === 'code' ? ' active' : '')}
+                                                        onClick={() => this.setState({settingsPage: 'code'}, () => this.reloadConfigCode())}>
+                                                        {this.t(messages.settingsPageCode)}
+                                                    </button>
+                                                    <button className={'sr-nav-child' + (settingsPage === 'addfile' ? ' active' : '')}
+                                                        onClick={() => this.setState({settingsPage: 'addfile'})}>
+                                                        {this.t(messages.settingsPageAddFile)}
+                                                    </button>
+                                                </React.Fragment>
                                             )}
                                             {group.id === 'plugins' && (srConfig.extensions || []).map(ext => (
                                                 <button key={ext.ext}
@@ -4675,16 +5092,18 @@ class SuperRefactorModalContainer extends React.Component {
                                 </div>
                             ))}
                         </nav>
-                        <div className="sr-settings-sidebar-footer">
-                            <button className="sr-set-btn danger" onClick={this.resetAllConfig}>
-                                {this.t(messages.settingsResetAll)}
-                            </button>
-                        </div>
                     </aside>
                     <div className="sr-settings-content">
                         <div className="sr-settings-content-scroll">{pageContent}</div>
                         <div className="sr-settings-content-footer">
-                            <Button onClick={this.closeSettings}>{this.t(messages.done)}</Button>
+                            <button
+                                className={'sr-footer-btn' + (resetArmed ? ' danger' : '')}
+                                onClick={this.resetAllConfig}>
+                                {resetArmed ? this.t(messages.resetArmed) : this.t(messages.settingsResetAll)}
+                            </button>
+                            <button className="sr-footer-btn primary" onClick={this.closeSettings}>
+                                {this.t(messages.done)}
+                            </button>
                         </div>
                     </div>
                 </div>
