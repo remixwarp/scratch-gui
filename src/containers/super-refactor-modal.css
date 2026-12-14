@@ -630,7 +630,7 @@
     border: none;
     outline: none;
     background-color: transparent;
-    background-image: url("../../addons/settings/icons/search.svg");
+    background-image: url("../addons/settings/icons/search.svg");
     background-repeat: no-repeat;
     background-position: center;
     filter: var(--filter-icon-black, none);
