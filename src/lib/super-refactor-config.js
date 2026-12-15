@@ -23,78 +23,127 @@
 
 const CONFIG_KEY = 'mw-super-refactor-config';
 
+// 默认内置按钮 / 界面代码的版本。升级时据此把新版默认项回填到旧配置里（只回填空字段，不覆盖用户改动）。
+const DEFAULTS_VERSION = 2;
+
 // 图标：kind = default | emoji | url
 const iconDefault = () => ({kind: 'default', value: ''});
 
+// ---- 界面代码（H5）片段：按钮通过全局 api 调用宿主能力，api 由 modal 注入 ----
+// 这些片段是普通字符串（含 { } " 也不进 defineMessages，避免 ICU 构建错误）。
+const UI_CARD = 'border:1px solid var(--sr-border,#ccc);border-radius:8px;padding:10px;margin:8px 0;background:var(--sr-raised,transparent);color:inherit';
+const UI_BTN = 'border:1px solid var(--sr-border,#bbb);border-radius:6px;padding:4px 10px;margin:2px;cursor:pointer;background:var(--sr-accent,#4d97ff);color:#fff';
+const UI_INPUT = 'border:1px solid var(--sr-border,#bbb);border-radius:6px;padding:4px 8px;margin:2px;background:var(--sr-input,transparent);color:inherit';
+
+const UI_HTML_SVG = [
+    `<div style="${UI_CARD}">`,
+    '<div style="font-weight:700;margin-bottom:6px">SVG · 渲染源</div>',
+    '<div>',
+    `<button style="${UI_BTN}" onclick="api.setSvgRenderSource('inline')">内联 SVG</button>`,
+    `<button style="${UI_BTN}" onclick="api.setSvgRenderSource('dataUrl')">Data URL</button>`,
+    `<button style="${UI_BTN}" onclick="api.setSvgRenderSource('url')">图片 URL</button>`,
+    `<button style="${UI_BTN}" onclick="api.setViewMode('preview')">显示预览</button>`,
+    '</div>',
+    '<div style="margin-top:8px">',
+    `<input id="svgUrl" style="${UI_INPUT};flex:1;min-width:140px" placeholder="https://…/pic.svg" />`,
+    `<button style="${UI_BTN}" onclick="api.setSvgRenderSource('url', document.getElementById('svgUrl').value)">应用 URL</button>`,
+    '</div>',
+    '<div style="opacity:.7;font-size:12px;margin-top:6px">切换渲染源后点「显示预览」即可在代码编辑器原位渲染。</div>',
+    '</div>'
+].join('');
+
+const UI_HTML_HCML = [
+    `<div style="${UI_CARD}">`,
+    '<div style="font-weight:700;margin-bottom:6px">HCML · 映射库</div>',
+    '<div>',
+    `<button style="${UI_BTN}" onclick="api.setHcmlMapMode('local')">本地映射库</button>`,
+    `<button style="${UI_BTN}" onclick="api.setHcmlMapMode('network')">云端映射库</button>`,
+    `<button style="${UI_BTN}" onclick="api.setViewMode('preview')">显示预览</button>`,
+    '</div>',
+    '<div style="font-weight:700;margin-top:10px">自定义本地映射</div>',
+    '<div style="margin-top:6px">',
+    `<input id="hcTag" style="${UI_INPUT}" placeholder="中文标签，如 按钮" />`,
+    `<input id="hcHtml" style="${UI_INPUT}" placeholder="HTML 标签，如 button" />`,
+    `<button style="${UI_BTN}" onclick="api.addLocalMap(document.getElementById('hcTag').value, document.getElementById('hcHtml').value)">添加映射</button>`,
+    '</div>',
+    '<div id="hcMaps" data-map-list style="margin-top:6px"></div>',
+    '<div style="opacity:.7;font-size:12px;margin-top:6px">本地映射只在「本地映射库」模式生效；可添加、删除任意多条。</div>',
+    '</div>'
+].join('');
+
+const UI_HTML_GENERIC = [
+    `<div style="${UI_CARD}">`,
+    '<div style="font-weight:700;margin-bottom:6px">编辑工具</div>',
+    '<div>',
+    `<button style="${UI_BTN}" onclick="api.setViewMode('preview')">显示预览</button>`,
+    `<button style="${UI_BTN}" onclick="api.setViewMode('code')">返回代码</button>`,
+    `<button style="${UI_BTN}" onclick="api.format()">格式化</button>`,
+    `<button style="${UI_BTN}" onclick="api.copy()">复制</button>`,
+    `<button style="${UI_BTN}" onclick="api.clearContent()">清空内容</button>`,
+    '</div>',
+    '<div style="opacity:.7;font-size:12px;margin-top:6px">这些按钮直接操作当前编辑器；界面代码可自由改写。</div>',
+    '</div>'
+].join('');
+
 // 内置扩展名默认模板。labelId / descId 对应 super-refactor-modal.jsx 中的 message id。
+// editorButtons 现在是「真代码按钮」：action:'code' + code 是一段 JS，运行时注入受控 api 执行。
 const DEFAULT_EXTENSIONS = [
     {
-        ext: 'svg',
-        label: 'SVG',
-        labelId: 'mw.superRefactor.ext.svg',
-        desc: '可预览的矢量图形',
-        descId: 'mw.superRefactor.ext.svgDesc',
-        enabled: true,
-        icon: {kind: 'default', value: ''},
+        ext: 'svg', label: 'SVG', labelId: 'mw.superRefactor.ext.svg',
+        desc: '可预览的矢量图形', descId: 'mw.superRefactor.ext.svgDesc',
+        enabled: true, icon: {kind: 'default', value: ''},
         defaultName: 'image',
         defaultContent: '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100">\n  <rect x="10" y="10" width="80" height="80" fill="var(--looks-secondary, #4d97ff)"/>\n</svg>\n',
-        editorButtons: [],
-        pluginItems: []
+        editorButtons: [
+            {id: 'preview', label: '预览', labelId: 'mw.superRefactor.act.preview', action: 'code', code: 'api.setViewMode("preview");'},
+            {id: 'source', label: '渲染源', labelId: 'mw.superRefactor.act.renderSource', action: 'code', code: 'api.showUI();'}
+        ],
+        uiHtml: UI_HTML_SVG, pluginItems: []
     },
     {
-        ext: 'json',
-        label: 'JSON',
-        labelId: 'mw.superRefactor.ext.json',
-        desc: '项目数据 / 通用数据文件',
-        descId: 'mw.superRefactor.ext.jsonDesc',
-        enabled: true,
-        icon: {kind: 'default', value: ''},
-        defaultName: 'data',
-        defaultContent: '{}',
-        editorButtons: [],
-        pluginItems: []
+        ext: 'json', label: 'JSON', labelId: 'mw.superRefactor.ext.json',
+        desc: '项目数据 / 通用数据文件', descId: 'mw.superRefactor.ext.jsonDesc',
+        enabled: true, icon: {kind: 'default', value: ''},
+        defaultName: 'data', defaultContent: '{}',
+        editorButtons: [
+            {id: 'format', label: '格式化', labelId: 'mw.superRefactor.act.format', action: 'code', code: 'api.format();'},
+            {id: 'copy', label: '复制', labelId: 'mw.superRefactor.act.copy', action: 'code', code: 'api.copy();'},
+            {id: 'clear', label: '清空', labelId: 'mw.superRefactor.act.clear', action: 'code', code: 'api.clearContent();'}
+        ],
+        uiHtml: UI_HTML_GENERIC, pluginItems: []
     },
     {
-        ext: 'md',
-        label: 'Markdown',
-        labelId: 'mw.superRefactor.ext.md',
-        desc: '带预览的文档',
-        descId: 'mw.superRefactor.ext.mdDesc',
-        enabled: true,
-        icon: {kind: 'default', value: ''},
-        defaultName: 'readme',
-        defaultContent: '# 标题\n\n在这里编写文档。\n',
-        editorButtons: [],
-        pluginItems: []
+        ext: 'md', label: 'Markdown', labelId: 'mw.superRefactor.ext.md',
+        desc: '带预览的文档', descId: 'mw.superRefactor.ext.mdDesc',
+        enabled: true, icon: {kind: 'default', value: ''},
+        defaultName: 'readme', defaultContent: '# 标题\n\n在这里编写文档。\n',
+        editorButtons: [
+            {id: 'preview', label: '预览', labelId: 'mw.superRefactor.act.preview', action: 'code', code: 'api.setViewMode("preview");'},
+            {id: 'code', label: '代码', labelId: 'mw.superRefactor.act.code', action: 'code', code: 'api.setViewMode("code");'}
+        ],
+        uiHtml: UI_HTML_GENERIC, pluginItems: []
     },
     {
-        ext: 'rjf',
-        label: 'Remix Jit Flowchart',
-        labelId: 'mw.superRefactor.ext.rjf',
-        desc: '可预览的流程图描述文件',
-        descId: 'mw.superRefactor.ext.rjfDesc',
-        enabled: true,
-        icon: {kind: 'default', value: ''},
-        defaultName: 'flow',
-        defaultContent: '',
-        editorButtons: [],
-        pluginItems: []
+        ext: 'rjf', label: 'Remix Jit Flowchart', labelId: 'mw.superRefactor.ext.rjf',
+        desc: '可预览的流程图描述文件', descId: 'mw.superRefactor.ext.rjfDesc',
+        enabled: true, icon: {kind: 'default', value: ''},
+        defaultName: 'flow', defaultContent: '',
+        editorButtons: [
+            {id: 'preview', label: '预览', labelId: 'mw.superRefactor.act.preview', action: 'code', code: 'api.setViewMode("preview");'}
+        ],
+        uiHtml: UI_HTML_GENERIC, pluginItems: []
     },
     {
-        ext: 'fractch',
-        label: 'FRACTCH',
-        labelId: 'mw.superRefactor.ext.fractch',
-        desc: '代码模式：可检查 / 应用到积木',
-        descId: 'mw.superRefactor.ext.fractchDesc',
-        enabled: true,
-        icon: {kind: 'default', value: ''},
-        defaultName: 'main',
-        defaultContent: 'when flag {\n  say "Hello from FRACTCH!";\n}\n',
+        ext: 'fractch', label: 'FRACTCH', labelId: 'mw.superRefactor.ext.fractch',
+        desc: '代码模式：可检查 / 应用到积木', descId: 'mw.superRefactor.ext.fractchDesc',
+        enabled: true, icon: {kind: 'default', value: ''},
+        defaultName: 'main', defaultContent: 'when flag {\n  say "Hello from FRACTCH!";\n}\n',
         editorButtons: [
             {id: 'check', label: '检查', labelId: 'mw.superRefactor.ext.fractch.btnCheck', action: 'check', payload: ''},
             {id: 'apply', label: '应用', labelId: 'mw.superRefactor.ext.fractch.btnApply', action: 'apply', payload: ''},
             {id: 'run', label: '运行', labelId: 'mw.superRefactor.ext.fractch.btnRun', action: 'run', payload: ''}
         ],
+        uiHtml: UI_HTML_GENERIC,
         pluginItems: [
             {
                 id: 'snippet', label: '插入代码片段', labelId: 'mw.superRefactor.ext.fractch.pluginSnippet',
@@ -106,30 +155,28 @@ const DEFAULT_EXTENSIONS = [
         ]
     },
     {
-        ext: 'html',
-        label: 'HTML',
-        labelId: 'mw.superRefactor.ext.html',
-        desc: '可在 iframe 中预览的网页',
-        descId: 'mw.superRefactor.ext.htmlDesc',
-        enabled: true,
-        icon: {kind: 'default', value: ''},
+        ext: 'html', label: 'HTML', labelId: 'mw.superRefactor.ext.html',
+        desc: '可在 iframe 中预览的网页', descId: 'mw.superRefactor.ext.htmlDesc',
+        enabled: true, icon: {kind: 'default', value: ''},
         defaultName: 'index',
         defaultContent: '<!DOCTYPE html>\n<html lang="zh-CN">\n<head><meta charset="UTF-8"><title>新网页</title></head>\n<body><h1>你好，世界！</h1></body>\n</html>\n',
-        editorButtons: [],
-        pluginItems: []
+        editorButtons: [
+            {id: 'preview', label: '预览', labelId: 'mw.superRefactor.act.preview', action: 'code', code: 'api.setViewMode("preview");'},
+            {id: 'code', label: '代码', labelId: 'mw.superRefactor.act.code', action: 'code', code: 'api.setViewMode("code");'}
+        ],
+        uiHtml: UI_HTML_GENERIC, pluginItems: []
     },
     {
-        ext: 'hcml',
-        label: 'HCML',
-        labelId: 'mw.superRefactor.ext.hcml',
-        desc: '用中文标签编写的网页',
-        descId: 'mw.superRefactor.ext.hcmlDesc',
-        enabled: true,
-        icon: {kind: 'default', value: ''},
+        ext: 'hcml', label: 'HCML', labelId: 'mw.superRefactor.ext.hcml',
+        desc: '用中文标签编写的网页', descId: 'mw.superRefactor.ext.hcmlDesc',
+        enabled: true, icon: {kind: 'default', value: ''},
         defaultName: 'index',
         defaultContent: '<超文本标记语言文档>\n  <头部><标题>新网页</标题></头部>\n  <主体><一级标题>你好，世界！</一级标题></主体>\n</超文本标记语言文档>\n',
-        editorButtons: [],
-        pluginItems: []
+        editorButtons: [
+            {id: 'preview', label: '预览', labelId: 'mw.superRefactor.act.preview', action: 'code', code: 'api.setViewMode("preview");'},
+            {id: 'maps', label: '映射库', labelId: 'mw.superRefactor.act.mapLib', action: 'code', code: 'api.showUI();'}
+        ],
+        uiHtml: UI_HTML_HCML, pluginItems: []
     }
 ];
 
@@ -205,17 +252,66 @@ const CSS_PRESETS = [
     }
 ];
 
-// ---- 纯代码配置预设：按钮点击 / 弹窗 / 预览（h5 片段） ----
-// 这些预设只提供数据，文案的 l10n descriptor 在 super-refactor-modal.jsx 中按 labelId 引用。
+// ---- 纯代码配置预设 ----
+// 每个预设直接给出一段「真代码按钮」定义。kind:
+//   single   → 插入单个按钮（button 字段）
+//   group    → 一次插入多个按钮（buttons 数组）
+//   dropdown → 插入一个「下拉框」按钮（button 带 options，运行时渲染成 select）
+// 文案的 l10n descriptor 在 super-refactor-modal.jsx 中按 labelId 引用。
 const BUTTON_PRESETS = [
-    {id: 'insert', label: '插入代码', labelId: 'mw.superRefactor.preset.btnInsert', action: 'insert', payload: 'say "你好";'},
-    {id: 'check', label: '检查', labelId: 'mw.superRefactor.preset.btnCheck', action: 'check', payload: ''},
-    {id: 'apply', label: '应用', labelId: 'mw.superRefactor.preset.btnApply', action: 'apply', payload: ''},
-    {id: 'run', label: '运行', labelId: 'mw.superRefactor.preset.btnRun', action: 'run', payload: ''},
-    {id: 'copy', label: '复制', labelId: 'mw.superRefactor.preset.btnCopy', action: 'copy', payload: ''},
-    {id: 'clear', label: '清空', labelId: 'mw.superRefactor.preset.btnClear', action: 'clear', payload: ''}
+    {
+        id: 'previewPair', label: '预览 + 代码（两个按钮）', labelId: 'mw.superRefactor.preset.previewPair',
+        kind: 'group',
+        buttons: [
+            {id: 'preview', label: '预览', labelId: 'mw.superRefactor.act.preview', action: 'code', code: 'api.setViewMode("preview");'},
+            {id: 'code', label: '代码', labelId: 'mw.superRefactor.act.code', action: 'code', code: 'api.setViewMode("code");'}
+        ]
+    },
+    {
+        id: 'toolbarTrio', label: '格式化 / 复制 / 清空（三个按钮）', labelId: 'mw.superRefactor.preset.toolbarTrio',
+        kind: 'group',
+        buttons: [
+            {id: 'format', label: '格式化', labelId: 'mw.superRefactor.act.format', action: 'code', code: 'api.format();'},
+            {id: 'copy', label: '复制', labelId: 'mw.superRefactor.act.copy', action: 'code', code: 'api.copy();'},
+            {id: 'clear', label: '清空', labelId: 'mw.superRefactor.act.clear', action: 'code', code: 'api.clearContent();'}
+        ]
+    },
+    {
+        id: 'viewDropdown', label: '视图下拉框（下拉示例）', labelId: 'mw.superRefactor.preset.viewDropdown',
+        kind: 'dropdown',
+        button: {
+            id: 'viewSelect', label: '视图', labelId: 'mw.superRefactor.act.view', action: 'dropdown',
+            options: [
+                {label: '代码', value: 'api.setViewMode("code");'},
+                {label: '预览', value: 'api.setViewMode("preview");'}
+            ]
+        }
+    },
+    {
+        id: 'sourceDropdown', label: 'SVG 渲染源下拉框', labelId: 'mw.superRefactor.preset.sourceDropdown',
+        kind: 'dropdown',
+        button: {
+            id: 'sourceSelect', label: '渲染源', labelId: 'mw.superRefactor.act.renderSource', action: 'dropdown',
+            options: [
+                {label: '内联 SVG', value: 'api.setSvgRenderSource("inline");'},
+                {label: 'Data URL', value: 'api.setSvgRenderSource("dataUrl");'},
+                {label: '图片 URL', value: 'api.setSvgRenderSource("url");'}
+            ]
+        }
+    },
+    {
+        id: 'insert', label: '插入代码', labelId: 'mw.superRefactor.preset.btnInsert',
+        kind: 'single',
+        button: {id: 'insert', label: '插入代码', labelId: 'mw.superRefactor.preset.btnInsert', action: 'insert', payload: 'say "你好";'}
+    },
+    {
+        id: 'clear', label: '清空内容', labelId: 'mw.superRefactor.preset.btnClear',
+        kind: 'single',
+        button: {id: 'clear', label: '清空', labelId: 'mw.superRefactor.act.clear', action: 'code', code: 'api.clearContent();'}
+    }
 ];
 
+// 弹窗式插件项（带参数），保留兼容。
 const DIALOG_PRESETS = [
     {
         id: 'textDialog', label: '文本输入弹窗', labelId: 'mw.superRefactor.preset.dlgText',
@@ -238,7 +334,11 @@ const DIALOG_PRESETS = [
     }
 ];
 
+// 界面代码预设：整段 H5（含调用 api 的交互按钮），选中即填入界面代码框。
 const PREVIEW_PRESETS = [
+    {id: 'svgSource', label: 'SVG 渲染源切换', labelId: 'mw.superRefactor.preset.uiSvg', html: UI_HTML_SVG},
+    {id: 'hcmlMaps', label: 'HCML 映射库 + 本地映射', labelId: 'mw.superRefactor.preset.uiHcml', html: UI_HTML_HCML},
+    {id: 'genericTools', label: '通用编辑工具按钮', labelId: 'mw.superRefactor.preset.uiTools', html: UI_HTML_GENERIC},
     {id: 'htmlCard', label: 'HTML 卡片', labelId: 'mw.superRefactor.preset.previewCard',
         html: '<div style="padding:12px;border:1px solid var(--sr-border,#ccc);border-radius:8px">预览内容</div>'},
     {id: 'image', label: '图片预览', labelId: 'mw.superRefactor.preset.previewImage',
@@ -259,8 +359,17 @@ const defaultConfig = () => ({
     extensionIcons: {},
     iconPreset: '',
     extensions: clone(DEFAULT_EXTENSIONS),
+    // 运行时 UI 状态（按扩展名）：svg 渲染源、hcml 映射库模式与本地映射表
+    uiState: {},
     pluginParams: {}
 });
+
+// 默认运行时 UI 状态：给每个内置扩展名一套初始界面状态。
+const defaultUiStateFor = ext => {
+    if (ext === 'svg') return {svgRenderSource: 'inline', svgRenderUrl: ''};
+    if (ext === 'hcml') return {hcmlMapMode: 'network', hcmlLocalMaps: []};
+    return {};
+};
 
 // 合并默认值，保证升级 / 缺字段时结构完整
 const normalizeConfig = (raw) => {
@@ -269,6 +378,7 @@ const normalizeConfig = (raw) => {
     const out = Object.assign({}, base, raw);
     out.extensionIcons = (raw.extensionIcons && typeof raw.extensionIcons === 'object') ? raw.extensionIcons : {};
     out.pluginParams = (raw.pluginParams && typeof raw.pluginParams === 'object') ? raw.pluginParams : {};
+    out.uiState = (raw.uiState && typeof raw.uiState === 'object') ? raw.uiState : {};
     // 扩展名列表：保留用户自定义顺序与字段，补齐缺省字段
     if (Array.isArray(raw.extensions)) {
         out.extensions = raw.extensions.map(item => {
@@ -279,10 +389,28 @@ const normalizeConfig = (raw) => {
             if (typeof merged.uiHtml !== 'string') merged.uiHtml = '';
             // 自定义代码块：{id, name, language, code}，文件打开编辑时按语言自动运行
             if (!Array.isArray(merged.customCodes)) merged.customCodes = [];
+            // 默认按钮 / 界面代码回填：仅对内置扩展名、且当前为空的字段生效，
+            // 不覆盖用户已编辑的内容（用 _uiVersion 标记回填版本）。
+            const builtIn = DEFAULT_EXTENSIONS.find(d => d.ext === merged.ext);
+            if (builtIn && (raw._uiVersion || 0) < DEFAULTS_VERSION) {
+                if ((!merged.editorButtons || merged.editorButtons.length === 0) && builtIn.editorButtons) {
+                    merged.editorButtons = clone(builtIn.editorButtons);
+                }
+                if ((!merged.uiHtml || !merged.uiHtml.trim()) && builtIn.uiHtml) {
+                    merged.uiHtml = builtIn.uiHtml;
+                }
+            }
             return merged;
         });
+        out._uiVersion = DEFAULTS_VERSION;
     }
     return out;
+};
+
+// 取某扩展名的运行时 UI 状态（含默认值），写入时整体回写 uiState。
+const getUiState = (config, ext) => {
+    const all = (config && config.uiState) || {};
+    return Object.assign({}, defaultUiStateFor(ext), all[ext] || {});
 };
 
 const loadConfig = () => {
@@ -371,6 +499,7 @@ export {
     findExtension,
     iconCssValue,
     iconDefault,
+    getUiState,
     extToCode,
     codeToExt
 };

@@ -72,6 +72,7 @@ import {
     findExtension as srFindExtension,
     iconCssValue as srIconCssValue,
     iconDefault as srIconDefault,
+    getUiState as srGetUiState,
     extToCode as srExtToCode,
     codeToExt as srCodeToExt
 } from '../lib/super-refactor-config.js';
@@ -1471,6 +1472,97 @@ const messages = defineMessages({
         id: 'mw.superRefactor.settings.code.previewTitle',
         defaultMessage: '预览',
         description: 'Preview section title at bottom of code config'
+    },
+    // ---- 第十六轮：真代码按钮 / 界面代码 / 映射库 ----
+    actPreview: {
+        id: 'mw.superRefactor.act.preview',
+        defaultMessage: '预览',
+        description: 'Action button: show preview'
+    },
+    actCode: {
+        id: 'mw.superRefactor.act.code',
+        defaultMessage: '代码',
+        description: 'Action button: show code'
+    },
+    actFormat: {
+        id: 'mw.superRefactor.act.format',
+        defaultMessage: '格式化',
+        description: 'Action button: format content'
+    },
+    actCopy: {
+        id: 'mw.superRefactor.act.copy',
+        defaultMessage: '复制',
+        description: 'Action button: copy content'
+    },
+    actClear: {
+        id: 'mw.superRefactor.act.clear',
+        defaultMessage: '清空',
+        description: 'Action button: clear editor content'
+    },
+    actRenderSource: {
+        id: 'mw.superRefactor.act.renderSource',
+        defaultMessage: '渲染源',
+        description: 'Action button: switch SVG render source'
+    },
+    actMapLib: {
+        id: 'mw.superRefactor.act.mapLib',
+        defaultMessage: '映射库',
+        description: 'Action button: show HCML map library UI'
+    },
+    actView: {
+        id: 'mw.superRefactor.act.view',
+        defaultMessage: '视图',
+        description: 'Action dropdown: view switch'
+    },
+    presetPreviewPair: {
+        id: 'mw.superRefactor.preset.previewPair',
+        defaultMessage: '预览 + 代码（两个按钮）',
+        description: 'Preset: two buttons preview and code'
+    },
+    presetToolbarTrio: {
+        id: 'mw.superRefactor.preset.toolbarTrio',
+        defaultMessage: '格式化 / 复制 / 清空（三个按钮）',
+        description: 'Preset: three buttons format copy clear'
+    },
+    presetViewDropdown: {
+        id: 'mw.superRefactor.preset.viewDropdown',
+        defaultMessage: '视图下拉框（下拉示例）',
+        description: 'Preset: view dropdown example'
+    },
+    presetSourceDropdown: {
+        id: 'mw.superRefactor.preset.sourceDropdown',
+        defaultMessage: 'SVG 渲染源下拉框',
+        description: 'Preset: svg source dropdown'
+    },
+    presetUiSvg: {
+        id: 'mw.superRefactor.preset.uiSvg',
+        defaultMessage: 'SVG 渲染源切换界面',
+        description: 'Preset: svg source UI code'
+    },
+    presetUiHcml: {
+        id: 'mw.superRefactor.preset.uiHcml',
+        defaultMessage: 'HCML 映射库 + 本地映射界面',
+        description: 'Preset: hcml map UI code'
+    },
+    presetUiTools: {
+        id: 'mw.superRefactor.preset.uiTools',
+        defaultMessage: '通用编辑工具按钮',
+        description: 'Preset: generic editor tools UI code'
+    },
+    codeUiFrameTitle: {
+        id: 'mw.superRefactor.settings.code.uiFrameTitle',
+        defaultMessage: '界面（在插件中可见，可直接交互）',
+        description: 'UI frame section title in plugin panel'
+    },
+    codeUiFrameHint: {
+        id: 'mw.superRefactor.settings.code.uiFrameHint',
+        defaultMessage: '这是该扩展名自己编写的界面代码；按钮调用 api 即可操作编辑器。',
+        description: 'UI frame hint'
+    },
+    codeActionFailed: {
+        id: 'mw.superRefactor.settings.code.actionFailed',
+        defaultMessage: '按钮代码执行出错：{error}',
+        description: 'Shown when a button code throws'
     }
 });
 
@@ -1569,13 +1661,14 @@ class HcmlPreview extends React.Component {
     }
 
     componentDidMount () {
-        this.convert(this.props.source, this.props.mapMode);
+        this.convert(this.props.source, this.props.mapMode, this.props.localMaps);
     }
 
     componentDidUpdate (prevProps) {
         // 源码变化或映射表模式切换都要重新转换，保证预览与当前状态一致
-        if (prevProps.source !== this.props.source || prevProps.mapMode !== this.props.mapMode) {
-            this.convert(this.props.source, this.props.mapMode);
+        if (prevProps.source !== this.props.source || prevProps.mapMode !== this.props.mapMode ||
+            prevProps.localMaps !== this.props.localMaps) {
+            this.convert(this.props.source, this.props.mapMode, this.props.localMaps);
         }
     }
 
@@ -1583,14 +1676,21 @@ class HcmlPreview extends React.Component {
         this._cancelled = true;
     }
 
-    convert (source, mapMode) {
+    convert (source, mapMode, localMaps) {
         this._cancelled = false;
         this.setState({html: '', error: '', loading: true});
-        const text = source || '';
+        let text = source || '';
 
         // 本地映射表：完全在浏览器内转换，不走网络，链路不依赖外部服务
         if (mapMode === 'local') {
             try {
+                // 先应用用户自定义的本地映射：把自定义中文标签替换为对应 HTML 标签
+                (localMaps || []).forEach(m => {
+                    if (!m || !m.tag || !m.html) return;
+                    const open = new RegExp('<' + m.tag + '(?=[\\s>/])', 'g');
+                    const close = new RegExp('</' + m.tag + '>', 'g');
+                    text = text.replace(open, '<' + m.html).replace(close, '</' + m.html + '>');
+                });
                 // 空源码也给一份最小可渲染 HTML，保证 iframe 链路始终完整
                 const html = hcmlToHtml(text) ||
                     '<!DOCTYPE html><html><head><meta charset="UTF-8"></head><body></body></html>';
@@ -1971,7 +2071,16 @@ class SuperRefactorModalContainer extends React.Component {
             'updateCustomCode',
             'removeCustomCode',
             'clearCodeBox',
-            'renderCodePreview'
+            'renderCodePreview',
+            // 第十六轮：真代码按钮 / 界面代码 / 浮动应用
+            'handlePluginDropdownAction',
+            'updateUiState',
+            'buildSrApi',
+            'runActionCode',
+            'setEditorContentByApi',
+            'formatEditorContentByApi',
+            'copyEditorContentByApi',
+            'renderUiFrame'
         ]);
 
         const savedSettings = loadSuperRefactorSettings();
@@ -2044,6 +2153,10 @@ class SuperRefactorModalContainer extends React.Component {
             configCustomCodes: [],    // 当前扩展名的自定义代码块 [{id,name,language,code}]
             clearArmed: '',           // 清空二次确认标记：toolbar | ui | custom:<id>
             configCodeFlash: '',      // applied | invalid | mismatch | newExtInvalid
+            // 第十六轮：按扩展名的界面运行时状态（svg 渲染源 / hcml 映射库 + 本地映射）
+            srUiState: (savedConfig.uiState && typeof savedConfig.uiState === 'object') ? savedConfig.uiState : {},
+            pluginUiKey: 0,           // 插件面板界面 iframe 重建计数
+            srUiFrameVisible: false,  // 代码配置页「显示界面」切换
             newExtDraft: '',          // 内联新增扩展名输入
             resetArmed: false,        // 恢复默认二次确认
             modalWidth: Math.min(1100, window.innerWidth - 60),
@@ -3263,7 +3376,124 @@ class SuperRefactorModalContainer extends React.Component {
                     });
                 }
                 break;
+
+            // 第十六轮：界面代码 iframe 里的按钮通过 postMessage 调用宿主 api
+            case 'sr-ui-call': {
+                const ext = data.ext || this.state.configCodeExt || '';
+                const api = this.buildSrApi(ext);
+                const fn = api[data.name];
+                if (typeof fn === 'function') {
+                    try { fn.apply(api, data.args || []); }
+                    catch (err) { this.setState({message: '✗ ' + (err && err.message ? err.message : String(err))}); }
+                }
+                break;
+            }
         }
+    }
+
+    // 更新某扩展名的运行时 UI 状态，并持久化到 srConfig.uiState
+    updateUiState (ext, patch) {
+        if (!ext) return;
+        const next = Object.assign({}, this.state.srUiState);
+        next[ext] = Object.assign({}, srGetUiState({uiState: next}, ext), patch || {});
+        this.setState({srUiState: next, pluginUiKey: this.state.pluginUiKey + 1}, () => {
+            this.updateConfig(cfg => Object.assign({}, cfg, {uiState: next}));
+        });
+    }
+
+    // 构建供按钮代码 / 界面代码使用的受控 api。所有方法都作用于当前编辑器与当前扩展名。
+    buildSrApi (ext) {
+        const self = this;
+        const key = () => ext || self.state.configCodeExt || '';
+        const ui = () => srGetUiState({uiState: self.state.srUiState}, key());
+        return {
+            getExtension: () => key(),
+            getContent: () => self.state.content || '',
+            setViewMode: mode => self.setState({viewMode: mode === 'preview' ? 'preview' : 'code'}),
+            getViewMode: () => self.state.viewMode,
+            toggleViewMode: () => self.toggleViewMode(),
+            setContent: text => self.setEditorContentByApi(String(text === undefined || text === null ? '' : text)),
+            insertText: text => {
+                const files = [...self.state.files];
+                const addition = String(text === undefined || text === null ? '' : text);
+                const next = (self.state.content || '') + addition;
+                self.setState({content: next}, () => self.setEditorContentByApi(next));
+                return files;
+            },
+            clearContent: () => self.setEditorContentByApi(''),
+            format: () => self.formatEditorContentByApi(),
+            copy: () => self.copyEditorContentByApi(),
+            // SVG 渲染源：inline | dataUrl | url
+            setSvgRenderSource: (source, url) => {
+                const src = ['inline', 'dataUrl', 'url'].indexOf(source) >= 0 ? source : 'inline';
+                self.updateUiState(key(), {
+                    svgRenderSource: src,
+                    svgRenderUrl: url === undefined ? ui().svgRenderUrl : String(url || '')
+                });
+            },
+            getSvgRenderSource: () => ui().svgRenderSource || 'inline',
+            // HCML 映射库：local | network
+            setHcmlMapMode: mode => self.updateUiState(key(), {hcmlMapMode: mode === 'local' ? 'local' : 'network'}),
+            getHcmlMapMode: () => ui().hcmlMapMode || 'network',
+            addLocalMap: (tag, html) => {
+                const t = String(tag || '').trim();
+                if (!t) return;
+                const maps = (ui().hcmlLocalMaps || []).filter(m => m.tag !== t).concat({tag: t, html: String(html || '')});
+                self.updateUiState(key(), {hcmlLocalMaps: maps, hcmlMapMode: 'local'});
+            },
+            removeLocalMap: tag => {
+                const t = String(tag || '').trim();
+                self.updateUiState(key(), {hcmlLocalMaps: (ui().hcmlLocalMaps || []).filter(m => m.tag !== t)});
+            },
+            getLocalMaps: () => (ui().hcmlLocalMaps || []).slice(),
+            // 打开设置里的界面代码框（跳到文件 > 配置代码 对应扩展名）
+            showUI: () => self.setState({
+                settingsVisible: true, settingsGroup: 'files', settingsPage: 'code',
+                configCodeExt: key(), pluginPageExt: key(), srUiFrameVisible: true
+            }, () => self.reloadConfigCode()),
+            message: text => self.setState({message: String(text || '')})
+        };
+    }
+
+    // 执行一段按钮代码：注入受控 api（不提供 window/document，避免随意操作页面）
+    runActionCode (code, ext) {
+        if (!code) return;
+        try {
+            /* eslint-disable no-new-func */
+            new Function('api', String(code))(this.buildSrApi(ext));
+            /* eslint-enable no-new-func */
+        } catch (err) {
+            this.setState({message: this.t(messages.codeActionFailed, {error: err && err.message ? err.message : String(err)})});
+        }
+    }
+
+    setEditorContentByApi (text) {
+        const files = [...this.state.files];
+        if (files[this.state.currentFile]) files[this.state.currentFile].content = text;
+        this.setState({content: text, files}, () => {
+            if (files[this.state.currentFile] && files[this.state.currentFile].custom) this.saveExtraFiles();
+        });
+    }
+
+    formatEditorContentByApi () {
+        const trimmed = (this.state.content || '').trim();
+        if (!trimmed) return;
+        try {
+            const formatted = JSON.stringify(JSON.parse(trimmed), null, 2);
+            this.setEditorContentByApi(formatted);
+        } catch (err) {
+            this.setState({message: this.t(messages.codeActionFailed, {error: err && err.message ? err.message : String(err)})});
+        }
+    }
+
+    copyEditorContentByApi () {
+        const text = this.state.content || '';
+        try {
+            if (navigator && navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(text).catch(() => {});
+            }
+            this.setState({message: this.t(messages.actCopy) + ' ✓'});
+        } catch (err) { /* 剪贴板不可用时静默 */ }
     }
 
     formatJSON (jsonString) {
@@ -3852,9 +4082,8 @@ class SuperRefactorModalContainer extends React.Component {
 
     // 切换 HCML 预览使用的映射表：网络转换服务 <-> 内置本地映射表
     toggleHcmlMapMode () {
-        this.setState(prevState => ({
-            hcmlMapMode: prevState.hcmlMapMode === 'network' ? 'local' : 'network'
-        }));
+        const cur = this.buildSrApi('hcml').getHcmlMapMode();
+        this.updateUiState('hcml', {hcmlMapMode: cur === 'network' ? 'local' : 'network'});
     }
 
     // -----------------------------------------------------------------------
@@ -4083,7 +4312,7 @@ class SuperRefactorModalContainer extends React.Component {
         }
     }
 
-    // 上栏按钮预设下拉：选中后把按钮定义插入代码框当前光标内容末尾。
+    // 上栏按钮预设下拉：选中后把「真代码按钮」插入代码框。支持 single / group / dropdown。
     insertToolbarPreset (e) {
         const id = e && e.target ? e.target.value : '';
         if (!id) return;
@@ -4092,17 +4321,29 @@ class SuperRefactorModalContainer extends React.Component {
         if (!preset) return;
         let arr = this.parseToolbarCode(this.state.configCode);
         if (!arr) arr = [];
-        const button = preset.action ? {
-            id: `preset-${preset.id}-${Date.now().toString(36)}`,
-            label: preset.label, labelId: preset.labelId,
-            action: preset.action, payload: preset.payload || ''
-        } : {
-            id: `preset-${preset.id}-${Date.now().toString(36)}`,
-            label: preset.label, labelId: preset.labelId,
-            action: 'dialog',
-            params: JSON.parse(JSON.stringify(preset.params || []))
-        };
-        arr.push(button);
+        const stamp = () => Date.now().toString(36) + Math.floor(Math.random() * 1000).toString(36);
+        const normalize = (b, pid) => Object.assign({}, b, {
+            id: b.id ? `${b.id}-${stamp()}` : `preset-${pid}-${stamp()}`
+        });
+        let added;
+        if (preset.kind === 'group' && Array.isArray(preset.buttons)) {
+            added = preset.buttons.map(b => normalize(b, preset.id));
+        } else if (preset.kind === 'dropdown' && preset.button) {
+            added = [normalize(preset.button, preset.id)];
+        } else if (preset.kind === 'single' && preset.button) {
+            added = [normalize(preset.button, preset.id)];
+        } else if (preset.action) {
+            added = [normalize({
+                label: preset.label, labelId: preset.labelId,
+                action: preset.action, payload: preset.payload || ''
+            }, preset.id)];
+        } else {
+            added = [normalize({
+                label: preset.label, labelId: preset.labelId, action: 'dialog',
+                params: JSON.parse(JSON.stringify(preset.params || []))
+            }, preset.id)];
+        }
+        arr = arr.concat(added);
         this.setState({configCode: JSON.stringify(arr, null, 2), configCodeFlash: ''});
         if (e && e.target) e.target.value = '';
     }
@@ -4165,17 +4406,81 @@ class SuperRefactorModalContainer extends React.Component {
     }
 
     // 预览：把插件界面 H5 代码包进一个隔离的 iframe srcDoc（不执行脚本）。
-    renderCodePreview () {
-        const html = this.state.configCodeUiHtml || '';
-        const src = '<!DOCTYPE html><html><head><meta charset="utf-8"></head><body>' + html + '</body></html>';
+    // 界面代码渲染器：把 H5 包进 iframe，并注入 api 桥接（postMessage → 宿主 buildSrApi）。
+    // 这样界面里的按钮（如 svg 换渲染源、hcml 切映射库 / 增删本地映射）真正可用。
+    renderUiFrame (html, ext, keySuffix, frameClass) {
+        const state = srGetUiState({uiState: this.state.srUiState}, ext || '');
+        const maps = JSON.stringify(state.hcmlLocalMaps || []);
+        const bridge = [
+            '<script>',
+            '(function(){',
+            '  var EXT=' + JSON.stringify(ext || '') + ';',
+            '  var MAPS=' + maps + ';',
+            '  function call(n){var a=Array.prototype.slice.call(arguments,1);parent.postMessage({type:"sr-ui-call",ext:EXT,name:n,args:a},"*");}',
+            '  window.api={',
+            '    setViewMode:function(m){call("setViewMode",m);},',
+            '    getViewMode:function(){call("getViewMode");},',
+            '    toggleViewMode:function(){call("toggleViewMode");},',
+            '    setContent:function(t){call("setContent",t);},',
+            '    getContent:function(){call("getContent");},',
+            '    insertText:function(t){call("insertText",t);},',
+            '    clearContent:function(){call("clearContent");},',
+            '    format:function(){call("format");},',
+            '    copy:function(){call("copy");},',
+            '    setSvgRenderSource:function(s,u){call("setSvgRenderSource",s,u);},',
+            '    getSvgRenderSource:function(){call("getSvgRenderSource");},',
+            '    setHcmlMapMode:function(m){call("setHcmlMapMode",m);},',
+            '    getHcmlMapMode:function(){call("getHcmlMapMode");},',
+            '    addLocalMap:function(t,h){call("addLocalMap",t,h);},',
+            '    removeLocalMap:function(t){call("removeLocalMap",t);},',
+            '    getLocalMaps:function(){call("getLocalMaps");},',
+            '    showUI:function(){call("showUI");},',
+            '    message:function(t){call("message",t);}',
+            '  };',
+            '  function renderMaps(){',
+            '    var box=document.querySelector("[data-map-list]");',
+            '    if(!box)return;',
+            '    box.innerHTML="";',
+            '    MAPS.forEach(function(m){',
+            '      var row=document.createElement("div");',
+            '      row.style.cssText="display:flex;gap:6px;align-items:center;margin:3px 0";',
+            '      var label=document.createElement("span");',
+            '      label.textContent=m.tag+" → "+m.html;',
+            '      label.style.cssText="flex:1";',
+            '      var del=document.createElement("button");',
+            '      del.textContent="×";',
+            '      del.style.cssText="cursor:pointer;border:none;background:transparent;color:#e5534b;font-size:16px";',
+            '      del.onclick=function(){api.removeLocalMap(m.tag);};',
+            '      row.appendChild(label);row.appendChild(del);box.appendChild(row);',
+            '    });',
+            '  }',
+            '  document.addEventListener("DOMContentLoaded",renderMaps);',
+            '  if(document.readyState!=="loading")renderMaps();',
+            '})();',
+            '</script>'
+        ].join('\n');
+        const src = [
+            '<!DOCTYPE html><html><head><meta charset="utf-8">',
+            '<style>html,body{margin:0;padding:8px;font-family:system-ui,sans-serif;font-size:13px}',
+            '#sr-ui-call-btn{display:none}</style>',
+            '</head><body>',
+            html || '',
+            bridge,
+            '</body></html>'
+        ].join('');
         return (
             <iframe
-                className="sr-code-preview-frame"
-                title="code-preview"
-                sandbox=""
+                key={'ui-' + (ext || '') + '-' + (keySuffix || '') + '-' + this.state.pluginUiKey}
+                className={frameClass || 'sr-code-preview-frame'}
+                title={'ui-frame-' + (ext || 'code')}
+                sandbox="allow-scripts allow-forms allow-popups"
                 srcDoc={src}
             />
         );
+    }
+
+    renderCodePreview () {
+        return this.renderUiFrame(this.state.configCodeUiHtml || '', this.state.configCodeExt, 'code', 'sr-code-preview-frame');
     }
 
     // 全部应用：把上栏按钮 JSON、界面 H5、自定义代码块一次性写回当前扩展名配置。
@@ -4270,6 +4575,8 @@ class SuperRefactorModalContainer extends React.Component {
         try { localStorage.removeItem(SR_CONFIG_KEY); } catch (e) { /* ignore */ }
         this.setState({
             srConfig: srDefaultConfig(),
+            srUiState: {},
+            pluginUiKey: this.state.pluginUiKey + 1,
             cssPresetApplied: false,
             pluginPageExt: '',
             settingsQuery: '',
@@ -4561,6 +4868,16 @@ class SuperRefactorModalContainer extends React.Component {
             case 'run':
                 this.fractchRun();
                 break;
+            // 真代码按钮：执行按钮里写的 JS（注入受控 api）
+            case 'code':
+                this.runActionCode(button.code || '', ext);
+                break;
+            case 'clear':
+                this.setEditorContentByApi('');
+                break;
+            case 'copy':
+                this.copyEditorContentByApi();
+                break;
             case 'insert':
             default: {
                 let text = payload;
@@ -4578,6 +4895,13 @@ class SuperRefactorModalContainer extends React.Component {
                 break;
             }
         }
+    }
+
+    // 下拉式按钮：选中一个 option 后执行其 value 里的代码
+    handlePluginDropdownAction (event, button, ext) {
+        const code = event && event.target ? event.target.value : '';
+        if (code) this.runActionCode(code, ext);
+        if (event && event.target) event.target.value = '';
     }
 
     renderSettingRadio (name, label, checked, onSelect) {
@@ -4987,13 +5311,19 @@ class SuperRefactorModalContainer extends React.Component {
                     {this.renderCodePreview()}
                 </div>
 
-                <div className="sr-set-actions">
+                <div className="sr-set-actions sr-code-apply-sticky">
                     <button className="sr-set-btn primary" onClick={this.applyConfigCode}>
                         {this.t(messages.codeApplyAll)}
                     </button>
                     <button className="sr-set-btn" onClick={this.reloadConfigCode}>
                         {this.t(messages.codeReload)}
                     </button>
+                    {configCodeFlash === 'applied' && (
+                        <span className="sr-apply-flash success">{this.t(messages.codeApplied)}</span>
+                    )}
+                    {configCodeFlash === 'invalid' && (
+                        <span className="sr-apply-flash error">{this.t(messages.codeInvalid)}</span>
+                    )}
                 </div>
                 {configCodeFlash === 'applied' && (
                     <div className="sr-set-hint success">{this.t(messages.codeApplied)}</div>
@@ -5041,6 +5371,14 @@ class SuperRefactorModalContainer extends React.Component {
                                 {this.t(messages.pluginGoEditUi)}
                             </button>
                         </div>
+                        {/* 第十六轮：直接渲染该扩展名编写的界面代码，按钮可通过 api 操作编辑器 */}
+                        {pluginExtObj.uiHtml && pluginExtObj.uiHtml.trim() ? (
+                            <div className="sr-plugin-ui-frame-wrap">
+                                <div className="sr-set-subtitle">{this.t(messages.codeUiFrameTitle)}</div>
+                                <div className="sr-set-hint">{this.t(messages.codeUiFrameHint)}</div>
+                                {this.renderUiFrame(pluginExtObj.uiHtml, pluginExtObj.ext, 'plugin', 'sr-plugin-ui-frame')}
+                            </div>
+                        ) : null}
                         {(!pluginExtObj.editorButtons || pluginExtObj.editorButtons.length === 0) &&
                          (!pluginExtObj.pluginItems || pluginExtObj.pluginItems.length === 0) ? (
                             <div className="sr-plugin-empty">
@@ -6435,12 +6773,20 @@ class SuperRefactorModalContainer extends React.Component {
     render () {
         const {visible, theme, embedded} = this.props;
         const {files, currentFile, content, message, searchQuery, filteredFiles, viewMode, wordWrap,
-            fileViewMode, hcmlMapMode} = this.state;
+            fileViewMode} = this.state;
         const currentFileObj = files[currentFile];
         const currentFileName = currentFileObj ? currentFileObj.name : '';
         // 重命名后仍按原始路径判断是否可以应用
         const currentOriginalName = currentFileObj ? (currentFileObj.originalName || currentFileObj.name) : '';
         const currentFileType = currentFileObj ? currentFileObj.type : '';
+        // 第十六轮：当前扩展名的运行时 UI 状态（svg 渲染源 / hcml 映射库）
+        // 注意：必须放在 currentFileName / currentFileType 声明之后，避免暂时性死区。
+        const _uiExt = extOfFileName(currentFileName || '') || currentFileType || '';
+        const _ui = srGetUiState({uiState: this.state.srUiState}, _uiExt);
+        const hcmlMapMode = _ui.hcmlMapMode || this.state.hcmlMapMode || 'network';
+        const hcmlLocalMaps = _ui.hcmlLocalMaps || [];
+        const svgRenderSource = _ui.svgRenderSource || 'inline';
+        const svgRenderUrl = _ui.svgRenderUrl || '';
         // 大文件使用纯文本编辑器，避免高亮/行号 DOM 过多导致卡顿
         const largeContent = typeof content === 'string' && content.length > LARGE_CONTENT_THRESHOLD;
 
@@ -6612,16 +6958,36 @@ class SuperRefactorModalContainer extends React.Component {
                                     {/* 由「文件 → 添加文件窗口」配置的编辑器顶部按钮 */}
                                     {currentExtObj && (currentExtObj.editorButtons || []).length > 0 && (
                                         <span className="sr-config-buttons">
-                                            {(currentExtObj.editorButtons || []).map(btn => (
-                                                <button
-                                                    key={btn.id}
-                                                    className="sr-set-btn sr-config-btn"
-                                                    title={btn.payload || ''}
-                                                    onClick={() => this.handlePluginButtonAction(btn, currentExtObj.ext)}
-                                                >
-                                                    {btn.label}
-                                                </button>
-                                            ))}
+                                            {(currentExtObj.editorButtons || []).map(btn => {
+                                                const btnLabel = btn.labelId ?
+                                                    this.t({id: btn.labelId, defaultMessage: btn.label || ''}) : btn.label;
+                                                if (btn.action === 'dropdown' && Array.isArray(btn.options)) {
+                                                    return (
+                                                        <select
+                                                            key={btn.id}
+                                                            className="sr-config-btn sr-config-dropdown"
+                                                            title={btnLabel}
+                                                            value=""
+                                                            onChange={e => this.handlePluginDropdownAction(e, btn, currentExtObj.ext)}
+                                                        >
+                                                            <option value="">{btnLabel} ▾</option>
+                                                            {btn.options.map((opt, oi) => (
+                                                                <option key={oi} value={opt.value}>{opt.label}</option>
+                                                            ))}
+                                                        </select>
+                                                    );
+                                                }
+                                                return (
+                                                    <button
+                                                        key={btn.id}
+                                                        className="sr-set-btn sr-config-btn"
+                                                        title={btn.code || btn.payload || ''}
+                                                        onClick={() => this.handlePluginButtonAction(btn, currentExtObj.ext)}
+                                                    >
+                                                        {btnLabel}
+                                                    </button>
+                                                );
+                                            })}
                                         </span>
                                     )}
                                     {/* 由插件配置生成的下拉按钮：点击打开参数窗口，传参后写入配置 */}
@@ -6857,7 +7223,21 @@ class SuperRefactorModalContainer extends React.Component {
                                                     maxWidth: '100%',
                                                     maxHeight: '100%'
                                                 }}>
-                                                    <svg dangerouslySetInnerHTML={{ __html: content }} />
+                                                    {svgRenderSource === 'dataUrl' ? (
+                                                        <img
+                                                            alt="svg"
+                                                            style={{maxWidth: '100%', maxHeight: '100%'}}
+                                                            src={'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(content)}
+                                                        />
+                                                    ) : svgRenderSource === 'url' ? (
+                                                        svgRenderUrl ? (
+                                                            <img alt="svg" style={{maxWidth: '100%', maxHeight: '100%'}} src={svgRenderUrl} />
+                                                        ) : (
+                                                            <svg dangerouslySetInnerHTML={{ __html: content }} />
+                                                        )
+                                                    ) : (
+                                                        <svg dangerouslySetInnerHTML={{ __html: content }} />
+                                                    )}
                                                 </div>
                                             ) : (
                                                 <div style={{color: 'var(--sr-muted)'}}>{this.t(messages.svgPreviewError)}</div>
@@ -6883,6 +7263,7 @@ class SuperRefactorModalContainer extends React.Component {
                                         source={content}
                                         colors={colors}
                                         mapMode={hcmlMapMode}
+                                        localMaps={hcmlLocalMaps}
                                     />
                                 ) : (
                                     <HtmlPreview source={content} colors={colors} />
