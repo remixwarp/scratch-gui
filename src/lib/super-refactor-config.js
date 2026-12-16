@@ -24,7 +24,7 @@
 const CONFIG_KEY = 'mw-super-refactor-config';
 
 // 默认内置按钮 / 界面代码的版本。升级时据此把新版默认项回填到旧配置里（只回填空字段，不覆盖用户改动）。
-const DEFAULTS_VERSION = 2;
+const DEFAULTS_VERSION = 3;
 
 // 图标：kind = default | emoji | url
 const iconDefault = () => ({kind: 'default', value: ''});
@@ -95,8 +95,7 @@ const DEFAULT_EXTENSIONS = [
         defaultName: 'image',
         defaultContent: '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100">\n  <rect x="10" y="10" width="80" height="80" fill="var(--looks-secondary, #4d97ff)"/>\n</svg>\n',
         editorButtons: [
-            {id: 'preview', label: '预览', labelId: 'mw.superRefactor.act.preview', action: 'code', code: 'api.setViewMode("preview");'},
-            {id: 'source', label: '渲染源', labelId: 'mw.superRefactor.act.renderSource', action: 'code', code: 'api.showUI();'}
+            {id: 'preview', label: '预览', labelId: 'mw.superRefactor.act.preview', action: 'code', code: 'api.toggleViewMode();'}
         ],
         uiHtml: UI_HTML_SVG, pluginItems: []
     },
@@ -118,8 +117,7 @@ const DEFAULT_EXTENSIONS = [
         enabled: true, icon: {kind: 'default', value: ''},
         defaultName: 'readme', defaultContent: '# 标题\n\n在这里编写文档。\n',
         editorButtons: [
-            {id: 'preview', label: '预览', labelId: 'mw.superRefactor.act.preview', action: 'code', code: 'api.setViewMode("preview");'},
-            {id: 'code', label: '代码', labelId: 'mw.superRefactor.act.code', action: 'code', code: 'api.setViewMode("code");'}
+            {id: 'preview', label: '预览', labelId: 'mw.superRefactor.act.preview', action: 'code', code: 'api.toggleViewMode();'}
         ],
         uiHtml: UI_HTML_GENERIC, pluginItems: []
     },
@@ -129,7 +127,7 @@ const DEFAULT_EXTENSIONS = [
         enabled: true, icon: {kind: 'default', value: ''},
         defaultName: 'flow', defaultContent: '',
         editorButtons: [
-            {id: 'preview', label: '预览', labelId: 'mw.superRefactor.act.preview', action: 'code', code: 'api.setViewMode("preview");'}
+            {id: 'preview', label: '预览', labelId: 'mw.superRefactor.act.preview', action: 'code', code: 'api.toggleViewMode();'}
         ],
         uiHtml: UI_HTML_GENERIC, pluginItems: []
     },
@@ -161,8 +159,7 @@ const DEFAULT_EXTENSIONS = [
         defaultName: 'index',
         defaultContent: '<!DOCTYPE html>\n<html lang="zh-CN">\n<head><meta charset="UTF-8"><title>新网页</title></head>\n<body><h1>你好，世界！</h1></body>\n</html>\n',
         editorButtons: [
-            {id: 'preview', label: '预览', labelId: 'mw.superRefactor.act.preview', action: 'code', code: 'api.setViewMode("preview");'},
-            {id: 'code', label: '代码', labelId: 'mw.superRefactor.act.code', action: 'code', code: 'api.setViewMode("code");'}
+            {id: 'preview', label: '预览', labelId: 'mw.superRefactor.act.preview', action: 'code', code: 'api.toggleViewMode();'}
         ],
         uiHtml: UI_HTML_GENERIC, pluginItems: []
     },
@@ -173,8 +170,7 @@ const DEFAULT_EXTENSIONS = [
         defaultName: 'index',
         defaultContent: '<超文本标记语言文档>\n  <头部><标题>新网页</标题></头部>\n  <主体><一级标题>你好，世界！</一级标题></主体>\n</超文本标记语言文档>\n',
         editorButtons: [
-            {id: 'preview', label: '预览', labelId: 'mw.superRefactor.act.preview', action: 'code', code: 'api.setViewMode("preview");'},
-            {id: 'maps', label: '映射库', labelId: 'mw.superRefactor.act.mapLib', action: 'code', code: 'api.showUI();'}
+            {id: 'preview', label: '预览', labelId: 'mw.superRefactor.act.preview', action: 'code', code: 'api.toggleViewMode();'}
         ],
         uiHtml: UI_HTML_HCML, pluginItems: []
     }
@@ -393,7 +389,9 @@ const normalizeConfig = (raw) => {
             // 不覆盖用户已编辑的内容（用 _uiVersion 标记回填版本）。
             const builtIn = DEFAULT_EXTENSIONS.find(d => d.ext === merged.ext);
             if (builtIn && (raw._uiVersion || 0) < DEFAULTS_VERSION) {
-                if ((!merged.editorButtons || merged.editorButtons.length === 0) && builtIn.editorButtons) {
+                // 默认扩展名的按钮完全由默认代码定义；升级时整体替换，确保 api 按钮真实可用、
+                // 且每个默认扩展名只有它本来的那一个按钮（如 HTML 仅「预览」）。
+                if (builtIn.editorButtons) {
                     merged.editorButtons = clone(builtIn.editorButtons);
                 }
                 if ((!merged.uiHtml || !merged.uiHtml.trim()) && builtIn.uiHtml) {

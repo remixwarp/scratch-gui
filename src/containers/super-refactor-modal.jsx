@@ -2231,11 +2231,13 @@ class SuperRefactorModalContainer extends React.Component {
     }
 
     // 点击下拉菜单之外的区域时收起自定义下拉（插件菜单），解决“点开收不回”。
+    // 修复：原先只判断“点在 modal 外部”，导致点 modal 内部的 tab / 文字时下拉不收起，
+    // 且展开的菜单（z-index:30）会遮挡下面的 tab。改为点在任何下拉容器之外都收起。
     handleDocMouseDown (e) {
         if (!this.state.pluginMenuOpenExt) return;
-        const root = this.modalRootRef && this.modalRootRef.current;
-        if (!root || (e.target && root.contains(e.target))) return;
-        // 点在窗口系统其它地方：收起
+        const t = e && e.target;
+        // 点击发生在插件下拉容器内部（触发器或菜单项）时交由各自 onClick 处理，不在此收起
+        if (t && typeof t.closest === 'function' && t.closest('.sr-plugin-menu-wrap')) return;
         this.setState({pluginMenuOpenExt: ''});
     }
 
@@ -4878,6 +4880,10 @@ class SuperRefactorModalContainer extends React.Component {
             case 'copy':
                 this.copyEditorContentByApi();
                 break;
+            case 'format':
+                // 兼容旧配置里的老式 action:'format' 按钮，走真实 api 格式化
+                this.formatEditorContentByApi();
+                break;
             case 'insert':
             default: {
                 let text = payload;
@@ -5364,76 +5370,18 @@ class SuperRefactorModalContainer extends React.Component {
                     ))}
                 </div>
                 {pluginExtObj ? (
-                    <div className="sr-plugin-body">
-                        <div className="sr-set-section-title">.{pluginExtObj.ext}</div>
-                        <div className="sr-set-actions">
-                            <button className="sr-set-btn" onClick={() => this.gotoAddFileForExt(pluginExtObj.ext)}>
-                                {this.t(messages.pluginGoEditUi)}
-                            </button>
-                        </div>
-                        {/* 第十六轮：直接渲染该扩展名编写的界面代码，按钮可通过 api 操作编辑器 */}
+                    <div className="sr-plugin-body sr-plugin-ui-solo">
+                        {/* 该扩展名的独立界面：完全等于「文件 > 配置代码 > 插件界面」里配置的 H5 代码，
+                            原样搬到这里、所见即所得，不掺杂按钮预览 / 参数卡片等其它内容。 */}
                         {pluginExtObj.uiHtml && pluginExtObj.uiHtml.trim() ? (
-                            <div className="sr-plugin-ui-frame-wrap">
-                                <div className="sr-set-subtitle">{this.t(messages.codeUiFrameTitle)}</div>
-                                <div className="sr-set-hint">{this.t(messages.codeUiFrameHint)}</div>
-                                {this.renderUiFrame(pluginExtObj.uiHtml, pluginExtObj.ext, 'plugin', 'sr-plugin-ui-frame')}
-                            </div>
-                        ) : null}
-                        {(!pluginExtObj.editorButtons || pluginExtObj.editorButtons.length === 0) &&
-                         (!pluginExtObj.pluginItems || pluginExtObj.pluginItems.length === 0) ? (
+                            this.renderUiFrame(pluginExtObj.uiHtml, pluginExtObj.ext, 'plugin', 'sr-plugin-ui-frame')
+                        ) : (
                             <div className="sr-plugin-empty">
                                 <p>{this.t(messages.pluginsNoCode)}</p>
                                 <button className="sr-set-btn primary" onClick={() => this.gotoAddFileForExt(pluginExtObj.ext)}>
                                     {this.t(messages.pluginsNoCodeGoto)}
                                 </button>
                             </div>
-                        ) : (
-                            <React.Fragment>
-                                <div className="sr-set-subtitle">{this.t(messages.pluginsParams)}</div>
-                                {(pluginExtObj.pluginItems || []).map(item => (
-                                    <div className="sr-plugin-params-card" key={item.id}>
-                                        <div className="sr-plugin-item-head">
-                                            <strong>{item.label}</strong>
-                                            <button className="sr-set-btn" onClick={() => this.openPluginParamWindow(pluginExtObj.ext, item)}>
-                                                {this.t(messages.pluginMenuLabel)}
-                                            </button>
-                                        </div>
-                                        {(item.params || []).length === 0 ? (
-                                            <div className="sr-set-hint">{this.t(messages.pluginsParamEmpty)}</div>
-                                        ) : (
-                                            (item.params || []).map(param => {
-                                                const storeKey = `${pluginExtObj.ext}:${item.id}:${param.key}`;
-                                                const value = (srConfig.pluginParams || {})[storeKey] !== undefined ?
-                                                    srConfig.pluginParams[storeKey] : param.default;
-                                                return (
-                                                    <label className="sr-field" key={param.key}>
-                                                        <span>{param.label || param.key}</span>
-                                                        {param.type === 'checkbox' ? (
-                                                            <input type="checkbox" checked={!!value}
-                                                                onChange={e => this.savePluginParamValue(pluginExtObj.ext, item.id, param.key, e.target.checked)} />
-                                                        ) : (
-                                                            <input value={value === undefined ? '' : value}
-                                                                onChange={e => this.savePluginParamValue(pluginExtObj.ext, item.id, param.key, e.target.value)} />
-                                                        )}
-                                                    </label>
-                                                );
-                                            })
-                                        )}
-                                    </div>
-                                ))}
-                                {this.state.pluginSavedFlash && (
-                                    <div className="sr-set-hint success">{this.t(messages.pluginsSaved)}</div>
-                                )}
-                                <div className="sr-set-actions">
-                                    <button className="sr-set-btn primary" onClick={() => {
-                                        srSaveConfig(srConfig);
-                                        this.setState({pluginSavedFlash: true});
-                                        setTimeout(() => this.setState({pluginSavedFlash: false}), 1500);
-                                    }}>
-                                        {this.t(messages.pluginsSave)}
-                                    </button>
-                                </div>
-                            </React.Fragment>
                         )}
                     </div>
                 ) : (
@@ -6836,8 +6784,8 @@ class SuperRefactorModalContainer extends React.Component {
         // 当前文件扩展名对应的可配置对象（编辑器顶部按钮 / 插件下拉按钮来源）
         const currentExtName = extOfFileName(currentFileName) || currentFileType || '';
         const currentExtObj = srFindExtension(this.state.srConfig, currentExtName);
-        // 是否显示「代码 / 预览」切换按钮（.rfd 有自己的三模式按钮，.fractch 用代码模式面板）
-        const showToggleButton = !!previewKind && !isRfd && !isFractch;
+        // 「代码 / 预览」切换按钮已改为纯配置驱动：由上栏按钮配置代码里那一个
+        // 预览按钮（code: api.toggleViewMode()）提供，不再硬编码，避免重复按钮。
 
         // 内嵌模式：直接铺满「代码」tab 面板，不再套浮动自由窗口引擎。
         // 浮动模式（visible 由 modal state 控制）保留给菜单/快捷键入口。
@@ -7060,15 +7008,11 @@ class SuperRefactorModalContainer extends React.Component {
                                                 </button>
                                             ))}
                                         </div>
-                                    ) : showToggleButton && (
-                                        <button
-                                            onClick={this.toggleViewMode}
-                                            className={'sr-seg-btn' + (viewMode === 'code' ? ' active' : '')}
-                                        >
-                                            {viewMode === 'preview' ?
-                                                this.t(messages.showCode) : this.t(messages.showPreview)}
-                                        </button>
-                                    )}
+                                    ) : null}
+                                    {/* 预览切换按钮不再硬编码：「代码即按钮」，完全由上栏按钮配置代码驱动。
+                                        默认扩展名的 editorButtons 里那一个预览按钮
+                                        （code: api.toggleViewMode()）就是唯一的预览入口；
+                                        删掉该段代码按钮即消失，重复写一遍即出现两个。 */}
                                 </div>
                             </div>
                             

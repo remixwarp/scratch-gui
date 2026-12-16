@@ -1375,6 +1375,22 @@
     border-radius: 8px;
     background: var(--sr-input, #fff);
 }
+/* 第十七轮：每个扩展名 tab 进去就是该扩展名界面代码的「独立界面」，所见即所得 */
+:global(.super-refactor-modal .sr-plugin-ui-solo){
+    padding: 0;
+    border: none;
+    background: transparent;
+}
+:global(.super-refactor-modal .sr-plugin-ui-solo .sr-plugin-ui-frame){
+    min-height: 360px;
+    margin-top: 0;
+    background: var(--sr-surface);
+}
+/* 点击下拉框外部即收起：确保菜单不会盖住 / 卡在下面的 tab 上 */
+:global(.super-refactor-modal .sr-plugin-menu-wrap){
+    position: relative;
+    display: inline-flex;
+}
 
 /* 全部应用按钮条：在配置内容区底部浮动固定，不再沉在最下方 */
 :global(.super-refactor-modal .sr-code-apply-sticky){
