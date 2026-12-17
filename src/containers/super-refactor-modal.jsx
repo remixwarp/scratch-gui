@@ -1970,6 +1970,7 @@ class SuperRefactorModalContainer extends React.Component {
             'setEditorVersion',
             'setEditorOption',
             'resetEditorOptions',
+            'setWordWrapFromApi',
             'toggleFolder',
             'openCreateMenu',
             'closeCreateMenu',
@@ -2051,7 +2052,6 @@ class SuperRefactorModalContainer extends React.Component {
             'savePluginParamWindow',
             'handlePluginButtonAction',
             'injectCustomCss',
-            'handleDocMouseDown',
             // 第十三轮：纯代码配置模式
             'openCodeConfig',
             'setCodeConfigExt',
@@ -2096,7 +2096,7 @@ class SuperRefactorModalContainer extends React.Component {
             viewMode: 'code', // code or preview for SVG
             // HCML 预览使用的映射表：network = 网络转换服务 / local = 内置本地映射表
             hcmlMapMode: 'network',
-            wordWrap: true, // 自动换行
+            wordWrap: savedSettings.wordWrap !== false, // 自动换行（可由参数面板改动并持久化）
             // 文件面板显示方式：tree = 新版树状结构，list = 旧版平铺列表
             fileViewMode: savedSettings.fileViewMode === 'list' ? 'list' : 'tree',
             // 编辑器版本：新版 Monaco / 旧版内置编辑器（默认新版）
@@ -2143,7 +2143,6 @@ class SuperRefactorModalContainer extends React.Component {
             iconUploadPreview: null,  // {kind, value} 待确认
             cssPresetApplied: false,
             pluginParamWindow: null,  // {ext, itemId, draft:{}}
-            pluginMenuOpenExt: '',    // 当前展开的插件下拉所属扩展名
             pluginSavedFlash: false,
             // ---- 第十三轮：纯代码配置模式 ----
             configCodeExt: '',        // 代码配置当前选中的扩展名
@@ -2175,7 +2174,6 @@ class SuperRefactorModalContainer extends React.Component {
         this.injectCustomCss();
         window.addEventListener('resize', this.handleWindowResize);
         window.addEventListener('message', this.handleMonacoMessage);
-        document.addEventListener('mousedown', this.handleDocMouseDown);
     }
 
     componentDidUpdate (prevProps) {
@@ -2225,20 +2223,8 @@ class SuperRefactorModalContainer extends React.Component {
     componentWillUnmount () {
         window.removeEventListener('resize', this.handleWindowResize);
         window.removeEventListener('message', this.handleMonacoMessage);
-        document.removeEventListener('mousedown', this.handleDocMouseDown);
         clearTimeout(this._codeFlashTimer);
         clearTimeout(this._resetArmTimer);
-    }
-
-    // 点击下拉菜单之外的区域时收起自定义下拉（插件菜单），解决“点开收不回”。
-    // 修复：原先只判断“点在 modal 外部”，导致点 modal 内部的 tab / 文字时下拉不收起，
-    // 且展开的菜单（z-index:30）会遮挡下面的 tab。改为点在任何下拉容器之外都收起。
-    handleDocMouseDown (e) {
-        if (!this.state.pluginMenuOpenExt) return;
-        const t = e && e.target;
-        // 点击发生在插件下拉容器内部（触发器或菜单项）时交由各自 onClick 处理，不在此收起
-        if (t && typeof t.closest === 'function' && t.closest('.sr-plugin-menu-wrap')) return;
-        this.setState({pluginMenuOpenExt: ''});
     }
 
     handleWindowResize () {
@@ -3217,7 +3203,8 @@ class SuperRefactorModalContainer extends React.Component {
             localStorage.setItem(SUPER_REFACTOR_SETTINGS_KEY, JSON.stringify({
                 fileViewMode: this.state.fileViewMode,
                 useMonacoEditor: this.state.useMonacoEditor,
-                editorOptions: this.state.editorOptions
+                editorOptions: this.state.editorOptions,
+                wordWrap: this.state.wordWrap
             }));
         } catch (e) {
             // 隐私模式下 localStorage 可能不可用，忽略即可
@@ -3240,6 +3227,15 @@ class SuperRefactorModalContainer extends React.Component {
 
     resetEditorOptions () {
         this.setState({editorOptions: Object.assign({}, DEFAULT_EDITOR_OPTIONS)}, () => {
+            this.saveSettings();
+            this.sendMonacoOptions();
+        });
+    }
+
+    // 供界面参数面板（api.setWordWrap）调用：即时作用于编辑器并持久化。
+    setWordWrapFromApi (wordWrap) {
+        if (this.state.wordWrap === !!wordWrap) return;
+        this.setState({wordWrap: !!wordWrap}, () => {
             this.saveSettings();
             this.sendMonacoOptions();
         });
@@ -3448,6 +3444,18 @@ class SuperRefactorModalContainer extends React.Component {
                 self.updateUiState(key(), {hcmlLocalMaps: (ui().hcmlLocalMaps || []).filter(m => m.tag !== t)});
             },
             getLocalMaps: () => (ui().hcmlLocalMaps || []).slice(),
+            // 针对「当前文件编辑器」的参数改动：作用于 this.state.editorOptions / wordWrap
+            getEditorOption: key => {
+                if (key === 'wordWrap') return !!self.state.wordWrap;
+                return self.state.editorOptions[key];
+            },
+            getEditorOptions: () => Object.assign({}, self.state.editorOptions, {wordWrap: !!self.state.wordWrap}),
+            setEditorOption: (key, value) => {
+                if (key === 'wordWrap') { self.setWordWrapFromApi(!!value); return; }
+                self.setEditorOption(key, value);
+            },
+            resetEditorOptions: () => self.resetEditorOptions(),
+            setWordWrap: value => self.setWordWrapFromApi(!!value),
             // 打开设置里的界面代码框（跳到文件 > 配置代码 对应扩展名）
             showUI: () => self.setState({
                 settingsVisible: true, settingsGroup: 'files', settingsPage: 'code',
@@ -4413,11 +4421,14 @@ class SuperRefactorModalContainer extends React.Component {
     renderUiFrame (html, ext, keySuffix, frameClass) {
         const state = srGetUiState({uiState: this.state.srUiState}, ext || '');
         const maps = JSON.stringify(state.hcmlLocalMaps || []);
+        // 当前编辑器参数快照：注入 iframe，供“针对本文件的编辑器参数”面板回填控件当前值。
+        const optsSnapshot = JSON.stringify(Object.assign({}, this.state.editorOptions, {wordWrap: !!this.state.wordWrap}, state));
         const bridge = [
             '<script>',
             '(function(){',
             '  var EXT=' + JSON.stringify(ext || '') + ';',
             '  var MAPS=' + maps + ';',
+            '  var OPTS=' + optsSnapshot + ';',
             '  function call(n){var a=Array.prototype.slice.call(arguments,1);parent.postMessage({type:"sr-ui-call",ext:EXT,name:n,args:a},"*");}',
             '  window.api={',
             '    setViewMode:function(m){call("setViewMode",m);},',
@@ -4437,7 +4448,12 @@ class SuperRefactorModalContainer extends React.Component {
             '    removeLocalMap:function(t){call("removeLocalMap",t);},',
             '    getLocalMaps:function(){call("getLocalMaps");},',
             '    showUI:function(){call("showUI");},',
-            '    message:function(t){call("message",t);}',
+            '    message:function(t){call("message",t);},',
+            '    getEditorOptions:function(){return OPTS;},',
+            '    getEditorOption:function(k){return OPTS[k];},',
+            '    setEditorOption:function(k,v){call("setEditorOption",k,v);OPTS[k]=v;},',
+            '    resetEditorOptions:function(){call("resetEditorOptions");},',
+            '    setWordWrap:function(v){call("setWordWrap",v);OPTS.wordWrap=!!v;}',
             '  };',
             '  function renderMaps(){',
             '    var box=document.querySelector("[data-map-list]");',
@@ -4456,8 +4472,16 @@ class SuperRefactorModalContainer extends React.Component {
             '      row.appendChild(label);row.appendChild(del);box.appendChild(row);',
             '    });',
             '  }',
-            '  document.addEventListener("DOMContentLoaded",renderMaps);',
-            '  if(document.readyState!=="loading")renderMaps();',
+            '  function applyOpts(){',
+            '    var els=document.querySelectorAll("[data-opt]");',
+            '    for(var i=0;i<els.length;i++){var el=els[i],k=el.getAttribute("data-opt");',
+            '      if(!(k in OPTS)||OPTS[k]===undefined)continue;',
+            '      if(el.type==="checkbox"){el.checked=!!OPTS[k];}',
+            '      else{el.value=String(OPTS[k]);}',
+            '    }',
+            '  }',
+            '  document.addEventListener("DOMContentLoaded",function(){renderMaps();applyOpts();});',
+            '  if(document.readyState!=="loading"){renderMaps();applyOpts();}',
             '})();',
             '</script>'
         ].join('\n');
@@ -6938,27 +6962,21 @@ class SuperRefactorModalContainer extends React.Component {
                                             })}
                                         </span>
                                     )}
-                                    {/* 由插件配置生成的下拉按钮：点击打开参数窗口，传参后写入配置 */}
+                                    {/* 由插件配置生成的下拉：原生 select，点选后浏览器自动收起，不遮挡下方 tab */}
                                     {currentExtObj && (currentExtObj.pluginItems || []).length > 0 && (
-                                        <span className="sr-plugin-menu-wrap">
-                                            <button className="sr-set-btn sr-config-btn sr-plugin-menu-trigger"
-                                                onClick={() => this.setState(prev => ({pluginMenuOpenExt: prev.pluginMenuOpenExt === currentExtObj.ext ? '' : currentExtObj.ext}))}>
-                                                {this.t(messages.pluginMenuLabel)} ▾
-                                            </button>
-                                            {this.state.pluginMenuOpenExt === currentExtObj.ext && (
-                                                <span className="sr-plugin-menu">
-                                                    {(currentExtObj.pluginItems || []).map(item => (
-                                                        <button key={item.id} className="sr-plugin-menu-item"
-                                                            onClick={() => {
-                                                                this.openPluginParamWindow(currentExtObj.ext, item);
-                                                                this.setState({pluginMenuOpenExt: ''});
-                                                            }}>
-                                                            {item.label}
-                                                        </button>
-                                                    ))}
-                                                </span>
-                                            )}
-                                        </span>
+                                        <select
+                                            className="sr-config-btn sr-config-dropdown sr-plugin-menu-select"
+                                            value=""
+                                            title={this.t(messages.pluginMenuLabel)}
+                                            onChange={e => {
+                                                const item = (currentExtObj.pluginItems || []).find(it => it.id === e.target.value);
+                                                if (item) this.openPluginParamWindow(currentExtObj.ext, item);
+                                            }}>
+                                            <option value="">{this.t(messages.pluginMenuLabel)} ▾</option>
+                                            {(currentExtObj.pluginItems || []).map(item => (
+                                                <option key={item.id} value={item.id}>{item.label}</option>
+                                            ))}
+                                        </select>
                                     )}
                                     {currentFileObj && (
                                         <span className="sr-type-chip">

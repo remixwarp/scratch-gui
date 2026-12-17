@@ -1362,6 +1362,11 @@
     font-size: 12px;
     cursor: pointer;
 }
+/* 第十八轮：插件菜单下拉改为原生 select，参数面板紧凑显示、不遮挡下方 tab */
+:global(.super-refactor-modal .sr-plugin-menu-select){
+    max-width: 168px;
+    vertical-align: middle;
+}
 
 /* 插件面板里的界面代码 iframe */
 :global(.super-refactor-modal .sr-plugin-ui-frame-wrap){

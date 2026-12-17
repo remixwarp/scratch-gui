@@ -24,7 +24,7 @@
 const CONFIG_KEY = 'mw-super-refactor-config';
 
 // 默认内置按钮 / 界面代码的版本。升级时据此把新版默认项回填到旧配置里（只回填空字段，不覆盖用户改动）。
-const DEFAULTS_VERSION = 3;
+const DEFAULTS_VERSION = 4;
 
 // 图标：kind = default | emoji | url
 const iconDefault = () => ({kind: 'default', value: ''});
@@ -35,55 +35,51 @@ const UI_CARD = 'border:1px solid var(--sr-border,#ccc);border-radius:8px;paddin
 const UI_BTN = 'border:1px solid var(--sr-border,#bbb);border-radius:6px;padding:4px 10px;margin:2px;cursor:pointer;background:var(--sr-accent,#4d97ff);color:#fff';
 const UI_INPUT = 'border:1px solid var(--sr-border,#bbb);border-radius:6px;padding:4px 8px;margin:2px;background:var(--sr-input,transparent);color:inherit';
 
+// UI 控件样式：参数面板一律用原生 select / input，改动即时作用于当前文件编辑器。
+const UI_SEL = 'border:1px solid var(--sr-border,#bbb);border-radius:6px;padding:3px 8px;margin-left:6px;background:var(--sr-input,transparent);color:inherit';
+const UI_ROW = 'display:flex;align-items:center;justify-content:space-between;gap:8px;margin:5px 0';
+
+// 针对「当前文件编辑器」的参数面板：这些下拉直接调用宿主的编辑器 api，
+// data-opt 用于打开时回填当前值（由 renderUiFrame 的 bridge 注入 OPTS）。
+const UI_EDITOR_PARAM_PANEL = [
+    `<div style="${UI_CARD}">`,
+    '<div style="font-weight:700;margin-bottom:6px">本文件编辑器参数</div>',
+    `<label style="${UI_ROW}"><span>字号</span><select data-opt="fontSize" style="${UI_SEL}" onchange="api.setEditorOption('fontSize', Number(this.value))"><option value="12">12</option><option value="13">13</option><option value="14">14</option><option value="16">16</option><option value="18">18</option><option value="20">20</option></select></label>`,
+    `<label style="${UI_ROW}"><span>Tab 宽度</span><select data-opt="tabSize" style="${UI_SEL}" onchange="api.setEditorOption('tabSize', Number(this.value))"><option value="2">2</option><option value="4">4</option><option value="8">8</option></select></label>`,
+    `<label style="${UI_ROW}"><span>自动换行</span><select data-opt="wordWrap" style="${UI_SEL}" onchange="api.setWordWrap(this.value==='true')"><option value="true">开</option><option value="false">关</option></select></label>`,
+    `<label style="${UI_ROW}"><span>行号</span><select data-opt="lineNumbers" style="${UI_SEL}" onchange="api.setEditorOption('lineNumbers', this.value==='true')"><option value="true">开</option><option value="false">关</option></select></label>`,
+    `<label style="${UI_ROW}"><span>小地图</span><select data-opt="minimap" style="${UI_SEL}" onchange="api.setEditorOption('minimap', this.value==='true')"><option value="true">开</option><option value="false">关</option></select></label>`,
+    `<label style="${UI_ROW}"><span>空白字符</span><select data-opt="renderWhitespace" style="${UI_SEL}" onchange="api.setEditorOption('renderWhitespace', this.value)"><option value="none">不显示</option><option value="selection">选中时</option><option value="all">全部</option></select></label>`,
+    `<div style="margin-top:8px"><button style="${UI_BTN}" onclick="api.resetEditorOptions()">恢复默认参数</button></div>`,
+    '</div>'
+].join('');
+
+// SVG 文件专属：渲染源切换（参数） + 通用编辑器参数。
 const UI_HTML_SVG = [
     `<div style="${UI_CARD}">`,
-    '<div style="font-weight:700;margin-bottom:6px">SVG · 渲染源</div>',
-    '<div>',
-    `<button style="${UI_BTN}" onclick="api.setSvgRenderSource('inline')">内联 SVG</button>`,
-    `<button style="${UI_BTN}" onclick="api.setSvgRenderSource('dataUrl')">Data URL</button>`,
-    `<button style="${UI_BTN}" onclick="api.setSvgRenderSource('url')">图片 URL</button>`,
-    `<button style="${UI_BTN}" onclick="api.setViewMode('preview')">显示预览</button>`,
+    '<div style="font-weight:700;margin-bottom:6px">本文件 · SVG 渲染源</div>',
+    `<label style="${UI_ROW}"><span>渲染方式</span><select data-opt="svgRenderSource" style="${UI_SEL}" onchange="api.setSvgRenderSource(this.value, document.getElementById('svgUrl').value)"><option value="inline">内联 SVG</option><option value="dataUrl">Data URL</option><option value="url">图片 URL</option></select></label>`,
+    `<div style="margin-top:6px"><input id="svgUrl" data-opt="svgRenderUrl" style="${UI_INPUT};width:100%;box-sizing:border-box" placeholder="图片 URL（渲染方式为图片 URL 时填写）" /></div>`,
     '</div>',
-    '<div style="margin-top:8px">',
-    `<input id="svgUrl" style="${UI_INPUT};flex:1;min-width:140px" placeholder="https://…/pic.svg" />`,
-    `<button style="${UI_BTN}" onclick="api.setSvgRenderSource('url', document.getElementById('svgUrl').value)">应用 URL</button>`,
-    '</div>',
-    '<div style="opacity:.7;font-size:12px;margin-top:6px">切换渲染源后点「显示预览」即可在代码编辑器原位渲染。</div>',
-    '</div>'
+    UI_EDITOR_PARAM_PANEL
 ].join('');
 
+// HCML 文件专属：映射库模式 + 本地映射 + 通用编辑器参数。
 const UI_HTML_HCML = [
     `<div style="${UI_CARD}">`,
-    '<div style="font-weight:700;margin-bottom:6px">HCML · 映射库</div>',
-    '<div>',
-    `<button style="${UI_BTN}" onclick="api.setHcmlMapMode('local')">本地映射库</button>`,
-    `<button style="${UI_BTN}" onclick="api.setHcmlMapMode('network')">云端映射库</button>`,
-    `<button style="${UI_BTN}" onclick="api.setViewMode('preview')">显示预览</button>`,
-    '</div>',
+    '<div style="font-weight:700;margin-bottom:6px">本文件 · HCML 映射库</div>',
+    `<label style="${UI_ROW}"><span>映射库</span><select data-opt="hcmlMapMode" style="${UI_SEL}" onchange="api.setHcmlMapMode(this.value)"><option value="network">云端映射库</option><option value="local">本地映射库</option></select></label>`,
     '<div style="font-weight:700;margin-top:10px">自定义本地映射</div>',
-    '<div style="margin-top:6px">',
-    `<input id="hcTag" style="${UI_INPUT}" placeholder="中文标签，如 按钮" />`,
-    `<input id="hcHtml" style="${UI_INPUT}" placeholder="HTML 标签，如 button" />`,
-    `<button style="${UI_BTN}" onclick="api.addLocalMap(document.getElementById('hcTag').value, document.getElementById('hcHtml').value)">添加映射</button>`,
-    '</div>',
+    `<div style="margin-top:6px"><input id="hcTag" style="${UI_INPUT}" placeholder="中文标签，如 按钮" /><input id="hcHtml" style="${UI_INPUT}" placeholder="HTML 标签，如 button" /><button style="${UI_BTN}" onclick="api.addLocalMap(document.getElementById('hcTag').value, document.getElementById('hcHtml').value)">添加映射</button></div>`,
     '<div id="hcMaps" data-map-list style="margin-top:6px"></div>',
-    '<div style="opacity:.7;font-size:12px;margin-top:6px">本地映射只在「本地映射库」模式生效；可添加、删除任意多条。</div>',
-    '</div>'
+    '</div>',
+    UI_EDITOR_PARAM_PANEL
 ].join('');
 
-const UI_HTML_GENERIC = [
-    `<div style="${UI_CARD}">`,
-    '<div style="font-weight:700;margin-bottom:6px">编辑工具</div>',
-    '<div>',
-    `<button style="${UI_BTN}" onclick="api.setViewMode('preview')">显示预览</button>`,
-    `<button style="${UI_BTN}" onclick="api.setViewMode('code')">返回代码</button>`,
-    `<button style="${UI_BTN}" onclick="api.format()">格式化</button>`,
-    `<button style="${UI_BTN}" onclick="api.copy()">复制</button>`,
-    `<button style="${UI_BTN}" onclick="api.clearContent()">清空内容</button>`,
-    '</div>',
-    '<div style="opacity:.7;font-size:12px;margin-top:6px">这些按钮直接操作当前编辑器；界面代码可自由改写。</div>',
-    '</div>'
-].join('');
+// 其他扩展名：仅通用编辑器参数面板。
+const UI_HTML_GENERIC = UI_EDITOR_PARAM_PANEL;
+
+
 
 // 内置扩展名默认模板。labelId / descId 对应 super-refactor-modal.jsx 中的 message id。
 // editorButtons 现在是「真代码按钮」：action:'code' + code 是一段 JS，运行时注入受控 api 执行。
@@ -394,7 +390,9 @@ const normalizeConfig = (raw) => {
                 if (builtIn.editorButtons) {
                     merged.editorButtons = clone(builtIn.editorButtons);
                 }
-                if ((!merged.uiHtml || !merged.uiHtml.trim()) && builtIn.uiHtml) {
+                // 默认界面代码改为“针对本文件的编辑器参数面板”，随版本整体刷新，
+                // 让旧配置也能看到新版参数面板（用户自定义扩展名不受影响）。
+                if (builtIn.uiHtml) {
                     merged.uiHtml = builtIn.uiHtml;
                 }
             }
