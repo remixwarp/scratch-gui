@@ -1564,8 +1564,48 @@ const messages = defineMessages({
         id: 'mw.superRefactor.settings.code.actionFailed',
         defaultMessage: '按钮代码执行出错：{error}',
         description: 'Shown when a button code throws'
+    },
+    // ---- 第二十二轮：扩展名插件包（导入 / 导出） ----
+    importPluginPackage: {
+        id: 'mw.superRefactor.settings.code.importPluginPackage',
+        defaultMessage: '导入插件包',
+        description: 'Import an extension plugin package'
+    },
+    exportPluginPackage: {
+        id: 'mw.superRefactor.settings.code.exportPluginPackage',
+        defaultMessage: '导出插件包',
+        description: 'Export current extension as a plugin package'
+    },
+    pluginImportSuccess: {
+        id: 'mw.superRefactor.settings.code.pluginImportSuccess',
+        defaultMessage: '插件包已导入：.{ext}',
+        description: 'Plugin imported success hint'
+    },
+    pluginImportReplaced: {
+        id: 'mw.superRefactor.settings.code.pluginImportReplaced',
+        defaultMessage: '插件包已导入并覆盖原有扩展名：.{ext}',
+        description: 'Plugin imported and overwrote existing extension'
+    },
+    pluginImportInvalid: {
+        id: 'mw.superRefactor.settings.code.pluginImportInvalid',
+        defaultMessage: '插件包无效或格式不正确。',
+        description: 'Plugin package invalid hint'
+    },
+    pluginExportSuccess: {
+        id: 'mw.superRefactor.settings.code.pluginExportSuccess',
+        defaultMessage: '插件包已导出：.{ext}',
+        description: 'Plugin exported success hint'
+    },
+    pluginPackageHint: {
+        id: 'mw.superRefactor.settings.code.pluginPackageHint',
+        defaultMessage: '导入插件包会自动新增对应扩展名（含图标）；导出会把当前扩展名的页面代码、按钮代码、图标等全部打包成一个 zip 内的 json。',
+        description: 'Plugin package feature hint'
     }
 });
+
+// 第二十二轮：扩展名插件包文件格式标识
+const SR_PLUGIN_FORMAT = 'sr-ext-plugin';
+const SR_PLUGIN_VERSION = 1;
 
 // 与 RFD_LEGEND_ITEMS 的顺序一一对应
 const RFD_LEGEND_MESSAGE_KEYS = [
@@ -2118,7 +2158,11 @@ class SuperRefactorModalContainer extends React.Component {
             'setEditorContentByApi',
             'formatEditorContentByApi',
             'copyEditorContentByApi',
-            'renderUiFrame'
+            'renderUiFrame',
+            // 第二十二轮：扩展名插件包导入 / 导出
+            'exportPluginPackage',
+            'triggerPluginImport',
+            'handlePluginImportFile'
         ]);
 
         const savedSettings = loadSuperRefactorSettings();
@@ -2204,6 +2248,7 @@ class SuperRefactorModalContainer extends React.Component {
         this.monacoIframeRef = React.createRef();
         this.modalRootRef = React.createRef();
         this.importFileInputRef = React.createRef();
+        this.pluginImportInputRef = React.createRef();
         this._monacoReadySource = null;
     }
 
@@ -4773,6 +4818,154 @@ class SuperRefactorModalContainer extends React.Component {
         });
     }
 
+    // ---- 第二十二轮：扩展名插件包（导入 / 导出） ----
+    // 插件包 = 一个 zip，内含 plugin.json。plugin.json 完整保存某扩展名的所有信息：
+    // 扩展名本体字段 + 页面代码(uiHtml) + 按钮代码(editorButtons) + 插件项 + 自定义代码块
+    // + 图标(extensionIcons[ext]) + 运行时 UI 状态(uiState[ext])。导入时据此完整还原。
+
+    // 导出当前在「配置代码」里选中的扩展名为插件包。
+    // 用当前编辑区内容覆盖已保存配置，做到所见即所得（用户改了代码还没点全部应用也能导出）。
+    exportPluginPackage () {
+        const ext = this.state.configCodeExt;
+        const cfg = this.state.srConfig;
+        const obj = srFindExtension(cfg, ext);
+        if (!ext || !obj) {
+            this.setState({configCodeFlash: 'pluginImportInvalid'});
+            return;
+        }
+        const stash = this.stashCurrentCode();
+        const edited = stash[ext] || {};
+        const parsedButtons = typeof edited.code === 'string' ? this.parseToolbarCode(edited.code) : null;
+        const payload = {
+            format: SR_PLUGIN_FORMAT,
+            version: SR_PLUGIN_VERSION,
+            exportedAt: new Date().toISOString(),
+            // 扩展名本体 + 三类代码（页面 / 按钮 / 自定义）+ 插件项，全部带上
+            extension: Object.assign({}, obj, {
+                ext,
+                editorButtons: parsedButtons || obj.editorButtons || [],
+                uiHtml: typeof edited.uiHtml === 'string' ? edited.uiHtml : (obj.uiHtml || ''),
+                customCodes: Array.isArray(edited.customCodes) ? edited.customCodes : (obj.customCodes || [])
+            }),
+            // 图标（外观页配置的那份）与运行时 UI 状态一并打包
+            extensionIcon: (cfg.extensionIcons && cfg.extensionIcons[ext]) || obj.icon || srIconDefault(),
+            uiState: (cfg.uiState && cfg.uiState[ext]) || {}
+        };
+        const zip = new JSZip();
+        zip.file('plugin.json', JSON.stringify(payload, null, 2));
+        zip.generateAsync({type: 'uint8array', compression: 'DEFLATE'}).then(bytes => {
+            // 用 octet-stream 避免浏览器在 .srplugin 后缀后强加 .zip
+            this.saveBlobAs(new Blob([bytes], {type: 'application/octet-stream'}), `${ext}.srplugin`);
+            this.setState({configCodeFlash: 'pluginExportSuccess', pluginFlashExt: ext});
+            clearTimeout(this._codeFlashTimer);
+            this._codeFlashTimer = setTimeout(() => this.setState({configCodeFlash: '', pluginFlashExt: ''}), 3200);
+        }).catch(() => {
+            this.setState({configCodeFlash: 'pluginImportInvalid'});
+        });
+    }
+
+    // 点击「导入插件包」：触发隐藏 file input
+    triggerPluginImport () {
+        if (this.pluginImportInputRef && this.pluginImportInputRef.current) {
+            this.pluginImportInputRef.current.value = '';
+            this.pluginImportInputRef.current.click();
+        }
+    }
+
+    // 解析并导入插件包：支持 .srplugin / .zip（内含 plugin.json）或直接 .json。
+    handlePluginImportFile (e) {
+        const input = e && e.target;
+        const file = input && input.files && input.files[0];
+        if (input) input.value = '';
+        if (!file) return;
+        const done = payload => this.applyPluginPackage(payload);
+        const fail = () => {
+            this.setState({configCodeFlash: 'pluginImportInvalid'});
+            clearTimeout(this._codeFlashTimer);
+            this._codeFlashTimer = setTimeout(() => this.setState({configCodeFlash: ''}), 3200);
+        };
+        const reader = new FileReader();
+        reader.onerror = fail;
+        reader.onload = () => {
+            const buf = reader.result;
+            // 先当 zip 解（JSZip 对非 zip 会抛错，再回退当纯 json 文本）
+            Promise.resolve()
+                .then(() => JSZip.loadAsync(buf))
+                .then(zip => {
+                    const names = Object.keys(zip.files).filter(n => !zip.files[n].dir);
+                    const jsonName = names.find(n => /plugin\.json$/i.test(n)) || names.find(n => /\.json$/i.test(n));
+                    if (!jsonName) throw new Error('NO_JSON');
+                    return zip.files[jsonName].async('string');
+                })
+                .then(text => {
+                    const parsed = JSON.parse(text);
+                    if (!parsed || parsed.format !== SR_PLUGIN_FORMAT) throw new Error('BAD_FORMAT');
+                    done(parsed);
+                })
+                .catch(() => {
+                    // 回退：直接把文件当纯 json 文本读
+                    try {
+                        const text = new TextDecoder().decode(buf);
+                        const parsed = JSON.parse(text);
+                        if (!parsed || parsed.format !== SR_PLUGIN_FORMAT) throw new Error('BAD_FORMAT');
+                        done(parsed);
+                    } catch (err) {
+                        fail();
+                    }
+                });
+        };
+        reader.readAsArrayBuffer(file);
+    }
+
+    // 把已解析的插件包写回配置：扩展名已存在则覆盖，否则新增；图标与 uiState 一并还原。
+    applyPluginPackage (payload) {
+        const raw = payload.extension || {};
+        const ext = String(raw.ext || '').trim().toLowerCase()
+            .replace(/^\./, '').replace(/[^a-z0-9_-]/g, '');
+        if (!ext) {
+            this.setState({configCodeFlash: 'pluginImportInvalid'});
+            return;
+        }
+        const item = Object.assign({}, raw, {
+            ext,
+            label: typeof raw.label === 'string' && raw.label ? raw.label : ext.toUpperCase(),
+            labelId: typeof raw.labelId === 'string' ? raw.labelId : '',
+            desc: typeof raw.desc === 'string' ? raw.desc : '',
+            descId: typeof raw.descId === 'string' ? raw.descId : '',
+            enabled: raw.enabled !== false,
+            icon: (raw.icon && typeof raw.icon === 'object') ? raw.icon : srIconDefault(),
+            defaultName: typeof raw.defaultName === 'string' ? raw.defaultName : 'untitled',
+            defaultContent: typeof raw.defaultContent === 'string' ? raw.defaultContent : '',
+            uiHtml: typeof raw.uiHtml === 'string' ? raw.uiHtml : '',
+            editorButtons: Array.isArray(raw.editorButtons) ? raw.editorButtons : [],
+            pluginItems: Array.isArray(raw.pluginItems) ? raw.pluginItems : [],
+            customCodes: Array.isArray(raw.customCodes) ? raw.customCodes : []
+        });
+        const existed = (this.state.srConfig.extensions || []).some(x => x.ext === ext);
+        const icon = (payload.extensionIcon && typeof payload.extensionIcon === 'object') ?
+            payload.extensionIcon : srIconDefault();
+        const uiState = (payload.uiState && typeof payload.uiState === 'object') ? payload.uiState : null;
+        this.updateConfig(cfg => {
+            const list = (cfg.extensions || []).filter(x => x.ext !== ext).concat(item);
+            const extensionIcons = Object.assign({}, cfg.extensionIcons, {[ext]: icon});
+            const nextUiState = Object.assign({}, cfg.uiState);
+            if (uiState) nextUiState[ext] = uiState;
+            return Object.assign({}, cfg, {
+                extensions: list,
+                extensionIcons,
+                uiState: nextUiState
+            });
+        });
+        this.setState({
+            configCodeExt: ext,
+            pluginPageExt: ext,
+            pluginFlashExt: ext,
+            configCodeFlash: existed ? 'pluginImportReplaced' : 'pluginImportSuccess'
+        }, () => this.reloadConfigCode());
+        clearTimeout(this._codeFlashTimer);
+        this._codeFlashTimer = setTimeout(() => this.setState({configCodeFlash: '', pluginFlashExt: ''}), 3200);
+    }
+
     // 当某个扩展名的文件被打开进入编辑状态时，自动运行该扩展名配置的自定义代码。
     // 仅执行 language 为 javascript/js 的代码块，其他语言交由编辑器按语言高亮，不自动执行。
     runExtensionAutoCodes (file) {
@@ -5466,6 +5659,21 @@ class SuperRefactorModalContainer extends React.Component {
                 <div className="sr-set-section-title">{this.t(messages.codeConfigTitle)}</div>
                 <div className="sr-set-hint">{this.t(messages.codeConfigHint)}</div>
 
+                {/* 第二十二轮：插件包导入 / 导出。导入置顶，导出针对当前选中扩展名。 */}
+                <div className="sr-plugin-package-bar">
+                    <button className="sr-set-btn primary" onClick={this.triggerPluginImport}>
+                        {this.t(messages.importPluginPackage)}
+                    </button>
+                    <input
+                        ref={this.pluginImportInputRef}
+                        type="file"
+                        accept=".srplugin,.zip,.json,application/zip,application/json"
+                        style={{display: 'none'}}
+                        onChange={this.handlePluginImportFile}
+                    />
+                    <span className="sr-plugin-package-hint">{this.t(messages.pluginPackageHint)}</span>
+                </div>
+
                 {/* 扩展名页签：切到哪就在哪个扩展名下编辑 */}
                 <div className="sr-plugin-tabs">
                     {(srConfig.extensions || []).map(ext => (
@@ -5588,11 +5796,33 @@ class SuperRefactorModalContainer extends React.Component {
                     <button className="sr-set-btn" onClick={this.reloadConfigCode}>
                         {this.t(messages.codeReload)}
                     </button>
+                    <button className="sr-set-btn" onClick={this.exportPluginPackage}>
+                        {this.t(messages.exportPluginPackage)}
+                        {configCodeExt ? ` (.${configCodeExt})` : ''}
+                    </button>
                     {configCodeFlash === 'applied' && (
                         <span className="sr-apply-flash success">{this.t(messages.codeApplied)}</span>
                     )}
                     {configCodeFlash === 'invalid' && (
                         <span className="sr-apply-flash error">{this.t(messages.codeInvalid)}</span>
+                    )}
+                    {configCodeFlash === 'pluginExportSuccess' && (
+                        <span className="sr-apply-flash success">
+                            {this.t(messages.pluginExportSuccess, {ext: this.state.pluginFlashExt || configCodeExt})}
+                        </span>
+                    )}
+                    {configCodeFlash === 'pluginImportSuccess' && (
+                        <span className="sr-apply-flash success">
+                            {this.t(messages.pluginImportSuccess, {ext: this.state.pluginFlashExt || configCodeExt})}
+                        </span>
+                    )}
+                    {configCodeFlash === 'pluginImportReplaced' && (
+                        <span className="sr-apply-flash success">
+                            {this.t(messages.pluginImportReplaced, {ext: this.state.pluginFlashExt || configCodeExt})}
+                        </span>
+                    )}
+                    {configCodeFlash === 'pluginImportInvalid' && (
+                        <span className="sr-apply-flash error">{this.t(messages.pluginImportInvalid)}</span>
                     )}
                 </div>
                 {configCodeFlash === 'applied' && (

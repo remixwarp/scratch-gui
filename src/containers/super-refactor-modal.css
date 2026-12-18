@@ -1440,3 +1440,23 @@
     border-radius: 0;
     margin: 0;
 }
+
+/* 第二十二轮：配置代码页插件包导入 / 导出条 */
+:global(.super-refactor-modal .sr-plugin-package-bar){
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 10px;
+    margin: 8px 0;
+    border: 1px solid var(--sr-border, #d5d5dd);
+    border-radius: 8px;
+    background: var(--sr-raised, transparent);
+}
+:global(.super-refactor-modal .sr-plugin-package-hint){
+    flex: 1;
+    min-width: 180px;
+    font-size: 12px;
+    opacity: .75;
+    line-height: 1.5;
+}
