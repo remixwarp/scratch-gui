@@ -24,7 +24,7 @@
 const CONFIG_KEY = 'mw-super-refactor-config';
 
 // 默认内置按钮 / 界面代码的版本。升级时据此把新版默认项回填到旧配置里（只回填空字段，不覆盖用户改动）。
-const DEFAULTS_VERSION = 5;
+const DEFAULTS_VERSION = 6;
 
 // 图标：kind = default | emoji | url
 const iconDefault = () => ({kind: 'default', value: ''});
@@ -64,14 +64,30 @@ const UI_HTML_SVG = [
     UI_EDITOR_PARAM_PANEL
 ].join('');
 
-// HCML 文件专属：映射库模式 + 本地映射 + 通用编辑器参数。
+// HCML 文件专属：映射库模式 + 本地映射管理 + 通用编辑器参数。
+// 第二十轮：云端映射库不显示“添加/修改”入口；本地映射库提供“修改映射库”按钮，
+// 点击后展开完整映射列表，可修改、删除（含内置默认映射）与添加映射。
+const UI_HCML_BTN = 'border:1px solid var(--sr-border,#bbb);border-radius:6px;padding:4px 10px;margin:2px;cursor:pointer;background:var(--sr-accent,#4d97ff);color:#fff';
 const UI_HTML_HCML = [
     `<div style="${UI_CARD}">`,
     '<div style="font-weight:700;margin-bottom:6px">本文件 · HCML 映射库</div>',
-    `<label style="${UI_ROW}"><span>映射库</span><select data-opt="hcmlMapMode" style="${UI_SEL}" onchange="api.setHcmlMapMode(this.value)"><option value="network">云端映射库</option><option value="local">本地映射库</option></select></label>`,
-    '<div style="font-weight:700;margin-top:10px">自定义本地映射</div>',
-    `<div style="margin-top:6px"><input id="hcTag" style="${UI_INPUT}" placeholder="中文标签，如 按钮" /><input id="hcHtml" style="${UI_INPUT}" placeholder="HTML 标签，如 button" /><button style="${UI_BTN}" onclick="api.addLocalMap(document.getElementById('hcTag').value, document.getElementById('hcHtml').value)">添加映射</button></div>`,
-    '<div id="hcMaps" data-map-list style="margin-top:6px"></div>',
+    `<label style="${UI_ROW}"><span>映射库</span><select id="hcMapMode" data-opt="hcmlMapMode" style="${UI_SEL}" onchange="api.setHcmlMapMode(this.value)"><option value="network">云端映射库</option><option value="local">本地映射库</option></select></label>`,
+    // 云端映射库：仅提示，不显示任何添加/修改入口
+    '<div id="hcCloudHint" data-hc-cloud style="opacity:.7;font-size:12px;margin-top:6px">云端映射库：转换由网络服务完成，无需管理映射。</div>',
+    // 本地映射库：修改映射库按钮 + 可展开的映射管理区
+    '<div id="hcLocalBox" data-hc-local style="display:none;margin-top:8px">',
+    `<button id="hcEditBtn" style="${UI_HCML_BTN}" onclick="api.toggleHcmlMapEditor()">修改映射库</button>`,
+    '<div id="hcEditor" data-hc-editor style="display:none;margin-top:8px">',
+    '<div style="opacity:.7;font-size:12px;margin-bottom:6px">列出全部本地映射（含内置默认），可直接修改或删除，也可在下方添加。</div>',
+    '<div id="hcMaps" data-map-list style="margin-bottom:6px"></div>',
+    `<div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center">`,
+    `<input id="hcTag" style="${UI_INPUT};flex:1;min-width:90px" placeholder="中文标签，如 按钮" />`,
+    `<input id="hcHtml" style="${UI_INPUT};flex:1;min-width:90px" placeholder="HTML 标签，如 button" />`,
+    `<button style="${UI_HCML_BTN}" onclick="api.addLocalMap(document.getElementById('hcTag').value, document.getElementById('hcHtml').value)">添加映射</button>`,
+    '</div>',
+    `<button style="${UI_HCML_BTN};margin-top:6px;opacity:.85" onclick="api.resetLocalMaps()">恢复默认映射</button>`,
+    '</div>',
+    '</div>',
     '</div>',
     UI_EDITOR_PARAM_PANEL
 ].join('');

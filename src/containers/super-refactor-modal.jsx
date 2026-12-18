@@ -1624,6 +1624,22 @@ const HCML_CONVERT_API = 'https://hcml-api.rewp.de5.net/convert';
 const HCML_TAG_COUNT = Object.keys(TAG_MAP).length;
 const HCML_ATTR_COUNT = Object.keys(ATTR_MAP).length;
 
+// 第二十轮：把内置 TAG_MAP / ATTR_MAP 展开成 [{tag,html}] 列表，
+// 供「修改映射库」面板一次性列出全部映射（含内置默认），支持逐条改 / 删。
+// 同名中文标签只保留首次（TAG_MAP 优先于 ATTR_MAP），顺序稳定。
+const getHcmlBuiltinMaps = () => {
+    const seen = Object.create(null);
+    const maps = [];
+    [TAG_MAP, ATTR_MAP].forEach(dict => {
+        Object.keys(dict || {}).forEach(tag => {
+            if (seen[tag]) return;
+            seen[tag] = true;
+            maps.push({tag, html: String(dict[tag]), builtin: true});
+        });
+    });
+    return maps;
+};
+
 const extOfFileName = name => {
     const base = String(name || '').split('/').pop();
     const idx = base.lastIndexOf('.');
@@ -3447,6 +3463,25 @@ class SuperRefactorModalContainer extends React.Component {
         });
     }
 
+    // 第二十轮：HCML 本地映射的「当前有效完整列表」。
+    // 未初始化时返回内置默认（展开 TAG_MAP/ATTR_MAP）；一旦用户点过「修改映射库」
+    // 并增删改，就把完整列表写入 hcmlLocalMaps 并置 initialized，之后的删改都生效。
+    getHcmlMapsForExt (ext) {
+        const ui = srGetUiState({uiState: this.state.srUiState}, ext || 'hcml');
+        if (ui.hcmlMapsInitialized && Array.isArray(ui.hcmlLocalMaps)) {
+            return ui.hcmlLocalMaps.slice();
+        }
+        return getHcmlBuiltinMaps();
+    }
+
+    setHcmlMapsForExt (ext, maps) {
+        const clean = (Array.isArray(maps) ? maps : []).map(m => ({
+            tag: String((m && m.tag) || '').trim(),
+            html: String((m && m.html) || '').trim()
+        })).filter(m => m.tag && m.html);
+        this.updateUiState(ext || 'hcml', {hcmlLocalMaps: clean, hcmlMapsInitialized: true});
+    }
+
     // 构建供按钮代码 / 界面代码使用的受控 api。所有方法都作用于当前编辑器与当前扩展名。
     buildSrApi (ext) {
         const self = this;
@@ -3481,17 +3516,35 @@ class SuperRefactorModalContainer extends React.Component {
             // HCML 映射库：local | network
             setHcmlMapMode: mode => self.updateUiState(key(), {hcmlMapMode: mode === 'local' ? 'local' : 'network'}),
             getHcmlMapMode: () => ui().hcmlMapMode || 'network',
+            // 第二十轮：本地映射管理（默认映射也展开为可编辑列表）。
+            // 首次增删改会以内置默认列表为基础整体写入，之后所有操作作用于该完整列表。
+            getLocalMaps: () => self.getHcmlMapsForExt(key()),
             addLocalMap: (tag, html) => {
                 const t = String(tag || '').trim();
-                if (!t) return;
-                const maps = (ui().hcmlLocalMaps || []).filter(m => m.tag !== t).concat({tag: t, html: String(html || '')});
-                self.updateUiState(key(), {hcmlLocalMaps: maps, hcmlMapMode: 'local'});
+                const h = String(html || '').trim();
+                if (!t || !h) return;
+                const maps = self.getHcmlMapsForExt(key()).filter(m => m.tag !== t).concat({tag: t, html: h});
+                self.setHcmlMapsForExt(key(), maps);
+                self.updateUiState(key(), {hcmlMapMode: 'local'});
             },
             removeLocalMap: tag => {
                 const t = String(tag || '').trim();
-                self.updateUiState(key(), {hcmlLocalMaps: (ui().hcmlLocalMaps || []).filter(m => m.tag !== t)});
+                self.setHcmlMapsForExt(key(), self.getHcmlMapsForExt(key()).filter(m => m.tag !== t));
             },
-            getLocalMaps: () => (ui().hcmlLocalMaps || []).slice(),
+            updateLocalMap: (oldTag, newTag, newHtml) => {
+                const oldT = String(oldTag || '').trim();
+                const nTag = String(newTag || '').trim();
+                const nHtml = String(newHtml || '').trim();
+                if (!oldT || !nTag || !nHtml) return;
+                const maps = self.getHcmlMapsForExt(key()).map(m =>
+                    m.tag === oldT ? {tag: nTag, html: nHtml} : m);
+                self.setHcmlMapsForExt(key(), maps);
+            },
+            resetLocalMaps: () => {
+                self.updateUiState(key(), {hcmlLocalMaps: [], hcmlMapsInitialized: false});
+            },
+            // 展开/收起「修改映射库」编辑区（存到 uiState，iframe 重建后仍保持）
+            toggleHcmlMapEditor: () => self.updateUiState(key(), {hcmlMapEditorOpen: !ui().hcmlMapEditorOpen}),
             // 各格式专属参数：存到 uiState[ext]，按扩展名隔离
             getExtParam: (paramKey, fallback) => {
                 const v = ui()[paramKey];
@@ -4485,7 +4538,9 @@ class SuperRefactorModalContainer extends React.Component {
     // 这样界面里的按钮（如 svg 换渲染源、hcml 切映射库 / 增删本地映射）真正可用。
     renderUiFrame (html, ext, keySuffix, frameClass) {
         const state = srGetUiState({uiState: this.state.srUiState}, ext || '');
-        const maps = JSON.stringify(state.hcmlLocalMaps || []);
+        // 第二十轮：注入当前有效完整映射列表（未初始化时为内置默认展开），
+        // 供「修改映射库」面板逐条展示与编辑（含内置默认）。
+        const maps = JSON.stringify(this.getHcmlMapsForExt(ext || ''));
         // H5 参数面板在隔离 iframe 里运行，需注入主题变量才会适配暗色 / 亮色模式。
         const frameDark = !!(this.props.theme && typeof this.props.theme.isDark === 'function' && this.props.theme.isDark());
         const themeVars = frameDark
@@ -4516,14 +4571,17 @@ class SuperRefactorModalContainer extends React.Component {
             '    getHcmlMapMode:function(){call("getHcmlMapMode");},',
             '    addLocalMap:function(t,h){call("addLocalMap",t,h);},',
             '    removeLocalMap:function(t){call("removeLocalMap",t);},',
-            '    getLocalMaps:function(){call("getLocalMaps");},',
+            '    getLocalMaps:function(){return MAPS.slice();},',
+            '    updateLocalMap:function(o,t,h){call("updateLocalMap",o,t,h);},',
+            '    resetLocalMaps:function(){call("resetLocalMaps");},',
+            '    toggleHcmlMapEditor:function(){call("toggleHcmlMapEditor");},',
             '    showUI:function(){call("showUI");},',
             '    message:function(t){call("message",t);},',
             '    getEditorOptions:function(){return OPTS;},',
             '    getEditorOption:function(k){return OPTS[k];},',
             '    setEditorOption:function(k,v){call("setEditorOption",k,v);OPTS[k]=v;},',
             '    resetEditorOptions:function(){call("resetEditorOptions");},',
-            '    setWordWrap:function(v){call("setWordWrap",v);OPTS.wordWrap=!!v;}',
+            '    setWordWrap:function(v){call("setWordWrap",v);OPTS.wordWrap=!!v;},',
             '    getExtParam:function(k,d){return (k in OPTS)?OPTS[k]:d;},',
             '    setExtParam:function(k,v){call("setExtParam",k,v);OPTS[k]=v;}',
             '  };',
@@ -4533,16 +4591,35 @@ class SuperRefactorModalContainer extends React.Component {
             '    box.innerHTML="";',
             '    MAPS.forEach(function(m){',
             '      var row=document.createElement("div");',
-            '      row.style.cssText="display:flex;gap:6px;align-items:center;margin:3px 0";',
-            '      var label=document.createElement("span");',
-            '      label.textContent=m.tag+" → "+m.html;',
-            '      label.style.cssText="flex:1";',
+            '      row.style.cssText="display:flex;gap:4px;align-items:center;margin:3px 0;flex-wrap:wrap";',
+            '      var tag=document.createElement("input");',
+            '      tag.value=m.tag;tag.style.cssText="flex:1;min-width:80px;border:1px solid var(--sr-border,#bbb);border-radius:5px;padding:3px 6px;background:var(--sr-input,transparent);color:inherit";',
+            '      var arrow=document.createElement("span");arrow.textContent="→";arrow.style.cssText="opacity:.5";',
+            '      var html=document.createElement("input");',
+            '      html.value=m.html;html.style.cssText="flex:1;min-width:80px;border:1px solid var(--sr-border,#bbb);border-radius:5px;padding:3px 6px;background:var(--sr-input,transparent);color:inherit";',
+            '      var save=document.createElement("button");',
+            '      save.textContent="改";save.title="保存修改";',
+            '      save.style.cssText="cursor:pointer;border:1px solid var(--sr-border,#bbb);border-radius:5px;padding:3px 8px;background:var(--sr-accent,#4d97ff);color:#fff";',
+            '      save.onclick=function(){api.updateLocalMap(m.tag,tag.value.trim(),html.value.trim());};',
             '      var del=document.createElement("button");',
-            '      del.textContent="×";',
-            '      del.style.cssText="cursor:pointer;border:none;background:transparent;color:#e5534b;font-size:16px";',
+            '      del.textContent="删";del.title="删除映射";',
+            '      del.style.cssText="cursor:pointer;border:1px solid var(--sr-border,#bbb);border-radius:5px;padding:3px 8px;background:transparent;color:#e5534b";',
             '      del.onclick=function(){api.removeLocalMap(m.tag);};',
-            '      row.appendChild(label);row.appendChild(del);box.appendChild(row);',
+            '      row.appendChild(tag);row.appendChild(arrow);row.appendChild(html);row.appendChild(save);row.appendChild(del);box.appendChild(row);',
             '    });',
+            '    if(!MAPS.length){var em=document.createElement("div");em.textContent="（暂无映射）";em.style.cssText="opacity:.6;font-size:12px";box.appendChild(em);}',
+            '  }',
+            '  function applyHcmlMode(){',
+            '    var mode=(OPTS.hcmlMapMode||"network");',
+            '    var cloud=document.querySelector("[data-hc-cloud]");',
+            '    var local=document.querySelector("[data-hc-local]");',
+            '    var editor=document.querySelector("[data-hc-editor]");',
+            '    var btn=document.getElementById("hcEditBtn");',
+            '    var open=!!OPTS.hcmlMapEditorOpen;',
+            '    if(cloud)cloud.style.display=(mode==="local")?"none":"block";',
+            '    if(local)local.style.display=(mode==="local")?"block":"none";',
+            '    if(editor)editor.style.display=(mode==="local"&&open)?"block":"none";',
+            '    if(btn)btn.textContent=open?"收起映射库":"修改映射库";',
             '  }',
             '  function applyOpts(){',
             '    var els=document.querySelectorAll("[data-opt]");',
@@ -4552,8 +4629,8 @@ class SuperRefactorModalContainer extends React.Component {
             '      else{el.value=String(OPTS[k]);}',
             '    }',
             '  }',
-            '  document.addEventListener("DOMContentLoaded",function(){renderMaps();applyOpts();});',
-            '  if(document.readyState!=="loading"){renderMaps();applyOpts();}',
+            '  document.addEventListener("DOMContentLoaded",function(){renderMaps();applyOpts();applyHcmlMode();});',
+            '  if(document.readyState!=="loading"){renderMaps();applyOpts();applyHcmlMode();}',
             '})();',
             '</script>'
         ].join('\n');
@@ -4695,19 +4772,25 @@ class SuperRefactorModalContainer extends React.Component {
         this.setState({settingsGroup: 'general', settingsPage: settingsPage || 'editor'});
     }
 
-    // 左栏分组标题：纯 toggle 折叠（参考高级设置 handleToggleGroup），
-    // 不再把「展开/收起」绑定在 settingsGroup 上，点已选中的组也能收起子项 tab。
+    // 左栏分组标题：
+    //  - 切到「未选中的组」：展开该组 + 切换右侧正文到该组默认页（保证子项，含自定义扩展名，能显示出来）；
+    //  - 点「已选中的组」：纯折叠/展开切换（保留“点已选组也能收起”的行为）。
+    // 注意：collapsedNavGroups 初值为空，若用 !undefined 判断会把首次点击误判为“收起”，
+    // 导致切到插件组时子项列表（含自定义扩展名）不显示——这是本次修复的关键。
     toggleNavGroup (groupId) {
         this.setState(prev => {
-            const collapsing = !prev.collapsedNavGroups[groupId]; // true = 从展开变为收起
-            const next = {
-                collapsedNavGroups: Object.assign({}, prev.collapsedNavGroups, {[groupId]: collapsing})
-            };
-            // 点击「当前已选中」的组仅折叠/展开，不改变右侧正文，避免收起时页面被跳走；
-            // 点击其它组则切换正文到该组默认页并展开。
-            if (prev.settingsGroup !== groupId) {
+            const isSwitching = prev.settingsGroup !== groupId;
+            const next = {collapsedNavGroups: Object.assign({}, prev.collapsedNavGroups)};
+            if (isSwitching) {
+                next.collapsedNavGroups[groupId] = false; // 切换过去必定展开
                 next.settingsGroup = groupId;
                 next.settingsPage = groupId === 'general' ? 'editor' : (groupId === 'files' ? 'code' : 'plugin');
+                if (groupId === 'plugins' && !prev.pluginPageExt) {
+                    const first = (prev.srConfig.extensions || [])[0];
+                    if (first) next.pluginPageExt = first.ext;
+                }
+            } else {
+                next.collapsedNavGroups[groupId] = !prev.collapsedNavGroups[groupId];
             }
             return next;
         }, () => {
@@ -4931,7 +5014,9 @@ class SuperRefactorModalContainer extends React.Component {
     }
 
     setPluginPageExt (ext) {
-        this.setState({settingsGroup: 'plugins', pluginPageExt: ext});
+        // 必须同时把 settingsPage 置为非 code，否则文件组的「配置代码」tab 会因
+        // settingsPage === 'code' 仍然高亮；这也保证左栏每次只亮一个 tab。
+        this.setState({settingsGroup: 'plugins', settingsPage: 'plugin', pluginPageExt: ext});
     }
 
     savePluginParamValue (ext, itemId, key, value) {
@@ -5476,18 +5561,9 @@ class SuperRefactorModalContainer extends React.Component {
         const pluginExt = pluginPageExt || ((srConfig.extensions || [])[0] && srConfig.extensions[0].ext);
         const pluginExtObj = srFindExtension(srConfig, pluginExt);
         const pluginPage = (
-            <div className="sr-set-section">
-                <div className="sr-set-section-title">{this.t(messages.pluginsTitle)}</div>
-                <div className="sr-set-hint">{this.t(messages.pluginsHint)}</div>
-                <div className="sr-plugin-tabs">
-                    {(srConfig.extensions || []).map(ext => (
-                        <button key={ext.ext}
-                            className={'sr-plugin-tab' + (ext.ext === pluginExt ? ' active' : '')}
-                            onClick={() => this.setPluginPageExt(ext.ext)}>
-                            {ext.ext}
-                        </button>
-                    ))}
-                </div>
+            <div className="sr-set-section sr-plugin-page-full">
+                {/* 顶部扩展名页签已移除：扩展名切换统一由左栏「扩展/插件」分组承担，
+                    让该扩展名的 H5 界面（api 参数面板）全屏占满右侧内容区。 */}
                 {pluginExtObj ? (
                     <div className="sr-plugin-body sr-plugin-ui-solo">
                         {/* 该扩展名的独立界面：完全等于「文件 > 配置代码 > 插件界面」里配置的 H5 代码，
@@ -5568,28 +5644,28 @@ class SuperRefactorModalContainer extends React.Component {
                                             <div className="sr-nav-children">
                                                 {group.id === 'general' && (
                                                     <React.Fragment>
-                                                        <button className={'sr-nav-child' + (settingsPage === 'editor' ? ' active' : '')}
-                                                            onClick={() => this.setState({settingsPage: 'editor'})}>
+                                                        <button className={'sr-nav-child' + (settingsGroup === 'general' && settingsPage === 'editor' ? ' active' : '')}
+                                                            onClick={() => this.setState({settingsGroup: 'general', settingsPage: 'editor'})}>
                                                             <span className="sr-nav-icon"><Settings size={18} /></span>
                                                             <span className="sr-nav-label">{this.t(messages.settingsPageEditor)}</span>
                                                         </button>
-                                                        <button className={'sr-nav-child' + (settingsPage === 'appearance' ? ' active' : '')}
-                                                            onClick={() => this.setState({settingsPage: 'appearance'})}>
+                                                        <button className={'sr-nav-child' + (settingsGroup === 'general' && settingsPage === 'appearance' ? ' active' : '')}
+                                                            onClick={() => this.setState({settingsGroup: 'general', settingsPage: 'appearance'})}>
                                                             <span className="sr-nav-icon"><FileCode size={18} /></span>
                                                             <span className="sr-nav-label">{this.t(messages.settingsPageAppearance)}</span>
                                                         </button>
                                                     </React.Fragment>
                                                 )}
                                                 {group.id === 'files' && (
-                                                    <button className={'sr-nav-child' + (settingsPage === 'code' ? ' active' : '')}
-                                                        onClick={() => this.setState({settingsPage: 'code'}, () => this.reloadConfigCode())}>
+                                                    <button className={'sr-nav-child' + (settingsGroup === 'files' && settingsPage === 'code' ? ' active' : '')}
+                                                        onClick={() => this.setState({settingsGroup: 'files', settingsPage: 'code'}, () => this.reloadConfigCode())}>
                                                         <span className="sr-nav-icon"><FileCode size={18} /></span>
                                                         <span className="sr-nav-label">{this.t(messages.settingsPageCode)}</span>
                                                     </button>
                                                 )}
                                                 {group.id === 'plugins' && (srConfig.extensions || []).map(ext => (
                                                     <button key={ext.ext}
-                                                        className={'sr-nav-child' + (pluginPageExt === ext.ext ? ' active' : '')}
+                                                        className={'sr-nav-child' + (settingsGroup === 'plugins' && pluginPageExt === ext.ext ? ' active' : '')}
                                                         onClick={() => this.setPluginPageExt(ext.ext)}>
                                                         <span className="sr-nav-icon"><Terminal size={18} /></span>
                                                         <span className="sr-nav-label">.{ext.ext}</span>
@@ -5602,7 +5678,7 @@ class SuperRefactorModalContainer extends React.Component {
                         </nav>
                     </aside>
                     <div className="sr-settings-content">
-                        <div className="sr-settings-content-scroll">{pageContent}</div>
+                        <div className={'sr-settings-content-scroll' + (settingsGroup === 'plugins' ? ' sr-content-plugin-full' : '')}>{pageContent}</div>
                         <div className="sr-settings-content-footer">
                             <button
                                 className={'sr-footer-btn' + (resetArmed ? ' danger' : '')}

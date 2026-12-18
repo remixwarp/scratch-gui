@@ -3132,12 +3132,13 @@ class MenuBar extends React.Component {
             const content = await zip.generateAsync({type: 'blob'});
             console.log('压缩包生成完成，大小:', content.size, 'bytes');
 
-            // 保存文件
-            const blob = new Blob([content], {type: 'application/zip'});
+            // 保存文件：用 octet-stream 避免浏览器按 ZIP 的 MIME 自动追加 .zip 后缀；
+            // 文件名后缀固定为 .rwc（导入侧 config-file.js 同时兼容 .rwc / .rjc）。
+            const blob = new Blob([content], {type: 'application/octet-stream'});
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = `remixwarp-cfgmig-${Date.now().toString(36)}.rjc`;
+            a.download = `remixwarp-cfgmig-${Date.now().toString(36)}.rwc`;
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);

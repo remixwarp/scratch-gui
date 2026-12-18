@@ -1415,3 +1415,28 @@
 }
 :global(.super-refactor-modal .sr-apply-flash.success){ color: #2ea043; }
 :global(.super-refactor-modal .sr-apply-flash.error){ color: var(--sr-danger); }
+
+/* 第二十轮：插件页 H5 界面全屏占满右侧内容区（去掉 padding / 标题占位，iframe 撑满高度） */
+:global(.super-refactor-modal .sr-settings-content-scroll.sr-content-plugin-full){
+    padding: 0;
+    display: flex;
+}
+:global(.super-refactor-modal .sr-plugin-page-full){
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+:global(.super-refactor-modal .sr-plugin-page-full .sr-plugin-ui-solo){
+    flex: 1;
+    min-height: 0;
+    display: flex;
+}
+:global(.super-refactor-modal .sr-plugin-page-full .sr-plugin-ui-solo .sr-plugin-ui-frame){
+    flex: 1;
+    min-height: 0;
+    height: 100%;
+    border: none;
+    border-radius: 0;
+    margin: 0;
+}
