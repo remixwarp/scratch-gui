@@ -4854,8 +4854,8 @@ class SuperRefactorModalContainer extends React.Component {
         const zip = new JSZip();
         zip.file('plugin.json', JSON.stringify(payload, null, 2));
         zip.generateAsync({type: 'uint8array', compression: 'DEFLATE'}).then(bytes => {
-            // 用 octet-stream 避免浏览器在 .srplugin 后缀后强加 .zip
-            this.saveBlobAs(new Blob([bytes], {type: 'application/octet-stream'}), `${ext}.srplugin`);
+            // 文件名与 MIME 都是 zip，浏览器不会重复追加后缀。
+            this.saveBlobAs(new Blob([bytes], {type: 'application/zip'}), `${ext}.zip`);
             this.setState({configCodeFlash: 'pluginExportSuccess', pluginFlashExt: ext});
             clearTimeout(this._codeFlashTimer);
             this._codeFlashTimer = setTimeout(() => this.setState({configCodeFlash: '', pluginFlashExt: ''}), 3200);
@@ -4872,7 +4872,7 @@ class SuperRefactorModalContainer extends React.Component {
         }
     }
 
-    // 解析并导入插件包：支持 .srplugin / .zip（内含 plugin.json）或直接 .json。
+    // 解析并导入插件包：支持 .zip（内含 plugin.json）或直接 .json。
     handlePluginImportFile (e) {
         const input = e && e.target;
         const file = input && input.files && input.files[0];
@@ -4956,12 +4956,13 @@ class SuperRefactorModalContainer extends React.Component {
                 uiState: nextUiState
             });
         });
-        this.setState({
+        this.setState(prev => ({
             configCodeExt: ext,
             pluginPageExt: ext,
             pluginFlashExt: ext,
-            configCodeFlash: existed ? 'pluginImportReplaced' : 'pluginImportSuccess'
-        }, () => this.reloadConfigCode());
+            configCodeFlash: existed ? 'pluginImportReplaced' : 'pluginImportSuccess',
+            collapsedNavGroups: Object.assign({}, prev.collapsedNavGroups, {plugins: false})
+        }), () => this.reloadConfigCode());
         clearTimeout(this._codeFlashTimer);
         this._codeFlashTimer = setTimeout(() => this.setState({configCodeFlash: '', pluginFlashExt: ''}), 3200);
     }
@@ -5183,8 +5184,14 @@ class SuperRefactorModalContainer extends React.Component {
             editorButtons: [], pluginItems: []
         };
         this.updateExtensions(list => list.concat(newItem));
-        this.setState({newExtDraft: '', pluginPageExt: ext, configCodeExt: ext, configCodeFlash: ''},
-            () => this.reloadConfigCode());
+        // 确保左栏「插件/扩展」分组处于展开态，否则新建的扩展名 tab 会被折叠隐藏，用户“找不到”。
+        this.setState(prev => ({
+            newExtDraft: '',
+            pluginPageExt: ext,
+            configCodeExt: ext,
+            configCodeFlash: '',
+            collapsedNavGroups: Object.assign({}, prev.collapsedNavGroups, {plugins: false})
+        }), () => this.reloadConfigCode());
     }
 
     removeExtension (ext) {
@@ -5667,7 +5674,7 @@ class SuperRefactorModalContainer extends React.Component {
                     <input
                         ref={this.pluginImportInputRef}
                         type="file"
-                        accept=".srplugin,.zip,.json,application/zip,application/json"
+                        accept=".zip,.json,application/zip,application/json"
                         style={{display: 'none'}}
                         onChange={this.handlePluginImportFile}
                     />
@@ -5789,6 +5796,27 @@ class SuperRefactorModalContainer extends React.Component {
                     {this.renderCodePreview()}
                 </div>
 
+                {configCodeFlash === 'applied' && (
+                    <div className="sr-set-hint success">{this.t(messages.codeApplied)}</div>
+                )}
+                {configCodeFlash === 'invalid' && (
+                    <div className="sr-set-hint error">{this.t(messages.codeInvalid)}</div>
+                )}
+                {configCodeFlash === 'newExtInvalid' && (
+                    <div className="sr-set-hint error">{this.t(messages.newExtInvalid)}</div>
+                )}
+
+                {/* 新增扩展名：内联输入，不再用浏览器 prompt */}
+                <div className="sr-set-inline sr-new-ext">
+                    <input value={newExtDraft} placeholder={this.t(messages.newExtPlaceholder)}
+                        onChange={e => this.setNewExtDraft(e.target.value)}
+                        onKeyDown={e => { if (e.key === 'Enter') this.addNewExtensionInline(); }} />
+                    <button className="sr-set-btn" onClick={this.addNewExtensionInline}>
+                        {this.t(messages.newExtAdd)}
+                    </button>
+                </div>
+
+                {/* 操作按钮条：随内容滚动，置于配置内容最底部，不再 sticky 浮在半路穿模 */}
                 <div className="sr-set-actions sr-code-apply-sticky">
                     <button className="sr-set-btn primary" onClick={this.applyConfigCode}>
                         {this.t(messages.codeApplyAll)}
@@ -5824,25 +5852,6 @@ class SuperRefactorModalContainer extends React.Component {
                     {configCodeFlash === 'pluginImportInvalid' && (
                         <span className="sr-apply-flash error">{this.t(messages.pluginImportInvalid)}</span>
                     )}
-                </div>
-                {configCodeFlash === 'applied' && (
-                    <div className="sr-set-hint success">{this.t(messages.codeApplied)}</div>
-                )}
-                {configCodeFlash === 'invalid' && (
-                    <div className="sr-set-hint error">{this.t(messages.codeInvalid)}</div>
-                )}
-                {configCodeFlash === 'newExtInvalid' && (
-                    <div className="sr-set-hint error">{this.t(messages.newExtInvalid)}</div>
-                )}
-
-                {/* 新增扩展名：内联输入，不再用浏览器 prompt */}
-                <div className="sr-set-inline sr-new-ext">
-                    <input value={newExtDraft} placeholder={this.t(messages.newExtPlaceholder)}
-                        onChange={e => this.setNewExtDraft(e.target.value)}
-                        onKeyDown={e => { if (e.key === 'Enter') this.addNewExtensionInline(); }} />
-                    <button className="sr-set-btn" onClick={this.addNewExtensionInline}>
-                        {this.t(messages.newExtAdd)}
-                    </button>
                 </div>
             </div>
         );

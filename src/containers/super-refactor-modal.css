@@ -1397,17 +1397,16 @@
     display: inline-flex;
 }
 
-/* 全部应用按钮条：在配置内容区底部浮动固定，不再沉在最下方 */
+/* 全部应用按钮条：随内容正常滚动，置于配置内容最底部。
+   不用 sticky：此前 sticky 时后面还有「新增扩展名」等节点，滚动未到底部即固定，
+   且 margin-bottom:-6px 抵消不了滚动容器 padding-bottom:28px，出现穿模 / 下方留白。 */
 :global(.super-refactor-modal .sr-code-apply-sticky){
-    position: sticky;
-    bottom: 0;
-    z-index: 6;
     align-items: center;
-    margin: 8px -20px -6px;
-    padding: 10px 20px;
-    background: var(--sr-surface);
+    flex-wrap: wrap;
+    margin: 12px 0 0;
+    padding: 12px 0 4px;
+    background: transparent;
     border-top: 1px solid var(--sr-border);
-    box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.12);
 }
 :global(.super-refactor-modal .sr-apply-flash){
     margin-left: 10px;
