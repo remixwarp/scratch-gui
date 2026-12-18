@@ -24,7 +24,7 @@
 const CONFIG_KEY = 'mw-super-refactor-config';
 
 // 默认内置按钮 / 界面代码的版本。升级时据此把新版默认项回填到旧配置里（只回填空字段，不覆盖用户改动）。
-const DEFAULTS_VERSION = 4;
+const DEFAULTS_VERSION = 5;
 
 // 图标：kind = default | emoji | url
 const iconDefault = () => ({kind: 'default', value: ''});
@@ -80,6 +80,55 @@ const UI_HTML_HCML = [
 const UI_HTML_GENERIC = UI_EDITOR_PARAM_PANEL;
 
 
+// 各默认格式专属参数面板：通用编辑器参数 + 该格式独有设置（都存 uiState[ext]）。
+const uiSelectRow = (label, dataOpt, onchange, options) =>
+    `<label style="${UI_ROW}"><span>${label}</span><select data-opt="${dataOpt}" style="${UI_SEL}" onchange="${onchange}">${options}</select></label>`;
+
+const UI_HTML_JSON = [
+    `<div style="${UI_CARD}">`,
+    '<div style="font-weight:700;margin-bottom:6px">本文件 · JSON 专属</div>',
+    uiSelectRow('格式化缩进', 'jsonIndent', "api.setExtParam('jsonIndent', Number(this.value))",
+        '<option value="2">2 空格</option><option value="4">4 空格</option>'),
+    '<div style="opacity:.7;font-size:12px;margin-top:6px">作用于本文件「格式化」按钮与 JSON 文件打开时的缩进。</div>',
+    '</div>',
+    UI_EDITOR_PARAM_PANEL
+].join('');
+
+const UI_HTML_MD = [
+    `<div style="${UI_CARD}">`,
+    '<div style="font-weight:700;margin-bottom:6px">本文件 · Markdown 专属</div>',
+    uiSelectRow('预览正文字号', 'mdFontScale', "api.setExtParam('mdFontScale', Number(this.value))",
+        '<option value="80">80%</option><option value="100">100%</option><option value="120">120%</option><option value="140">140%</option>'),
+    '<div style="opacity:.7;font-size:12px;margin-top:6px">仅影响本文件的 Markdown 预览正文字号。</div>',
+    '</div>',
+    UI_EDITOR_PARAM_PANEL
+].join('');
+
+const UI_HTML_HTML = [
+    `<div style="${UI_CARD}">`,
+    '<div style="font-weight:700;margin-bottom:6px">本文件 · HTML 专属</div>',
+    '<div style="opacity:.75;font-size:12px">网页文件在预览模式下由 iframe 渲染，可配合下方编辑器参数调整编辑体验。</div>',
+    '</div>',
+    UI_EDITOR_PARAM_PANEL
+].join('');
+
+const UI_HTML_RJF = [
+    `<div style="${UI_CARD}">`,
+    '<div style="font-weight:700;margin-bottom:6px">本文件 · 流程图专属</div>',
+    '<div style="opacity:.75;font-size:12px">RJF 流程图文件使用编辑 / 预览 / 编辑+预览三种模式，可在编辑器顶部切换。</div>',
+    '</div>',
+    UI_EDITOR_PARAM_PANEL
+].join('');
+
+const UI_HTML_FRACTCH = [
+    `<div style="${UI_CARD}">`,
+    '<div style="font-weight:700;margin-bottom:6px">本文件 · FRACTCH 专属</div>',
+    '<div style="opacity:.75;font-size:12px">FRACTCH 代码文件通过编辑器顶部的「检查 / 应用 / 运行」按钮作用于积木工作区。</div>',
+    '</div>',
+    UI_EDITOR_PARAM_PANEL
+].join('');
+
+
 
 // 内置扩展名默认模板。labelId / descId 对应 super-refactor-modal.jsx 中的 message id。
 // editorButtons 现在是「真代码按钮」：action:'code' + code 是一段 JS，运行时注入受控 api 执行。
@@ -105,7 +154,7 @@ const DEFAULT_EXTENSIONS = [
             {id: 'copy', label: '复制', labelId: 'mw.superRefactor.act.copy', action: 'code', code: 'api.copy();'},
             {id: 'clear', label: '清空', labelId: 'mw.superRefactor.act.clear', action: 'code', code: 'api.clearContent();'}
         ],
-        uiHtml: UI_HTML_GENERIC, pluginItems: []
+        uiHtml: UI_HTML_JSON, pluginItems: []
     },
     {
         ext: 'md', label: 'Markdown', labelId: 'mw.superRefactor.ext.md',
@@ -115,7 +164,7 @@ const DEFAULT_EXTENSIONS = [
         editorButtons: [
             {id: 'preview', label: '预览', labelId: 'mw.superRefactor.act.preview', action: 'code', code: 'api.toggleViewMode();'}
         ],
-        uiHtml: UI_HTML_GENERIC, pluginItems: []
+        uiHtml: UI_HTML_MD, pluginItems: []
     },
     {
         ext: 'rjf', label: 'Remix Jit Flowchart', labelId: 'mw.superRefactor.ext.rjf',
@@ -125,7 +174,7 @@ const DEFAULT_EXTENSIONS = [
         editorButtons: [
             {id: 'preview', label: '预览', labelId: 'mw.superRefactor.act.preview', action: 'code', code: 'api.toggleViewMode();'}
         ],
-        uiHtml: UI_HTML_GENERIC, pluginItems: []
+        uiHtml: UI_HTML_RJF, pluginItems: []
     },
     {
         ext: 'fractch', label: 'FRACTCH', labelId: 'mw.superRefactor.ext.fractch',
@@ -137,7 +186,7 @@ const DEFAULT_EXTENSIONS = [
             {id: 'apply', label: '应用', labelId: 'mw.superRefactor.ext.fractch.btnApply', action: 'apply', payload: ''},
             {id: 'run', label: '运行', labelId: 'mw.superRefactor.ext.fractch.btnRun', action: 'run', payload: ''}
         ],
-        uiHtml: UI_HTML_GENERIC,
+        uiHtml: UI_HTML_FRACTCH,
         pluginItems: [
             {
                 id: 'snippet', label: '插入代码片段', labelId: 'mw.superRefactor.ext.fractch.pluginSnippet',
@@ -157,7 +206,7 @@ const DEFAULT_EXTENSIONS = [
         editorButtons: [
             {id: 'preview', label: '预览', labelId: 'mw.superRefactor.act.preview', action: 'code', code: 'api.toggleViewMode();'}
         ],
-        uiHtml: UI_HTML_GENERIC, pluginItems: []
+        uiHtml: UI_HTML_HTML, pluginItems: []
     },
     {
         ext: 'hcml', label: 'HCML', labelId: 'mw.superRefactor.ext.hcml',
@@ -330,7 +379,9 @@ const DIALOG_PRESETS = [
 const PREVIEW_PRESETS = [
     {id: 'svgSource', label: 'SVG 渲染源切换', labelId: 'mw.superRefactor.preset.uiSvg', html: UI_HTML_SVG},
     {id: 'hcmlMaps', label: 'HCML 映射库 + 本地映射', labelId: 'mw.superRefactor.preset.uiHcml', html: UI_HTML_HCML},
-    {id: 'genericTools', label: '通用编辑工具按钮', labelId: 'mw.superRefactor.preset.uiTools', html: UI_HTML_GENERIC},
+    {id: 'genericTools', label: '编辑器参数面板', labelId: 'mw.superRefactor.preset.uiTools', html: UI_HTML_GENERIC},
+    {id: 'jsonPanel', label: 'JSON 专属参数面板', labelId: 'mw.superRefactor.preset.uiJson', html: UI_HTML_JSON},
+    {id: 'mdPanel', label: 'Markdown 专属参数面板', labelId: 'mw.superRefactor.preset.uiMd', html: UI_HTML_MD},
     {id: 'htmlCard', label: 'HTML 卡片', labelId: 'mw.superRefactor.preset.previewCard',
         html: '<div style="padding:12px;border:1px solid var(--sr-border,#ccc);border-radius:8px">预览内容</div>'},
     {id: 'image', label: '图片预览', labelId: 'mw.superRefactor.preset.previewImage',
@@ -360,6 +411,9 @@ const defaultConfig = () => ({
 const defaultUiStateFor = ext => {
     if (ext === 'svg') return {svgRenderSource: 'inline', svgRenderUrl: ''};
     if (ext === 'hcml') return {hcmlMapMode: 'network', hcmlLocalMaps: []};
+    // 各格式专属参数默认值（按扩展名隔离存于 uiState[ext]）
+    if (ext === 'json') return {jsonIndent: 2};
+    if (ext === 'md') return {mdFontScale: 100};
     return {};
 };
 

@@ -1966,11 +1966,17 @@ class SuperRefactorModalContainer extends React.Component {
             'handleWindowResize',
             'openSettings',
             'closeSettings',
+            'toggleNavGroup',
             'setFileViewMode',
             'setEditorVersion',
             'setEditorOption',
             'resetEditorOptions',
             'setWordWrapFromApi',
+            'currentExtNameOfEditor',
+            'getEditorOptionsForExt',
+            'saveEditorOptionsForExt',
+            'setEditorOptionForExt',
+            'resetEditorOptionsForExt',
             'toggleFolder',
             'openCreateMenu',
             'closeCreateMenu',
@@ -2134,6 +2140,7 @@ class SuperRefactorModalContainer extends React.Component {
             srConfig: savedConfig,
             settingsGroup: 'general', // general | files | plugins
             settingsPage: 'editor',   // editor | appearance | addfile（通用/files 组内页面）
+            collapsedNavGroups: {},   // 左栏分组独立折叠状态（与 settingsGroup 解耦，参考高级设置）
             settingsQuery: '',
             pluginPageExt: '',        // 插件组当前选中的扩展名
             iconUploadExt: '',        // 正在更换图标的扩展名
@@ -3241,6 +3248,47 @@ class SuperRefactorModalContainer extends React.Component {
         });
     }
 
+    // ---- 编辑器参数按扩展名隔离 -------------------------------------------
+    // 每个扩展名在 uiState[ext].editorOptions 里保存自己那套编辑器参数，
+    // 切换文件时加载对应扩展名的参数，避免“改一个扩展名影响所有文件”。
+    getEditorOptionsForExt (ext) {
+        const ui = srGetUiState({uiState: this.state.srUiState}, ext || '');
+        return Object.assign({}, DEFAULT_EDITOR_OPTIONS, {wordWrap: true}, ui.editorOptions || {});
+    }
+
+    saveEditorOptionsForExt (ext, opts) {
+        const clean = Object.assign({}, opts);
+        if (!ext) {
+            this.setState({editorOptions: clean, wordWrap: clean.wordWrap !== false}, () => {
+                this.saveSettings();
+                this.sendMonacoOptions();
+            });
+            return;
+        }
+        const next = Object.assign({}, this.state.srUiState);
+        const cur = srGetUiState({uiState: next}, ext);
+        next[ext] = Object.assign({}, cur, {editorOptions: clean});
+        this.setState({
+            srUiState: next,
+            editorOptions: Object.assign({}, clean),
+            wordWrap: clean.wordWrap !== false
+        }, () => {
+            this.updateConfig(cfg => Object.assign({}, cfg, {uiState: next}));
+            this.saveSettings();
+            this.sendMonacoOptions();
+        });
+    }
+
+    setEditorOptionForExt (ext, optKey, value) {
+        const opts = this.getEditorOptionsForExt(ext);
+        opts[optKey] = value;
+        this.saveEditorOptionsForExt(ext, opts);
+    }
+
+    resetEditorOptionsForExt (ext) {
+        this.saveEditorOptionsForExt(ext, Object.assign({}, DEFAULT_EDITOR_OPTIONS, {wordWrap: true}));
+    }
+
     // 把界面选项转换成 Monaco 的 updateOptions 参数
     getMonacoOptionPayload () {
         const options = this.state.editorOptions;
@@ -3444,18 +3492,21 @@ class SuperRefactorModalContainer extends React.Component {
                 self.updateUiState(key(), {hcmlLocalMaps: (ui().hcmlLocalMaps || []).filter(m => m.tag !== t)});
             },
             getLocalMaps: () => (ui().hcmlLocalMaps || []).slice(),
-            // 针对「当前文件编辑器」的参数改动：作用于 this.state.editorOptions / wordWrap
-            getEditorOption: key => {
-                if (key === 'wordWrap') return !!self.state.wordWrap;
-                return self.state.editorOptions[key];
+            // 各格式专属参数：存到 uiState[ext]，按扩展名隔离
+            getExtParam: (paramKey, fallback) => {
+                const v = ui()[paramKey];
+                return v === undefined ? fallback : v;
             },
-            getEditorOptions: () => Object.assign({}, self.state.editorOptions, {wordWrap: !!self.state.wordWrap}),
-            setEditorOption: (key, value) => {
-                if (key === 'wordWrap') { self.setWordWrapFromApi(!!value); return; }
-                self.setEditorOption(key, value);
+            setExtParam: (paramKey, value) => self.updateUiState(key(), {[paramKey]: value}),
+            // 针对「当前文件编辑器」的参数改动：按扩展名隔离存储（uiState[ext].editorOptions）
+            getEditorOption: optKey => self.getEditorOptionsForExt(key())[optKey],
+            getEditorOptions: () => self.getEditorOptionsForExt(key()),
+            setEditorOption: (optKey, value) => {
+                if (optKey === 'wordWrap') value = !!value;
+                self.setEditorOptionForExt(key(), optKey, value);
             },
-            resetEditorOptions: () => self.resetEditorOptions(),
-            setWordWrap: value => self.setWordWrapFromApi(!!value),
+            resetEditorOptions: () => self.resetEditorOptionsForExt(key()),
+            setWordWrap: value => self.setEditorOptionForExt(key(), 'wordWrap', !!value),
             // 打开设置里的界面代码框（跳到文件 > 配置代码 对应扩展名）
             showUI: () => self.setState({
                 settingsVisible: true, settingsGroup: 'files', settingsPage: 'code',
@@ -3485,11 +3536,19 @@ class SuperRefactorModalContainer extends React.Component {
         });
     }
 
+    // 当前打开文件对应的扩展名（供 api 读取按扩展名隔离的参数）
+    currentExtNameOfEditor () {
+        const f = this.state.files && this.state.files[this.state.currentFile];
+        return (f && (extOfFileName(f.name) || f.type)) || '';
+    }
+
     formatEditorContentByApi () {
         const trimmed = (this.state.content || '').trim();
         if (!trimmed) return;
         try {
-            const formatted = JSON.stringify(JSON.parse(trimmed), null, 2);
+            const ui = srGetUiState({uiState: this.state.srUiState}, this.currentExtNameOfEditor());
+            const indent = Number(ui.jsonIndent) === 4 ? 4 : 2;
+            const formatted = JSON.stringify(JSON.parse(trimmed), null, indent);
             this.setEditorContentByApi(formatted);
         } catch (err) {
             this.setState({message: this.t(messages.codeActionFailed, {error: err && err.message ? err.message : String(err)})});
@@ -3715,6 +3774,9 @@ class SuperRefactorModalContainer extends React.Component {
         if (fullIndex === -1) return;
 
         let content = files[fullIndex].content;
+        // 切换文件：取该文件扩展名对应的一套编辑器参数（按扩展名隔离）
+        const switchedExt = extOfFileName(files[fullIndex].name) || files[fullIndex].type || '';
+        const switchedOpts = this.getEditorOptionsForExt(switchedExt);
 
         // 如果是JSON文件，自动格式化显示
         if (files[fullIndex].type === 'json') {
@@ -3725,15 +3787,18 @@ class SuperRefactorModalContainer extends React.Component {
             files,
             currentFile: fullIndex,
             content: content,
+            editorOptions: Object.assign({}, switchedOpts),
+            wordWrap: switchedOpts.wordWrap !== false,
             rfdPending: null,
             // 切换文件后需要重新应用 FRACTCH 代码
             fractchProblems: [],
             fractchOutput: [],
             fractchApplied: false
         }, () => {
-            // 文件切换后更新 Monaco iframe
+            // 文件切换后：应用该扩展名的编辑器参数，再更新 Monaco iframe
             if (this.state.useMonacoEditor && this.state.monacoIframeReady) {
                 this.sendMonacoInit();
+                this.sendMonacoOptions();
             }
             // 扩展名配置里设置的自定义 javascript 代码块，在文件打开进入编辑状态时自动运行
             this.runExtensionAutoCodes(files[fullIndex]);
@@ -4421,8 +4486,13 @@ class SuperRefactorModalContainer extends React.Component {
     renderUiFrame (html, ext, keySuffix, frameClass) {
         const state = srGetUiState({uiState: this.state.srUiState}, ext || '');
         const maps = JSON.stringify(state.hcmlLocalMaps || []);
+        // H5 参数面板在隔离 iframe 里运行，需注入主题变量才会适配暗色 / 亮色模式。
+        const frameDark = !!(this.props.theme && typeof this.props.theme.isDark === 'function' && this.props.theme.isDark());
+        const themeVars = frameDark
+            ? '--sr-border:#4a4a55;--sr-input:#2b2b33;--sr-raised:#25252c;--sr-surface:#1e1e24;--sr-accent:#5b9dff;--sr-text:#e6e6ea;--sr-muted:#9aa0aa;color-scheme:dark;'
+            : '--sr-border:#d5d5dd;--sr-input:#ffffff;--sr-raised:#f4f4f7;--sr-surface:#ffffff;--sr-accent:#2f7de1;--sr-text:#24242a;--sr-muted:#6b6b75;color-scheme:light;';
         // 当前编辑器参数快照：注入 iframe，供“针对本文件的编辑器参数”面板回填控件当前值。
-        const optsSnapshot = JSON.stringify(Object.assign({}, this.state.editorOptions, {wordWrap: !!this.state.wordWrap}, state));
+        const optsSnapshot = JSON.stringify(Object.assign({}, this.getEditorOptionsForExt(ext || ''), state));
         const bridge = [
             '<script>',
             '(function(){',
@@ -4454,6 +4524,8 @@ class SuperRefactorModalContainer extends React.Component {
             '    setEditorOption:function(k,v){call("setEditorOption",k,v);OPTS[k]=v;},',
             '    resetEditorOptions:function(){call("resetEditorOptions");},',
             '    setWordWrap:function(v){call("setWordWrap",v);OPTS.wordWrap=!!v;}',
+            '    getExtParam:function(k,d){return (k in OPTS)?OPTS[k]:d;},',
+            '    setExtParam:function(k,v){call("setExtParam",k,v);OPTS[k]=v;}',
             '  };',
             '  function renderMaps(){',
             '    var box=document.querySelector("[data-map-list]");',
@@ -4487,7 +4559,8 @@ class SuperRefactorModalContainer extends React.Component {
         ].join('\n');
         const src = [
             '<!DOCTYPE html><html><head><meta charset="utf-8">',
-            '<style>html,body{margin:0;padding:8px;font-family:system-ui,sans-serif;font-size:13px}',
+            '<style>:root{' + themeVars + '}html,body{margin:0;padding:8px;font-family:system-ui,sans-serif;font-size:13px;color:var(--sr-text,#24242a);background:var(--sr-surface,transparent)}',
+            'button,input,select{color:var(--sr-text,#24242a)}',
             '#sr-ui-call-btn{display:none}</style>',
             '</head><body>',
             html || '',
@@ -4620,6 +4693,28 @@ class SuperRefactorModalContainer extends React.Component {
 
     setAppearancePage (settingsPage) {
         this.setState({settingsGroup: 'general', settingsPage: settingsPage || 'editor'});
+    }
+
+    // 左栏分组标题：纯 toggle 折叠（参考高级设置 handleToggleGroup），
+    // 不再把「展开/收起」绑定在 settingsGroup 上，点已选中的组也能收起子项 tab。
+    toggleNavGroup (groupId) {
+        this.setState(prev => {
+            const collapsing = !prev.collapsedNavGroups[groupId]; // true = 从展开变为收起
+            const next = {
+                collapsedNavGroups: Object.assign({}, prev.collapsedNavGroups, {[groupId]: collapsing})
+            };
+            // 点击「当前已选中」的组仅折叠/展开，不改变右侧正文，避免收起时页面被跳走；
+            // 点击其它组则切换正文到该组默认页并展开。
+            if (prev.settingsGroup !== groupId) {
+                next.settingsGroup = groupId;
+                next.settingsPage = groupId === 'general' ? 'editor' : (groupId === 'files' ? 'code' : 'plugin');
+            }
+            return next;
+        }, () => {
+            if (this.state.settingsGroup === 'files' && !this.state.collapsedNavGroups.files) {
+                this.reloadConfigCode();
+            }
+        });
     }
 
     setCustomCss (customCss) {
@@ -5462,18 +5557,14 @@ class SuperRefactorModalContainer extends React.Component {
                             {visibleGroups.map(group => (
                                     <div className="sr-nav-group" key={group.id}>
                                         <button className={'sr-nav-group-title' + (settingsGroup === group.id ? ' active' : '')}
-                                            onClick={() => this.setState({
-                                                settingsGroup: group.id,
-                                                settingsPage: group.id === 'general' ? 'editor' : (group.id === 'files' ? 'code' : 'plugin')
-                                            }, () => {
-                                                if (group.id === 'files') this.reloadConfigCode();
-                                            })}>
-                                            <span className={'sr-nav-caret' + (settingsGroup === group.id ? '' : ' collapsed')}>
+                                            aria-expanded={!this.state.collapsedNavGroups[group.id]}
+                                            onClick={() => this.toggleNavGroup(group.id)}>
+                                            <span className={'sr-nav-caret' + (this.state.collapsedNavGroups[group.id] ? ' collapsed' : '')}>
                                                 <ChevronDown size={14} />
                                             </span>
                                             <span className="sr-nav-label">{group.label}</span>
                                         </button>
-                                        {settingsGroup === group.id && (
+                                        {!this.state.collapsedNavGroups[group.id] && (
                                             <div className="sr-nav-children">
                                                 {group.id === 'general' && (
                                                     <React.Fragment>
@@ -5913,6 +6004,8 @@ class SuperRefactorModalContainer extends React.Component {
     // Markdown 预览：复用项目里已有的 react-markdown + remark-gfm
     renderMarkdownPreview (colors, isDarkTheme) {
         const {content} = this.state;
+        const mdUi = srGetUiState({uiState: this.state.srUiState}, this.currentExtNameOfEditor());
+        const mdFontScale = Number(mdUi.mdFontScale) || 100;
         const codeBg = 'var(--sr-raised)';
         const borderColor = 'var(--sr-border)';
         const components = {
@@ -5994,7 +6087,7 @@ class SuperRefactorModalContainer extends React.Component {
                 borderRadius: '0 0 4px 4px',
                 background: colors.background,
                 color: colors.text,
-                fontSize: '13px',
+                fontSize: Math.round(13 * mdFontScale / 100) + 'px',
                 lineHeight: 1.7
             }}>
                 {content ? (

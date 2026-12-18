@@ -2697,6 +2697,8 @@
         "mw.superRefactor.preset.uiSvg": "SVG Render Source UI",
         "mw.superRefactor.preset.uiHcml": "HCML Map Library + Local Maps UI",
         "mw.superRefactor.preset.uiTools": "Generic Editor Tools",
+        "mw.superRefactor.preset.uiJson": "JSON-specific Parameters",
+        "mw.superRefactor.preset.uiMd": "Markdown-specific Parameters",
         "mw.superRefactor.settings.code.uiFrameTitle": "Interface (visible & interactive in plugin)",
         "mw.superRefactor.settings.code.uiFrameHint": "This is the interface code written for this extension; buttons call api to operate the editor.",
         "mw.superRefactor.settings.code.actionFailed": "Button code error: {error}"
@@ -5325,6 +5327,8 @@
         "mw.superRefactor.preset.uiSvg": "SVG 渲染源切换界面",
         "mw.superRefactor.preset.uiHcml": "HCML 映射库 + 本地映射界面",
         "mw.superRefactor.preset.uiTools": "通用编辑工具按钮",
+        "mw.superRefactor.preset.uiJson": "JSON 专属参数面板",
+        "mw.superRefactor.preset.uiMd": "Markdown 专属参数面板",
         "mw.superRefactor.settings.code.uiFrameTitle": "界面（在插件里能看见，还能直接点）",
         "mw.superRefactor.settings.code.uiFrameHint": "这是这个拓展名自己写的界面代码；按钮调用 api 就能操作编辑器。",
         "mw.superRefactor.settings.code.actionFailed": "按钮代码整崩了：{error}"
@@ -7951,6 +7955,8 @@
         "mw.superRefactor.preset.uiSvg": "SVG 渲染源切換介面",
         "mw.superRefactor.preset.uiHcml": "HCML 映射庫 + 本地映射介面",
         "mw.superRefactor.preset.uiTools": "通用編輯工具按鈕",
+        "mw.superRefactor.preset.uiJson": "JSON 專屬參數面板",
+        "mw.superRefactor.preset.uiMd": "Markdown 專屬參數面板",
         "mw.superRefactor.settings.code.uiFrameTitle": "介面（於外掛中可見，可直接互動）",
         "mw.superRefactor.settings.code.uiFrameHint": "此為該擴充名自撰之介面碼；按鈕呼叫 api 即可操作編輯器。",
         "mw.superRefactor.settings.code.actionFailed": "按鈕碼執行出錯：{error}"
@@ -10576,6 +10582,8 @@
         "mw.superRefactor.preset.uiSvg": "SVG 渲染源切换界面",
         "mw.superRefactor.preset.uiHcml": "HCML 映射库 + 本地映射界面",
         "mw.superRefactor.preset.uiTools": "通用编辑工具按钮",
+        "mw.superRefactor.preset.uiJson": "JSON 专属参数面板",
+        "mw.superRefactor.preset.uiMd": "Markdown 专属参数面板",
         "mw.superRefactor.settings.code.uiFrameTitle": "界面（在插件中可见，可直接交互）",
         "mw.superRefactor.settings.code.uiFrameHint": "这是该扩展名自己编写的界面代码；按钮调用 api 即可操作编辑器。",
         "mw.superRefactor.settings.code.actionFailed": "按钮代码执行出错：{error}"
@@ -13204,6 +13212,8 @@
         "mw.superRefactor.preset.uiSvg": "SVG 渲染源切换界面",
         "mw.superRefactor.preset.uiHcml": "HCML 映射库 + 本地映射界面",
         "mw.superRefactor.preset.uiTools": "通用编辑工具按钮",
+        "mw.superRefactor.preset.uiJson": "JSON 专属参数面板",
+        "mw.superRefactor.preset.uiMd": "Markdown 专属参数面板",
         "mw.superRefactor.settings.code.uiFrameTitle": "界面（在插件里能看见，还能直接点）",
         "mw.superRefactor.settings.code.uiFrameHint": "这是这个拓展名自己写的界面代码；按钮调用 api 就能操作编辑器。",
         "mw.superRefactor.settings.code.actionFailed": "按钮代码整崩了：{error}"
@@ -15830,6 +15840,8 @@
         "mw.superRefactor.preset.uiSvg": "SVG 渲染源切换界面",
         "mw.superRefactor.preset.uiHcml": "HCML 映射库 + 本地映射界面",
         "mw.superRefactor.preset.uiTools": "通用编辑工具按钮",
+        "mw.superRefactor.preset.uiJson": "JSON 专属参数面板",
+        "mw.superRefactor.preset.uiMd": "Markdown 专属参数面板",
         "mw.superRefactor.settings.code.uiFrameTitle": "界面（在插件里能看见，还能直接点）",
         "mw.superRefactor.settings.code.uiFrameHint": "这是这个拓展名自己写的界面代码；按钮调用 api 就能操作编辑器。",
         "mw.superRefactor.settings.code.actionFailed": "按钮代码整崩了：{error}"
@@ -18455,6 +18467,8 @@
         "mw.superRefactor.preset.uiSvg": "SVG 渲染源切换界面",
         "mw.superRefactor.preset.uiHcml": "HCML 映射库 + 本地映射界面",
         "mw.superRefactor.preset.uiTools": "通用编辑工具按钮",
+        "mw.superRefactor.preset.uiJson": "JSON 专属参数面板",
+        "mw.superRefactor.preset.uiMd": "Markdown 专属参数面板",
         "mw.superRefactor.settings.code.uiFrameTitle": "界面（在插件中可见，可直接交互）",
         "mw.superRefactor.settings.code.uiFrameHint": "这是该扩展名自己编写的界面代码；按钮调用 api 即可操作编辑器。",
         "mw.superRefactor.settings.code.actionFailed": "按钮代码执行出错：{error}"
@@ -21080,6 +21094,8 @@
         "mw.superRefactor.preset.uiSvg": "SVG 渲染源切換介面",
         "mw.superRefactor.preset.uiHcml": "HCML 映射庫 + 本地映射介面",
         "mw.superRefactor.preset.uiTools": "通用編輯工具按鈕",
+        "mw.superRefactor.preset.uiJson": "JSON 專屬參數面板",
+        "mw.superRefactor.preset.uiMd": "Markdown 專屬參數面板",
         "mw.superRefactor.settings.code.uiFrameTitle": "介面（於外掛中可見，可直接互動）",
         "mw.superRefactor.settings.code.uiFrameHint": "此為該擴充名自撰之介面碼；按鈕呼叫 api 即可操作編輯器。",
         "mw.superRefactor.settings.code.actionFailed": "按鈕碼執行出錯：{error}"
