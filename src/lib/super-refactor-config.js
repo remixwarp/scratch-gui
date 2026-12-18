@@ -24,7 +24,7 @@
 const CONFIG_KEY = 'mw-super-refactor-config';
 
 // 默认内置按钮 / 界面代码的版本。升级时据此把新版默认项回填到旧配置里（只回填空字段，不覆盖用户改动）。
-const DEFAULTS_VERSION = 6;
+const DEFAULTS_VERSION = 7;
 
 // 图标：kind = default | emoji | url
 const iconDefault = () => ({kind: 'default', value: ''});
@@ -39,27 +39,136 @@ const UI_INPUT = 'border:1px solid var(--sr-border,#bbb);border-radius:6px;paddi
 const UI_SEL = 'border:1px solid var(--sr-border,#bbb);border-radius:6px;padding:3px 8px;margin-left:6px;background:var(--sr-input,transparent);color:inherit';
 const UI_ROW = 'display:flex;align-items:center;justify-content:space-between;gap:8px;margin:5px 0';
 
+// 第二十一轮：H5 面板文案多语言字典（key = 中文原文，zh-cn 直接用 key，缺失语言回退中文）。
+// 每个默认 H5 面板 text 用 data-i18n 标注，bridge 按当前语言回填。
+const UI_I18N = {
+    en: {
+        '界面语言': 'UI language', '跟随编辑器': 'Follow editor', '简体中文': 'Simplified Chinese',
+        '文言': 'Classical Chinese', '梗体中文': 'Meme Chinese', 'English': 'English',
+        '本文件编辑器参数': 'Editor options for this file', '字号': 'Font size', 'Tab 宽度': 'Tab width',
+        '自动换行': 'Word wrap', '行号': 'Line numbers', '小地图': 'Minimap', '空白字符': 'Whitespace',
+        '开': 'On', '关': 'Off', '不显示': 'None', '选中时': 'On selection', '全部': 'All',
+        '恢复默认参数': 'Reset to defaults',
+        '本文件 · SVG 渲染源': 'This file · SVG render source', '渲染方式': 'Render mode',
+        '内联 SVG': 'Inline SVG', '图片 URL': 'Image URL',
+        '图片 URL（渲染方式为图片 URL 时填写）': 'Image URL (fill in when render mode is Image URL)',
+        '本文件 · HCML 映射库': 'This file · HCML map library', '映射库': 'Map library',
+        '云端映射库': 'Cloud map library', '本地映射库': 'Local map library',
+        '云端映射库：转换由网络服务完成，无需管理映射。': 'Cloud map library: conversion is handled by the network service; no map management needed.',
+        '修改映射库': 'Edit map library', '收起映射库': 'Collapse map library',
+        '列出全部本地映射（含内置默认），可直接修改或删除，也可在上方添加。': 'All local maps (including built-in defaults) are listed. Edit or delete any of them, or add one above.',
+        '中文标签，如 按钮': 'Chinese tag, e.g. button', 'HTML 标签，如 button': 'HTML tag, e.g. button',
+        '保存': 'Save', '恢复默认映射': 'Restore default maps', '（暂无映射）': '(No maps)',
+        '保存修改': 'Save changes', '删除映射': 'Delete map',
+        '本文件 · JSON 专属': 'This file · JSON only', '格式化缩进': 'Format indentation',
+        '2 空格': '2 spaces', '4 空格': '4 spaces',
+        '作用于本文件「格式化」按钮与 JSON 文件打开时的缩进。': 'Applies to the Format button and the indentation used when opening JSON files.',
+        '本文件 · Markdown 专属': 'This file · Markdown only', '预览正文字号': 'Preview body font size',
+        '仅影响本文件的 Markdown 预览正文字号。': 'Only affects the Markdown preview body font size of this file.',
+        '本文件 · HTML 专属': 'This file · HTML only',
+        '网页文件在预览模式下由 iframe 渲染，可配合下方编辑器参数调整编辑体验。': 'Web pages are rendered in an iframe in preview mode; use the editor options below to adjust the experience.',
+        '本文件 · 流程图专属': 'This file · Flowchart',
+        'RJF 流程图文件使用编辑 / 预览 / 编辑+预览三种模式，可在编辑器顶部切换。': 'RJF flowchart files support Edit / Preview / Edit+Preview modes, switchable at the top of the editor.',
+        '本文件 · FRACTCH 专属': 'This file · FRACTCH only',
+        'FRACTCH 代码文件通过编辑器顶部的「检查 / 应用 / 运行」按钮作用于积木工作区。': 'FRACTCH code files act on the blocks workspace via the Check / Apply / Run buttons at the top of the editor.'
+    },
+    wenyan: {
+        '界面语言': '介面語言', '跟随编辑器': '從編輯器', '简体中文': '簡體中文',
+        '文言': '文言', '梗体中文': '梗體中文', 'English': '英文',
+        '本文件编辑器参数': '本檔編輯器參數', '字号': '字號', 'Tab 宽度': 'Tab 寬度',
+        '自动换行': '自動換行', '行号': '行號', '小地图': '小地圖', '空白字符': '空白字符',
+        '开': '開', '关': '關', '不显示': '不顯示', '选中时': '選中時', '全部': '全部',
+        '恢复默认参数': '復原默認參數',
+        '本文件 · SVG 渲染源': '本檔 · SVG 渲染源', '渲染方式': '渲染方式',
+        '内联 SVG': '內聯 SVG', '图片 URL': '圖片 URL',
+        '图片 URL（渲染方式为图片 URL 时填写）': '圖片 URL（渲染方式為圖片 URL 時填寫）',
+        '本文件 · HCML 映射库': '本檔 · HCML 映射庫', '映射库': '映射庫',
+        '云端映射库': '雲端映射庫', '本地映射库': '本地映射庫',
+        '云端映射库：转换由网络服务完成，无需管理映射。': '雲端映射庫：轉換由網絡服務完成，無須管理映射。',
+        '修改映射库': '修改映射庫', '收起映射库': '收起映射庫',
+        '列出全部本地映射（含内置默认），可直接修改或删除，也可在上方添加。': '列出全部本地映射（含內置默認），可直接修改或刪除，亦可於上方添加。',
+        '中文标签，如 按钮': '中文標籤，如 按鈕', 'HTML 标签，如 button': 'HTML 標籤，如 button',
+        '保存': '儲存', '恢复默认映射': '復原默認映射', '（暂无映射）': '（暫無映射）',
+        '保存修改': '儲存修改', '删除映射': '刪除映射',
+        '本文件 · JSON 专属': '本檔 · JSON 專屬', '格式化缩进': '格式化縮進',
+        '2 空格': '2 空格', '4 空格': '4 空格',
+        '作用于本文件「格式化」按钮与 JSON 文件打开时的缩进。': '作用於本檔「格式化」按鈕與 JSON 檔案開啟時的縮進。',
+        '本文件 · Markdown 专属': '本檔 · Markdown 專屬', '预览正文字号': '預覽正文字號',
+        '仅影响本文件的 Markdown 预览正文字号。': '僅影響本檔的 Markdown 預覽正文字號。',
+        '本文件 · HTML 专属': '本檔 · HTML 專屬',
+        '网页文件在预览模式下由 iframe 渲染，可配合下方编辑器参数调整编辑体验。': '網頁檔案於預覽模式下由 iframe 渲染，可配合下方編輯器參數調整編輯體驗。',
+        '本文件 · 流程图专属': '本檔 · 流程圖專屬',
+        'RJF 流程图文件使用编辑 / 预览 / 编辑+预览三种模式，可在编辑器顶部切换。': 'RJF 流程圖檔案使用編輯 / 預覽 / 編輯+預覽三種模式，可於編輯器頂部切換。',
+        '本文件 · FRACTCH 专属': '本檔 · FRACTCH 專屬',
+        'FRACTCH 代码文件通过编辑器顶部的「检查 / 应用 / 运行」按钮作用于积木工作区。': 'FRACTCH 代碼檔案透過編輯器頂部的「檢查 / 應用 / 運行」按鈕作用於積木工作區。'
+    },
+    geng: {
+        '界面语言': '界面语言', '跟随编辑器': '跟着编辑器走', '简体中文': '简体中文',
+        '文言': '文言', '梗体中文': '梗体中文', 'English': 'English',
+        '本文件编辑器参数': '本文件·编辑器调参', '字号': '字号大小', 'Tab 宽度': 'Tab 宽度',
+        '自动换行': '自动换行', '行号': '行号', '小地图': '小地图', '空白字符': '空白字符',
+        '开': '开', '关': '关', '不显示': '不显示', '选中时': '选中才显', '全部': '全都显示',
+        '恢复默认参数': '恢复出厂设置',
+        '本文件 · SVG 渲染源': '本文件 · SVG 渲染源', '渲染方式': '渲染方式',
+        '内联 SVG': '内联 SVG', '图片 URL': '图片 URL',
+        '图片 URL（渲染方式为图片 URL 时填写）': '图片 URL（渲染方式选图片 URL 时填）',
+        '本文件 · HCML 映射库': '本文件 · HCML 映射库', '映射库': '映射库',
+        '云端映射库': '云端映射库', '本地映射库': '本地映射库',
+        '云端映射库：转换由网络服务完成，无需管理映射。': '云端映射库：转换交给网络搞定，不用你管映射。',
+        '修改映射库': '改映射库', '收起映射库': '收起映射库',
+        '列出全部本地映射（含内置默认），可直接修改或删除，也可在上方添加。': '本地映射全列出来了（自带的也能改），直接改、直接删，想加就在上面加。',
+        '中文标签，如 按钮': '中文标签，比如 按钮', 'HTML 标签，如 button': 'HTML 标签，比如 button',
+        '保存': '保存', '恢复默认映射': '恢复自带映射', '（暂无映射）': '（还木有映射）',
+        '保存修改': '保存改动', '删除映射': '删掉映射',
+        '本文件 · JSON 专属': '本文件 · JSON 专属', '格式化缩进': '格式化缩进',
+        '2 空格': '2 空格', '4 空格': '4 空格',
+        '作用于本文件「格式化」按钮与 JSON 文件打开时的缩进。': '影响本文件「格式化」按钮和打开 JSON 时的缩进。',
+        '本文件 · Markdown 专属': '本文件 · Markdown 专属', '预览正文字号': '预览正文字号',
+        '仅影响本文件的 Markdown 预览正文字号。': '只管本文件 Markdown 预览的字号。',
+        '本文件 · HTML 专属': '本文件 · HTML 专属',
+        '网页文件在预览模式下由 iframe 渲染，可配合下方编辑器参数调整编辑体验。': '网页文件预览时用 iframe 渲染，下面调调参数能让编辑更顺手。',
+        '本文件 · 流程图专属': '本文件 · 流程图专属',
+        'RJF 流程图文件使用编辑 / 预览 / 编辑+预览三种模式，可在编辑器顶部切换。': 'RJF 流程图有编辑 / 预览 / 编辑+预览三种模式，编辑器顶上能切。',
+        '本文件 · FRACTCH 专属': '本文件 · FRACTCH 专属',
+        'FRACTCH 代码文件通过编辑器顶部的「检查 / 应用 / 运行」按钮作用于积木工作区。': 'FRACTCH 代码靠编辑器顶上的「检查 / 应用 / 运行」按钮作用到积木区。'
+    }
+};
+
+// 每个默认 H5 面板顶部统一注入的语言切换条：跟随编辑器 / 指定语言。
+// data-opt="uiLocale" 让 bridge 回填当前选择；onchange 调用宿主 api 切换并重建 iframe。
+const UI_LANG_OPTIONS = [
+    ['auto', '跟随编辑器'], ['zh-cn', '简体中文'], ['en', 'English'],
+    ['wenyan', '文言'], ['geng', '梗体中文']
+].map(pair => `<option value="${pair[0]}" data-i18n="${pair[1]}">${pair[1]}</option>`).join('');
+const UI_LANG_BAR = [
+    `<div style="${UI_ROW};justify-content:flex-end;margin-bottom:8px">`,
+    '<span data-i18n="界面语言" style="opacity:.75;font-size:12px">界面语言</span>',
+    `<select data-opt="uiLocale" style="${UI_SEL}" onchange="api.setUiLocale(this.value)">${UI_LANG_OPTIONS}</select>`,
+    '</div>'
+].join('');
+
 // 针对「当前文件编辑器」的参数面板：这些下拉直接调用宿主的编辑器 api，
 // data-opt 用于打开时回填当前值（由 renderUiFrame 的 bridge 注入 OPTS）。
 const UI_EDITOR_PARAM_PANEL = [
+    UI_LANG_BAR,
     `<div style="${UI_CARD}">`,
-    '<div style="font-weight:700;margin-bottom:6px">本文件编辑器参数</div>',
-    `<label style="${UI_ROW}"><span>字号</span><select data-opt="fontSize" style="${UI_SEL}" onchange="api.setEditorOption('fontSize', Number(this.value))"><option value="12">12</option><option value="13">13</option><option value="14">14</option><option value="16">16</option><option value="18">18</option><option value="20">20</option></select></label>`,
-    `<label style="${UI_ROW}"><span>Tab 宽度</span><select data-opt="tabSize" style="${UI_SEL}" onchange="api.setEditorOption('tabSize', Number(this.value))"><option value="2">2</option><option value="4">4</option><option value="8">8</option></select></label>`,
-    `<label style="${UI_ROW}"><span>自动换行</span><select data-opt="wordWrap" style="${UI_SEL}" onchange="api.setWordWrap(this.value==='true')"><option value="true">开</option><option value="false">关</option></select></label>`,
-    `<label style="${UI_ROW}"><span>行号</span><select data-opt="lineNumbers" style="${UI_SEL}" onchange="api.setEditorOption('lineNumbers', this.value==='true')"><option value="true">开</option><option value="false">关</option></select></label>`,
-    `<label style="${UI_ROW}"><span>小地图</span><select data-opt="minimap" style="${UI_SEL}" onchange="api.setEditorOption('minimap', this.value==='true')"><option value="true">开</option><option value="false">关</option></select></label>`,
-    `<label style="${UI_ROW}"><span>空白字符</span><select data-opt="renderWhitespace" style="${UI_SEL}" onchange="api.setEditorOption('renderWhitespace', this.value)"><option value="none">不显示</option><option value="selection">选中时</option><option value="all">全部</option></select></label>`,
-    `<div style="margin-top:8px"><button style="${UI_BTN}" onclick="api.resetEditorOptions()">恢复默认参数</button></div>`,
+    '<div data-i18n="本文件编辑器参数" style="font-weight:700;margin-bottom:6px">本文件编辑器参数</div>',
+    `<label style="${UI_ROW}"><span data-i18n="字号">字号</span><select data-opt="fontSize" style="${UI_SEL}" onchange="api.setEditorOption('fontSize', Number(this.value))"><option value="12">12</option><option value="13">13</option><option value="14">14</option><option value="16">16</option><option value="18">18</option><option value="20">20</option></select></label>`,
+    `<label style="${UI_ROW}"><span data-i18n="Tab 宽度">Tab 宽度</span><select data-opt="tabSize" style="${UI_SEL}" onchange="api.setEditorOption('tabSize', Number(this.value))"><option value="2">2</option><option value="4">4</option><option value="8">8</option></select></label>`,
+    `<label style="${UI_ROW}"><span data-i18n="自动换行">自动换行</span><select data-opt="wordWrap" style="${UI_SEL}" onchange="api.setWordWrap(this.value==='true')"><option value="true" data-i18n="开">开</option><option value="false" data-i18n="关">关</option></select></label>`,
+    `<label style="${UI_ROW}"><span data-i18n="行号">行号</span><select data-opt="lineNumbers" style="${UI_SEL}" onchange="api.setEditorOption('lineNumbers', this.value==='true')"><option value="true" data-i18n="开">开</option><option value="false" data-i18n="关">关</option></select></label>`,
+    `<label style="${UI_ROW}"><span data-i18n="小地图">小地图</span><select data-opt="minimap" style="${UI_SEL}" onchange="api.setEditorOption('minimap', this.value==='true')"><option value="true" data-i18n="开">开</option><option value="false" data-i18n="关">关</option></select></label>`,
+    `<label style="${UI_ROW}"><span data-i18n="空白字符">空白字符</span><select data-opt="renderWhitespace" style="${UI_SEL}" onchange="api.setEditorOption('renderWhitespace', this.value)"><option value="none" data-i18n="不显示">不显示</option><option value="selection" data-i18n="选中时">选中时</option><option value="all" data-i18n="全部">全部</option></select></label>`,
+    `<div style="margin-top:8px"><button style="${UI_BTN}" data-i18n="恢复默认参数" onclick="api.resetEditorOptions()">恢复默认参数</button></div>`,
     '</div>'
 ].join('');
 
 // SVG 文件专属：渲染源切换（参数） + 通用编辑器参数。
 const UI_HTML_SVG = [
     `<div style="${UI_CARD}">`,
-    '<div style="font-weight:700;margin-bottom:6px">本文件 · SVG 渲染源</div>',
-    `<label style="${UI_ROW}"><span>渲染方式</span><select data-opt="svgRenderSource" style="${UI_SEL}" onchange="api.setSvgRenderSource(this.value, document.getElementById('svgUrl').value)"><option value="inline">内联 SVG</option><option value="dataUrl">Data URL</option><option value="url">图片 URL</option></select></label>`,
-    `<div style="margin-top:6px"><input id="svgUrl" data-opt="svgRenderUrl" style="${UI_INPUT};width:100%;box-sizing:border-box" placeholder="图片 URL（渲染方式为图片 URL 时填写）" /></div>`,
+    '<div data-i18n="本文件 · SVG 渲染源" style="font-weight:700;margin-bottom:6px">本文件 · SVG 渲染源</div>',
+    `<label style="${UI_ROW}"><span data-i18n="渲染方式">渲染方式</span><select data-opt="svgRenderSource" style="${UI_SEL}" onchange="api.setSvgRenderSource(this.value, document.getElementById('svgUrl').value)"><option value="inline" data-i18n="内联 SVG">内联 SVG</option><option value="dataUrl">Data URL</option><option value="url" data-i18n="图片 URL">图片 URL</option></select></label>`,
+    `<div style="margin-top:6px"><input id="svgUrl" data-opt="svgRenderUrl" style="${UI_INPUT};width:100%;box-sizing:border-box" data-i18n-ph="图片 URL（渲染方式为图片 URL 时填写）" placeholder="图片 URL（渲染方式为图片 URL 时填写）" /></div>`,
     '</div>',
     UI_EDITOR_PARAM_PANEL
 ].join('');
@@ -70,22 +179,23 @@ const UI_HTML_SVG = [
 const UI_HCML_BTN = 'border:1px solid var(--sr-border,#bbb);border-radius:6px;padding:4px 10px;margin:2px;cursor:pointer;background:var(--sr-accent,#4d97ff);color:#fff';
 const UI_HTML_HCML = [
     `<div style="${UI_CARD}">`,
-    '<div style="font-weight:700;margin-bottom:6px">本文件 · HCML 映射库</div>',
-    `<label style="${UI_ROW}"><span>映射库</span><select id="hcMapMode" data-opt="hcmlMapMode" style="${UI_SEL}" onchange="api.setHcmlMapMode(this.value)"><option value="network">云端映射库</option><option value="local">本地映射库</option></select></label>`,
+    '<div data-i18n="本文件 · HCML 映射库" style="font-weight:700;margin-bottom:6px">本文件 · HCML 映射库</div>',
+    `<label style="${UI_ROW}"><span data-i18n="映射库">映射库</span><select id="hcMapMode" data-opt="hcmlMapMode" style="${UI_SEL}" onchange="api.setHcmlMapMode(this.value)"><option value="network" data-i18n="云端映射库">云端映射库</option><option value="local" data-i18n="本地映射库">本地映射库</option></select></label>`,
     // 云端映射库：仅提示，不显示任何添加/修改入口
-    '<div id="hcCloudHint" data-hc-cloud style="opacity:.7;font-size:12px;margin-top:6px">云端映射库：转换由网络服务完成，无需管理映射。</div>',
+    '<div id="hcCloudHint" data-hc-cloud data-i18n="云端映射库：转换由网络服务完成，无需管理映射。" style="opacity:.7;font-size:12px;margin-top:6px">云端映射库：转换由网络服务完成，无需管理映射。</div>',
     // 本地映射库：修改映射库按钮 + 可展开的映射管理区
     '<div id="hcLocalBox" data-hc-local style="display:none;margin-top:8px">',
-    `<button id="hcEditBtn" style="${UI_HCML_BTN}" onclick="api.toggleHcmlMapEditor()">修改映射库</button>`,
+    `<button id="hcEditBtn" style="${UI_HCML_BTN}" data-i18n="修改映射库" onclick="api.toggleHcmlMapEditor()">修改映射库</button>`,
     '<div id="hcEditor" data-hc-editor style="display:none;margin-top:8px">',
-    '<div style="opacity:.7;font-size:12px;margin-bottom:6px">列出全部本地映射（含内置默认），可直接修改或删除，也可在下方添加。</div>',
-    '<div id="hcMaps" data-map-list style="margin-bottom:6px"></div>',
-    `<div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center">`,
-    `<input id="hcTag" style="${UI_INPUT};flex:1;min-width:90px" placeholder="中文标签，如 按钮" />`,
-    `<input id="hcHtml" style="${UI_INPUT};flex:1;min-width:90px" placeholder="HTML 标签，如 button" />`,
-    `<button style="${UI_HCML_BTN}" onclick="api.addLocalMap(document.getElementById('hcTag').value, document.getElementById('hcHtml').value)">添加映射</button>`,
+    '<div data-i18n="列出全部本地映射（含内置默认），可直接修改或删除，也可在上方添加。" style="opacity:.7;font-size:12px;margin-bottom:6px">列出全部本地映射（含内置默认），可直接修改或删除，也可在上方添加。</div>',
+    // 第二十一轮：添加区移到列表最上面，统一按钮文案为“保存”，保存后链路即时生效。
+    `<div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin-bottom:8px;padding-bottom:8px;border-bottom:1px solid var(--sr-border,#ccc)">`,
+    `<input id="hcTag" style="${UI_INPUT};flex:1;min-width:90px" data-i18n-ph="中文标签，如 按钮" placeholder="中文标签，如 按钮" />`,
+    `<input id="hcHtml" style="${UI_INPUT};flex:1;min-width:90px" data-i18n-ph="HTML 标签，如 button" placeholder="HTML 标签，如 button" />`,
+    `<button style="${UI_HCML_BTN}" data-i18n="保存" onclick="api.addLocalMap(document.getElementById('hcTag').value, document.getElementById('hcHtml').value)">保存</button>`,
     '</div>',
-    `<button style="${UI_HCML_BTN};margin-top:6px;opacity:.85" onclick="api.resetLocalMaps()">恢复默认映射</button>`,
+    '<div id="hcMaps" data-map-list style="margin-bottom:6px"></div>',
+    `<button style="${UI_HCML_BTN};margin-top:6px;opacity:.85" data-i18n="恢复默认映射" onclick="api.resetLocalMaps()">恢复默认映射</button>`,
     '</div>',
     '</div>',
     '</div>',
@@ -98,48 +208,48 @@ const UI_HTML_GENERIC = UI_EDITOR_PARAM_PANEL;
 
 // 各默认格式专属参数面板：通用编辑器参数 + 该格式独有设置（都存 uiState[ext]）。
 const uiSelectRow = (label, dataOpt, onchange, options) =>
-    `<label style="${UI_ROW}"><span>${label}</span><select data-opt="${dataOpt}" style="${UI_SEL}" onchange="${onchange}">${options}</select></label>`;
+    `<label style="${UI_ROW}"><span data-i18n="${label}">${label}</span><select data-opt="${dataOpt}" style="${UI_SEL}" onchange="${onchange}">${options}</select></label>`;
 
 const UI_HTML_JSON = [
     `<div style="${UI_CARD}">`,
-    '<div style="font-weight:700;margin-bottom:6px">本文件 · JSON 专属</div>',
+    '<div data-i18n="本文件 · JSON 专属" style="font-weight:700;margin-bottom:6px">本文件 · JSON 专属</div>',
     uiSelectRow('格式化缩进', 'jsonIndent', "api.setExtParam('jsonIndent', Number(this.value))",
-        '<option value="2">2 空格</option><option value="4">4 空格</option>'),
-    '<div style="opacity:.7;font-size:12px;margin-top:6px">作用于本文件「格式化」按钮与 JSON 文件打开时的缩进。</div>',
+        '<option value="2" data-i18n="2 空格">2 空格</option><option value="4" data-i18n="4 空格">4 空格</option>'),
+    '<div data-i18n="作用于本文件「格式化」按钮与 JSON 文件打开时的缩进。" style="opacity:.7;font-size:12px;margin-top:6px">作用于本文件「格式化」按钮与 JSON 文件打开时的缩进。</div>',
     '</div>',
     UI_EDITOR_PARAM_PANEL
 ].join('');
 
 const UI_HTML_MD = [
     `<div style="${UI_CARD}">`,
-    '<div style="font-weight:700;margin-bottom:6px">本文件 · Markdown 专属</div>',
+    '<div data-i18n="本文件 · Markdown 专属" style="font-weight:700;margin-bottom:6px">本文件 · Markdown 专属</div>',
     uiSelectRow('预览正文字号', 'mdFontScale', "api.setExtParam('mdFontScale', Number(this.value))",
         '<option value="80">80%</option><option value="100">100%</option><option value="120">120%</option><option value="140">140%</option>'),
-    '<div style="opacity:.7;font-size:12px;margin-top:6px">仅影响本文件的 Markdown 预览正文字号。</div>',
+    '<div data-i18n="仅影响本文件的 Markdown 预览正文字号。" style="opacity:.7;font-size:12px;margin-top:6px">仅影响本文件的 Markdown 预览正文字号。</div>',
     '</div>',
     UI_EDITOR_PARAM_PANEL
 ].join('');
 
 const UI_HTML_HTML = [
     `<div style="${UI_CARD}">`,
-    '<div style="font-weight:700;margin-bottom:6px">本文件 · HTML 专属</div>',
-    '<div style="opacity:.75;font-size:12px">网页文件在预览模式下由 iframe 渲染，可配合下方编辑器参数调整编辑体验。</div>',
+    '<div data-i18n="本文件 · HTML 专属" style="font-weight:700;margin-bottom:6px">本文件 · HTML 专属</div>',
+    '<div data-i18n="网页文件在预览模式下由 iframe 渲染，可配合下方编辑器参数调整编辑体验。" style="opacity:.75;font-size:12px">网页文件在预览模式下由 iframe 渲染，可配合下方编辑器参数调整编辑体验。</div>',
     '</div>',
     UI_EDITOR_PARAM_PANEL
 ].join('');
 
 const UI_HTML_RJF = [
     `<div style="${UI_CARD}">`,
-    '<div style="font-weight:700;margin-bottom:6px">本文件 · 流程图专属</div>',
-    '<div style="opacity:.75;font-size:12px">RJF 流程图文件使用编辑 / 预览 / 编辑+预览三种模式，可在编辑器顶部切换。</div>',
+    '<div data-i18n="本文件 · 流程图专属" style="font-weight:700;margin-bottom:6px">本文件 · 流程图专属</div>',
+    '<div data-i18n="RJF 流程图文件使用编辑 / 预览 / 编辑+预览三种模式，可在编辑器顶部切换。" style="opacity:.75;font-size:12px">RJF 流程图文件使用编辑 / 预览 / 编辑+预览三种模式，可在编辑器顶部切换。</div>',
     '</div>',
     UI_EDITOR_PARAM_PANEL
 ].join('');
 
 const UI_HTML_FRACTCH = [
     `<div style="${UI_CARD}">`,
-    '<div style="font-weight:700;margin-bottom:6px">本文件 · FRACTCH 专属</div>',
-    '<div style="opacity:.75;font-size:12px">FRACTCH 代码文件通过编辑器顶部的「检查 / 应用 / 运行」按钮作用于积木工作区。</div>',
+    '<div data-i18n="本文件 · FRACTCH 专属" style="font-weight:700;margin-bottom:6px">本文件 · FRACTCH 专属</div>',
+    '<div data-i18n="FRACTCH 代码文件通过编辑器顶部的「检查 / 应用 / 运行」按钮作用于积木工作区。" style="opacity:.75;font-size:12px">FRACTCH 代码文件通过编辑器顶部的「检查 / 应用 / 运行」按钮作用于积木工作区。</div>',
     '</div>',
     UI_EDITOR_PARAM_PANEL
 ].join('');
@@ -424,13 +534,17 @@ const defaultConfig = () => ({
 });
 
 // 默认运行时 UI 状态：给每个内置扩展名一套初始界面状态。
+// uiLocale：H5 面板语言选择，'auto' 表示跟随当前编辑器语言。
 const defaultUiStateFor = ext => {
-    if (ext === 'svg') return {svgRenderSource: 'inline', svgRenderUrl: ''};
-    if (ext === 'hcml') return {hcmlMapMode: 'network', hcmlLocalMaps: []};
+    if (ext === 'svg') return {svgRenderSource: 'inline', svgRenderUrl: '', uiLocale: 'auto'};
+    if (ext === 'hcml') return {
+        hcmlMapMode: 'network', hcmlLocalMaps: [], hcmlMapsInitialized: false,
+        hcmlMapEditorOpen: false, uiLocale: 'auto'
+    };
     // 各格式专属参数默认值（按扩展名隔离存于 uiState[ext]）
-    if (ext === 'json') return {jsonIndent: 2};
-    if (ext === 'md') return {mdFontScale: 100};
-    return {};
+    if (ext === 'json') return {jsonIndent: 2, uiLocale: 'auto'};
+    if (ext === 'md') return {mdFontScale: 100, uiLocale: 'auto'};
+    return {uiLocale: 'auto'};
 };
 
 // 合并默认值，保证升级 / 缺字段时结构完整
@@ -552,6 +666,7 @@ const codeToExt = (code, fallbackExt) => {
 
 export {
     CONFIG_KEY,
+    UI_I18N,
     DEFAULT_EXTENSIONS,
     ICON_PRESETS,
     CSS_PRESETS,

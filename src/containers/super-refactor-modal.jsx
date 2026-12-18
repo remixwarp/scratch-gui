@@ -59,6 +59,7 @@ import './super-refactor-modal.css';
 // 超级重构可配置化设置（扩展名 / 外观 / 插件 / 自定义 CSS）
 import {
     CONFIG_KEY as SR_CONFIG_KEY,
+    UI_I18N as SR_UI_I18N,
     DEFAULT_EXTENSIONS,
     ICON_PRESETS as SR_ICON_PRESETS,
     CSS_PRESETS as SR_CSS_PRESETS,
@@ -1639,6 +1640,21 @@ const getHcmlBuiltinMaps = () => {
     });
     return maps;
 };
+
+// 第二十一轮：H5 面板语言。'auto' 取当前编辑器语言，其余按用户显式选择。
+// Scratch 语言标签可能为 zh-cn / zh_CN / en / wenyan / geng / zh-geng / wyw 等，
+// 归一到 UI_I18N 支持的 en / zh-cn / wenyan / geng；无译文回退中文。
+const normalizeUiLocale = locator => {
+    const raw = String(locator || '').toLowerCase().replace(/_/g, '-');
+    if (raw.indexOf('en') === 0) return 'en';
+    if (raw.indexOf('wenyan') === 0 || raw.indexOf('wyw') === 0) return 'wenyan';
+    if (raw.indexOf('geng') >= 0 || raw.indexOf('gdzx') >= 0) return 'geng';
+    return 'zh-cn';
+};
+
+// 映射库每行的「保存修改 / 删除」图标（内联 SVG，随主题 currentColor）。
+const ICON_MAP_SAVE = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>';
+const ICON_MAP_DELETE = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>';
 
 const extOfFileName = name => {
     const base = String(name || '').split('/').pop();
@@ -3453,13 +3469,17 @@ class SuperRefactorModalContainer extends React.Component {
         }
     }
 
-    // 更新某扩展名的运行时 UI 状态，并持久化到 srConfig.uiState
+    // 更新某扩展名的运行时 UI 状态，并持久化到 srConfig.uiState。
+    // 第二十一轮：改为函数式 setState，避免同一事件里连续调用时后一次基于旧 state
+    // 覆盖前一次写入（这正是「添加映射后本地映射表丢失 / 链路不通」的根因）。
     updateUiState (ext, patch) {
         if (!ext) return;
-        const next = Object.assign({}, this.state.srUiState);
-        next[ext] = Object.assign({}, srGetUiState({uiState: next}, ext), patch || {});
-        this.setState({srUiState: next, pluginUiKey: this.state.pluginUiKey + 1}, () => {
-            this.updateConfig(cfg => Object.assign({}, cfg, {uiState: next}));
+        this.setState(prev => {
+            const next = Object.assign({}, prev.srUiState);
+            next[ext] = Object.assign({}, srGetUiState({uiState: next}, ext), patch || {});
+            return {srUiState: next, pluginUiKey: prev.pluginUiKey + 1};
+        }, () => {
+            this.updateConfig(cfg => Object.assign({}, cfg, {uiState: this.state.srUiState}));
         });
     }
 
@@ -3474,12 +3494,17 @@ class SuperRefactorModalContainer extends React.Component {
         return getHcmlBuiltinMaps();
     }
 
-    setHcmlMapsForExt (ext, maps) {
+    setHcmlMapsForExt (ext, maps, extraPatch) {
         const clean = (Array.isArray(maps) ? maps : []).map(m => ({
             tag: String((m && m.tag) || '').trim(),
             html: String((m && m.html) || '').trim()
         })).filter(m => m.tag && m.html);
-        this.updateUiState(ext || 'hcml', {hcmlLocalMaps: clean, hcmlMapsInitialized: true});
+        // extraPatch 让「添加映射」能在同一次 setState 里同时切到 local 模式，
+        // 保证添加后本地映射表与模式一起生效（链路通）。
+        this.updateUiState(ext || 'hcml', Object.assign(
+            {hcmlLocalMaps: clean, hcmlMapsInitialized: true},
+            extraPatch || {}
+        ));
     }
 
     // 构建供按钮代码 / 界面代码使用的受控 api。所有方法都作用于当前编辑器与当前扩展名。
@@ -3524,8 +3549,8 @@ class SuperRefactorModalContainer extends React.Component {
                 const h = String(html || '').trim();
                 if (!t || !h) return;
                 const maps = self.getHcmlMapsForExt(key()).filter(m => m.tag !== t).concat({tag: t, html: h});
-                self.setHcmlMapsForExt(key(), maps);
-                self.updateUiState(key(), {hcmlMapMode: 'local'});
+                // 一次写入同时落库映射表 + 切到本地模式，保证保存链路即时生效。
+                self.setHcmlMapsForExt(key(), maps, {hcmlMapMode: 'local'});
             },
             removeLocalMap: tag => {
                 const t = String(tag || '').trim();
@@ -3545,6 +3570,14 @@ class SuperRefactorModalContainer extends React.Component {
             },
             // 展开/收起「修改映射库」编辑区（存到 uiState，iframe 重建后仍保持）
             toggleHcmlMapEditor: () => self.updateUiState(key(), {hcmlMapEditorOpen: !ui().hcmlMapEditorOpen}),
+            // 第二十一轮：H5 面板语言切换。'auto' 跟随编辑器当前语言；其余为用户显式选择。
+            // 写入 uiState 会触发 iframe 重建，bridge 用新语言回填所有 data-i18n 文案。
+            setUiLocale: loc => {
+                const allowed = ['auto', 'zh-cn', 'en', 'wenyan', 'geng'];
+                const value = allowed.indexOf(loc) >= 0 ? loc : 'auto';
+                self.updateUiState(key(), {uiLocale: value});
+            },
+            getUiLocale: () => ui().uiLocale || 'auto',
             // 各格式专属参数：存到 uiState[ext]，按扩展名隔离
             getExtParam: (paramKey, fallback) => {
                 const v = ui()[paramKey];
@@ -4541,6 +4574,14 @@ class SuperRefactorModalContainer extends React.Component {
         // 第二十轮：注入当前有效完整映射列表（未初始化时为内置默认展开），
         // 供「修改映射库」面板逐条展示与编辑（含内置默认）。
         const maps = JSON.stringify(this.getHcmlMapsForExt(ext || ''));
+        // 第二十一轮：H5 面板语言。用户显式选择优先，'auto' 跟随当前编辑器语言。
+        const chosenLocale = state.uiLocale || 'auto';
+        const editorLocale = this.props.intl && this.props.intl.locale;
+        const effectiveLocale = chosenLocale === 'auto' ? normalizeUiLocale(editorLocale) : chosenLocale;
+        const i18nTable = JSON.stringify(Object.assign(
+            {'zh-cn': {}, en: {}, wenyan: {}, geng: {}},
+            SR_UI_I18N || {}
+        ));
         // H5 参数面板在隔离 iframe 里运行，需注入主题变量才会适配暗色 / 亮色模式。
         const frameDark = !!(this.props.theme && typeof this.props.theme.isDark === 'function' && this.props.theme.isDark());
         const themeVars = frameDark
@@ -4554,6 +4595,11 @@ class SuperRefactorModalContainer extends React.Component {
             '  var EXT=' + JSON.stringify(ext || '') + ';',
             '  var MAPS=' + maps + ';',
             '  var OPTS=' + optsSnapshot + ';',
+            '  var LOCALE=' + JSON.stringify(effectiveLocale) + ';',
+            '  var I18N=' + i18nTable + ';',
+            '  var CHOSEN_LOCALE=' + JSON.stringify(chosenLocale) + ';',
+            '  var ICON_SAVE=' + JSON.stringify(ICON_MAP_SAVE) + ';',
+            '  var ICON_DELETE=' + JSON.stringify(ICON_MAP_DELETE) + ';',
             '  function call(n){var a=Array.prototype.slice.call(arguments,1);parent.postMessage({type:"sr-ui-call",ext:EXT,name:n,args:a},"*");}',
             '  window.api={',
             '    setViewMode:function(m){call("setViewMode",m);},',
@@ -4575,6 +4621,8 @@ class SuperRefactorModalContainer extends React.Component {
             '    updateLocalMap:function(o,t,h){call("updateLocalMap",o,t,h);},',
             '    resetLocalMaps:function(){call("resetLocalMaps");},',
             '    toggleHcmlMapEditor:function(){call("toggleHcmlMapEditor");},',
+            '    setUiLocale:function(l){call("setUiLocale",l);},',
+            '    getUiLocale:function(){return CHOSEN_LOCALE;},',
             '    showUI:function(){call("showUI");},',
             '    message:function(t){call("message",t);},',
             '    getEditorOptions:function(){return OPTS;},',
@@ -4585,6 +4633,10 @@ class SuperRefactorModalContainer extends React.Component {
             '    getExtParam:function(k,d){return (k in OPTS)?OPTS[k]:d;},',
             '    setExtParam:function(k,v){call("setExtParam",k,v);OPTS[k]=v;}',
             '  };',
+            '  function tr(key){',
+            '    var table=I18N[LOCALE]||{};',
+            '    return (key in table&&table[key])?table[key]:key;',
+            '  }',
             '  function renderMaps(){',
             '    var box=document.querySelector("[data-map-list]");',
             '    if(!box)return;',
@@ -4598,16 +4650,16 @@ class SuperRefactorModalContainer extends React.Component {
             '      var html=document.createElement("input");',
             '      html.value=m.html;html.style.cssText="flex:1;min-width:80px;border:1px solid var(--sr-border,#bbb);border-radius:5px;padding:3px 6px;background:var(--sr-input,transparent);color:inherit";',
             '      var save=document.createElement("button");',
-            '      save.textContent="改";save.title="保存修改";',
-            '      save.style.cssText="cursor:pointer;border:1px solid var(--sr-border,#bbb);border-radius:5px;padding:3px 8px;background:var(--sr-accent,#4d97ff);color:#fff";',
+            '      save.innerHTML=ICON_SAVE;save.title=tr("保存修改");',
+            '      save.style.cssText="cursor:pointer;border:1px solid var(--sr-border,#bbb);border-radius:5px;padding:3px 6px;line-height:0;background:var(--sr-accent,#4d97ff);color:#fff";',
             '      save.onclick=function(){api.updateLocalMap(m.tag,tag.value.trim(),html.value.trim());};',
             '      var del=document.createElement("button");',
-            '      del.textContent="删";del.title="删除映射";',
-            '      del.style.cssText="cursor:pointer;border:1px solid var(--sr-border,#bbb);border-radius:5px;padding:3px 8px;background:transparent;color:#e5534b";',
+            '      del.innerHTML=ICON_DELETE;del.title=tr("删除映射");',
+            '      del.style.cssText="cursor:pointer;border:1px solid var(--sr-border,#bbb);border-radius:5px;padding:3px 6px;line-height:0;background:transparent;color:#e5534b";',
             '      del.onclick=function(){api.removeLocalMap(m.tag);};',
             '      row.appendChild(tag);row.appendChild(arrow);row.appendChild(html);row.appendChild(save);row.appendChild(del);box.appendChild(row);',
             '    });',
-            '    if(!MAPS.length){var em=document.createElement("div");em.textContent="（暂无映射）";em.style.cssText="opacity:.6;font-size:12px";box.appendChild(em);}',
+            '    if(!MAPS.length){var em=document.createElement("div");em.textContent=tr("（暂无映射）");em.style.cssText="opacity:.6;font-size:12px";box.appendChild(em);}',
             '  }',
             '  function applyHcmlMode(){',
             '    var mode=(OPTS.hcmlMapMode||"network");',
@@ -4619,7 +4671,15 @@ class SuperRefactorModalContainer extends React.Component {
             '    if(cloud)cloud.style.display=(mode==="local")?"none":"block";',
             '    if(local)local.style.display=(mode==="local")?"block":"none";',
             '    if(editor)editor.style.display=(mode==="local"&&open)?"block":"none";',
-            '    if(btn)btn.textContent=open?"收起映射库":"修改映射库";',
+            '    if(btn)btn.textContent=tr(open?"收起映射库":"修改映射库");',
+            '  }',
+            '  function applyI18n(){',
+            '    var textEls=document.querySelectorAll("[data-i18n]");',
+            '    for(var i=0;i<textEls.length;i++){var el=textEls[i],k=el.getAttribute("data-i18n");',
+            '      var v=tr(k);if(v!==k)el.textContent=v;}',
+            '    var phEls=document.querySelectorAll("[data-i18n-ph]");',
+            '    for(var j=0;j<phEls.length;j++){var pe=phEls[j],pk=pe.getAttribute("data-i18n-ph");',
+            '      var pv=tr(pk);if(pv!==pk)pe.setAttribute("placeholder",pv);}',
             '  }',
             '  function applyOpts(){',
             '    var els=document.querySelectorAll("[data-opt]");',
@@ -4629,8 +4689,8 @@ class SuperRefactorModalContainer extends React.Component {
             '      else{el.value=String(OPTS[k]);}',
             '    }',
             '  }',
-            '  document.addEventListener("DOMContentLoaded",function(){renderMaps();applyOpts();applyHcmlMode();});',
-            '  if(document.readyState!=="loading"){renderMaps();applyOpts();applyHcmlMode();}',
+            '  document.addEventListener("DOMContentLoaded",function(){renderMaps();applyOpts();applyHcmlMode();applyI18n();});',
+            '  if(document.readyState!=="loading"){renderMaps();applyOpts();applyHcmlMode();applyI18n();}',
             '})();',
             '</script>'
         ].join('\n');
