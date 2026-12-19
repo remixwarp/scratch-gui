@@ -1,5 +1,6 @@
 {
   "en": {
+    "mw.superRefactor.settings.page.pluginPlaza": "Plugin Plaza",
     "mw.multiWorkspaces.targetStage": "Stage",
     "mw.multiWorkspaces.targetSprite": "Sprite",
     "mw.multiWorkspaces.detachedPlaceholder": "Split into a free window",
@@ -2711,6 +2712,7 @@
     "mw.superRefactor.settings.code.pluginPackageHint": "Importing a plugin auto-adds its extension (with icon); exporting packs the current extension's UI code, button code, icon and everything else into a JSON inside a zip."
   },
   "geng": {
+    "mw.superRefactor.settings.page.pluginPlaza": "插件广场",
     "mw.multiWorkspaces.targetStage": "舞台",
     "mw.multiWorkspaces.targetSprite": "角色",
     "mw.multiWorkspaces.detachedPlaceholder": "已经拆到自由窗口里啦",
@@ -5348,6 +5350,7 @@
     "mw.superRefactor.settings.code.pluginPackageHint": "导入插件包直接给你加上对应扩展名（连图标一起）；导出把当前扩展名的页面代码、按钮代码、图标啥的统统塞进一个 zip 里的 json。"
   },
   "wenyan": {
+    "mw.superRefactor.settings.page.pluginPlaza": "外掛之市",
     "mw.multiWorkspaces.targetStage": "舞臺",
     "mw.multiWorkspaces.targetSprite": "角色",
     "mw.multiWorkspaces.detachedPlaceholder": "已拆入自由之窗",
@@ -7983,6 +7986,7 @@
     "mw.superRefactor.settings.code.pluginPackageHint": "納插件則自增其後綴（並含圖標）；出插件則當前後綴之界面碼、按鈕碼、圖標等，悉數納於一zip中之json。"
   },
   "zh-cn": {
+    "mw.superRefactor.settings.page.pluginPlaza": "插件广场",
     "mw.multiWorkspaces.targetStage": "舞台",
     "mw.multiWorkspaces.targetSprite": "角色",
     "mw.multiWorkspaces.detachedPlaceholder": "已拆分到自由窗口",
@@ -10617,6 +10621,7 @@
     "mw.superRefactor.settings.code.pluginPackageHint": "导入插件包会自动新增对应扩展名（含图标）；导出会把当前扩展名的页面代码、按钮代码、图标等全部打包成一个 zip 内的 json。"
   },
   "zh-geng": {
+    "mw.superRefactor.settings.page.pluginPlaza": "插件广场",
     "mw.multiWorkspaces.targetStage": "舞台",
     "mw.multiWorkspaces.targetSprite": "角色",
     "mw.multiWorkspaces.detachedPlaceholder": "已经拆到自由窗口里啦",
@@ -13254,6 +13259,7 @@
     "mw.superRefactor.settings.code.pluginPackageHint": "导入插件包直接给你加上对应扩展名（连图标一起）；导出把当前扩展名的页面代码、按钮代码、图标啥的统统塞进一个 zip 里的 json。"
   },
   "zh_geng": {
+    "mw.superRefactor.settings.page.pluginPlaza": "插件广场",
     "mw.multiWorkspaces.targetStage": "舞台",
     "mw.multiWorkspaces.targetSprite": "角色",
     "mw.multiWorkspaces.detachedPlaceholder": "已经拆到自由窗口里啦",
@@ -15889,6 +15895,7 @@
     "mw.superRefactor.settings.code.pluginPackageHint": "导入插件包直接给你加上对应扩展名（连图标一起）；导出把当前扩展名的页面代码、按钮代码、图标啥的统统塞进一个 zip 里的 json。"
   },
   "gdzx": {
+    "mw.superRefactor.settings.page.pluginPlaza": "插件广场",
     "gui.soundEditor.studio.selectEditor": "用 Scratch、Pulsegrid 或 Sonora 编辑当前声音",
     "gui.soundEditor.studio.editorAriaLabel": "声音编辑器",
     "gui.soundEditor.studio.scratch": "Scratch",
@@ -18523,6 +18530,7 @@
     "mw.superRefactor.settings.code.pluginPackageHint": "导入插件包会自动新增对应扩展名（含图标）；导出会把当前扩展名的页面代码、按钮代码、图标等全部打包成一个 zip 内的 json。"
   },
   "wyw": {
+    "mw.superRefactor.settings.page.pluginPlaza": "外掛之市",
     "gui.soundEditor.studio.selectEditor": "用 Scratch、Pulsegrid 或 Sonora 编辑当前声音",
     "gui.soundEditor.studio.editorAriaLabel": "声音编辑器",
     "gui.soundEditor.studio.scratch": "Scratch",

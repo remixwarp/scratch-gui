@@ -767,6 +767,11 @@ const messages = defineMessages({
         defaultMessage: '配置代码',
         description: 'Settings page: pure code configuration'
     },
+    settingsPagePluginPlaza: {
+        id: 'mw.superRefactor.settings.page.pluginPlaza',
+        defaultMessage: '插件广场',
+        description: 'Settings page: embedded Super Refactor plugin plaza'
+    },
     settingsSearchPlaceholder: {
         id: 'mw.superRefactor.settings.searchPlaceholder',
         defaultMessage: '搜索设置…',
@@ -2165,7 +2170,11 @@ class SuperRefactorModalContainer extends React.Component {
             'triggerPluginImport',
             'handlePluginImportFile',
             // 第二十四轮：跨窗口实例同步配置（新建扩展名等）
-            'handleConfigStorage'
+            'handleConfigStorage',
+            // 第二十五轮：超级重构插件广场（iframe 通信 + 导入插件包）
+            'handlePluginPlazaMessage',
+            'importPluginFromPlaza',
+            'forwardGithubReadForPlaza'
         ]);
 
         const savedSettings = loadSuperRefactorSettings();
@@ -2266,6 +2275,8 @@ class SuperRefactorModalContainer extends React.Component {
         // srConfig。一个实例新建/导入扩展名后写 localStorage，另一个实例的 srConfig 仍是旧的，
         // 于是「插件列表里找不到新建的 tab」。用 storage 事件让另一实例即时重载配置。
         window.addEventListener('storage', this.handleConfigStorage);
+        // 第二十五轮：超级重构插件广场 iframe 的 postMessage 通信
+        window.addEventListener('message', this.handlePluginPlazaMessage);
     }
 
     // 另一窗口实例写入 super-refactor 配置时，同步本实例的 srConfig / srUiState。
@@ -2329,6 +2340,7 @@ class SuperRefactorModalContainer extends React.Component {
         window.removeEventListener('resize', this.handleWindowResize);
         window.removeEventListener('message', this.handleMonacoMessage);
         window.removeEventListener('storage', this.handleConfigStorage);
+        window.removeEventListener('message', this.handlePluginPlazaMessage);
         clearTimeout(this._codeFlashTimer);
         clearTimeout(this._resetArmTimer);
     }
@@ -4327,6 +4339,87 @@ class SuperRefactorModalContainer extends React.Component {
         });
     }
 
+    // -----------------------------------------------------------------------
+    // 第二十五轮：超级重构插件广场 iframe 通信（channel: rwc-plugin-plaza）
+    // 插件广场页 https://rw-c.pages.dev/plugin-plaza/ 通过 postMessage 与编辑器通信：
+    //   plazaReady         广场就绪 → 回传语言 + 主题信息
+    //   forwardGithubRead  广场通过编辑器匿名读取 GitHub（规避 iframe CORS）
+    //   loadPlugin         广场请求把某个插件包导入到超级重构配置
+    // -----------------------------------------------------------------------
+    handlePluginPlazaMessage (e) {
+        if (!e.data || e.data.channel !== 'rwc-plugin-plaza') return;
+        const {type, data} = e.data;
+        const source = e.source;
+        const reply = (msgType, payload) => {
+            if (source && !source.closed) {
+                try { source.postMessage({channel: 'rwc-plugin-plaza', type: msgType, data: payload}, '*'); }
+                catch (err) { /* 跨源 postMessage 失败时忽略 */ }
+            }
+        };
+
+        switch (type) {
+            case 'plazaReady': {
+                const locale = (this.props.intl && this.props.intl.locale) || 'zh-cn';
+                const isDarkTheme = this.props.theme && typeof this.props.theme.isDark === 'function' ?
+                    this.props.theme.isDark() : false;
+                reply('editorLocale', {locale});
+                reply('editorThemeInfo', {theme: {isDark: isDarkTheme, displayName: isDarkTheme ? '深色' : '浅色'}});
+                break;
+            }
+            case 'forwardGithubRead':
+                if (data && data.path) {
+                    this.forwardGithubReadForPlaza(data.path, data.requestId, reply);
+                }
+                break;
+            case 'loadPlugin':
+                if (data && data.pluginURL) {
+                    this.importPluginFromPlaza(data, reply);
+                }
+                break;
+            default:
+                break;
+        }
+    }
+
+    // 广场通过编辑器匿名读取 rwc 仓库内容（无 Authorization，不触发 CORS 预检）。
+    forwardGithubReadForPlaza (path, requestId, reply) {
+        fetch(`https://api.github.com/repos/remixwarp/rwc${path}`, {
+            headers: {'Accept': 'application/vnd.github.v3+json'}
+        })
+            .then(res => {
+                if (!res.ok) throw new Error(`GitHub API ${res.status}`);
+                return res.json();
+            })
+            .then(result => reply('forwardGithubResponse', {requestId, result}))
+            .catch(err => reply('forwardGithubResponse', {requestId, error: err.message}));
+    }
+
+    // 广场点插件卡片 → 编辑器 fetch 插件包 zip → 解出 plugin.json → 走既有导入链路写回配置。
+    importPluginFromPlaza (data, reply) {
+        const pluginId = data.pluginId || '';
+        const name = data.name || '';
+        const done = (success, error) => reply('pluginLoaded', {pluginId, name, success, error});
+        fetch(data.pluginURL)
+            .then(res => {
+                if (!res.ok) throw new Error(`下载插件包失败 (${res.status})`);
+                return res.arrayBuffer();
+            })
+            .then(buf => JSZip.loadAsync(buf))
+            .then(zip => {
+                const names = Object.keys(zip.files).filter(n => !zip.files[n].dir);
+                const jsonName = names.find(n => /plugin\.json$/i.test(n)) || names.find(n => /\.json$/i.test(n));
+                if (!jsonName) throw new Error('插件包缺少 plugin.json');
+                return zip.files[jsonName].async('string');
+            })
+            .then(text => {
+                const parsed = JSON.parse(text);
+                if (!parsed || parsed.format !== SR_PLUGIN_FORMAT) throw new Error('plugin.json 格式不合法');
+                this.applyPluginPackage(parsed);
+                done(true, '');
+            })
+            .catch(err => done(false, err.message));
+    }
+
     // 切换 HCML 预览使用的映射表：网络转换服务 <-> 内置本地映射表
     toggleHcmlMapMode () {
         const cur = this.buildSrApi('hcml').getHcmlMapMode();
@@ -5938,13 +6031,28 @@ class SuperRefactorModalContainer extends React.Component {
             </div>
         );
 
+        // ---- 第二十五轮：文件组 > 插件广场（内嵌部署好的页面）----
+        const PLUGIN_PLAZA_URL = 'https://rw-c.pages.dev/plugin-plaza/';
+        const pluginPlazaPage = (
+            <div className="sr-set-section sr-plugin-plaza-page">
+                <iframe
+                    key="sr-plugin-plaza-frame"
+                    src={PLUGIN_PLAZA_URL}
+                    title={this.t(messages.settingsPagePluginPlaza)}
+                    className="sr-plugin-plaza-frame"
+                    frameBorder="0"
+                    allow="clipboard-read; clipboard-write"
+                />
+            </div>
+        );
+
         // ---- 根据 settingsGroup / settingsPage 选择正文 ----
         let pageContent;
         if (settingsGroup === 'general') {
             pageContent = settingsPage === 'appearance' ? appearancePage : editorPage;
         } else if (settingsGroup === 'files') {
-            // 文件组只保留纯代码配置，移除表单式「添加文件窗口」页
-            pageContent = codeConfigPage;
+            // 文件组：配置代码 / 插件广场（内嵌部署页）
+            pageContent = settingsPage === 'pluginplaza' ? pluginPlazaPage : codeConfigPage;
         } else {
             pageContent = pluginPage;
         }
@@ -6008,11 +6116,19 @@ class SuperRefactorModalContainer extends React.Component {
                                                     </React.Fragment>
                                                 )}
                                                 {group.id === 'files' && (
-                                                    <button className={'sr-nav-child' + (settingsGroup === 'files' && settingsPage === 'code' ? ' active' : '')}
-                                                        onClick={() => this.setState({settingsGroup: 'files', settingsPage: 'code'}, () => this.reloadConfigCode())}>
-                                                        <span className="sr-nav-icon"><FileCode size={18} /></span>
-                                                        <span className="sr-nav-label">{this.t(messages.settingsPageCode)}</span>
-                                                    </button>
+                                                    <React.Fragment>
+                                                        <button className={'sr-nav-child' + (settingsGroup === 'files' && settingsPage === 'code' ? ' active' : '')}
+                                                            onClick={() => this.setState({settingsGroup: 'files', settingsPage: 'code'}, () => this.reloadConfigCode())}>
+                                                            <span className="sr-nav-icon"><FileCode size={18} /></span>
+                                                            <span className="sr-nav-label">{this.t(messages.settingsPageCode)}</span>
+                                                        </button>
+                                                        {/* 第二十五轮：文件组 > 插件广场（内嵌 rw-c.pages.dev 部署页） */}
+                                                        <button className={'sr-nav-child' + (settingsGroup === 'files' && settingsPage === 'pluginplaza' ? ' active' : '')}
+                                                            onClick={() => this.setState({settingsGroup: 'files', settingsPage: 'pluginplaza'})}>
+                                                            <span className="sr-nav-icon"><BookOpen size={18} /></span>
+                                                            <span className="sr-nav-label">{this.t(messages.settingsPagePluginPlaza)}</span>
+                                                        </button>
+                                                    </React.Fragment>
                                                 )}
                                                 {group.id === 'plugins' && (srConfig.extensions || []).map(ext => (
                                                     <button key={ext.ext}
@@ -6029,7 +6145,7 @@ class SuperRefactorModalContainer extends React.Component {
                         </nav>
                     </aside>
                     <div className="sr-settings-content">
-                        <div className={'sr-settings-content-scroll' + (settingsGroup === 'plugins' ? ' sr-content-plugin-full' : '')}>{pageContent}</div>
+                        <div className={'sr-settings-content-scroll' + ((settingsGroup === 'plugins' || settingsPage === 'pluginplaza') ? ' sr-content-plugin-full' : '')}>{pageContent}</div>
                         <div className="sr-settings-content-footer">
                             <button
                                 className={'sr-footer-btn' + (resetArmed ? ' danger' : '')}

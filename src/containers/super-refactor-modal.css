@@ -1459,3 +1459,23 @@
     opacity: .75;
     line-height: 1.5;
 }
+
+/* 第二十五轮：文件组 > 插件广场，内嵌部署页全屏占满内容区 */
+:global(.super-refactor-modal .sr-plugin-plaza-page){
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+    margin: 0;
+}
+:global(.super-refactor-modal .sr-plugin-plaza-frame){
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    height: 100%;
+    border: none;
+    border-radius: 0;
+    margin: 0;
+    background: var(--sr-surface, #fff);
+}
