@@ -2129,6 +2129,7 @@ class SuperRefactorModalContainer extends React.Component {
             'setPluginParamDraftValue',
             'savePluginParamWindow',
             'handlePluginButtonAction',
+            'toggleUrlPreview',
             'injectCustomCss',
             // 第十三轮：纯代码配置模式
             'openCodeConfig',
@@ -2162,7 +2163,9 @@ class SuperRefactorModalContainer extends React.Component {
             // 第二十二轮：扩展名插件包导入 / 导出
             'exportPluginPackage',
             'triggerPluginImport',
-            'handlePluginImportFile'
+            'handlePluginImportFile',
+            // 第二十四轮：跨窗口实例同步配置（新建扩展名等）
+            'handleConfigStorage'
         ]);
 
         const savedSettings = loadSuperRefactorSettings();
@@ -2176,6 +2179,7 @@ class SuperRefactorModalContainer extends React.Component {
             searchQuery: '',
             filteredFiles: [],
             viewMode: 'code', // code or preview for SVG
+            urlPreviewUrl: '', // 第二十四轮：插件按钮嵌入的 URL 预览地址（如 BFPP ?code=），空表示不显示
             // HCML 预览使用的映射表：network = 网络转换服务 / local = 内置本地映射表
             hcmlMapMode: 'network',
             wordWrap: savedSettings.wordWrap !== false, // 自动换行（可由参数面板改动并持久化）
@@ -2258,6 +2262,23 @@ class SuperRefactorModalContainer extends React.Component {
         this.injectCustomCss();
         window.addEventListener('resize', this.handleWindowResize);
         window.addEventListener('message', this.handleMonacoMessage);
+        // 第二十四轮：两个 SuperRefactorModal 实例（嵌入 tab + 浮动窗口）各自持有一份
+        // srConfig。一个实例新建/导入扩展名后写 localStorage，另一个实例的 srConfig 仍是旧的，
+        // 于是「插件列表里找不到新建的 tab」。用 storage 事件让另一实例即时重载配置。
+        window.addEventListener('storage', this.handleConfigStorage);
+    }
+
+    // 另一窗口实例写入 super-refactor 配置时，同步本实例的 srConfig / srUiState。
+    handleConfigStorage (e) {
+        if (!e || e.key !== 'mw-super-refactor-config' || !e.newValue) return;
+        try {
+            const cfg = srLoadConfig();
+            this.setState({
+                srConfig: cfg,
+                srUiState: (cfg.uiState && typeof cfg.uiState === 'object') ? cfg.uiState : {},
+                collapsedNavGroups: Object.assign({}, this.state.collapsedNavGroups, {plugins: false})
+            });
+        } catch (err) { /* 忽略损坏的配置 */ }
     }
 
     componentDidUpdate (prevProps) {
@@ -2307,6 +2328,7 @@ class SuperRefactorModalContainer extends React.Component {
     componentWillUnmount () {
         window.removeEventListener('resize', this.handleWindowResize);
         window.removeEventListener('message', this.handleMonacoMessage);
+        window.removeEventListener('storage', this.handleConfigStorage);
         clearTimeout(this._codeFlashTimer);
         clearTimeout(this._resetArmTimer);
     }
@@ -3563,6 +3585,12 @@ class SuperRefactorModalContainer extends React.Component {
             setViewMode: mode => self.setState({viewMode: mode === 'preview' ? 'preview' : 'code'}),
             getViewMode: () => self.state.viewMode,
             toggleViewMode: () => self.toggleViewMode(),
+            // 第二十四轮：把一段 URL 作为 iframe 嵌入「代码编辑器所在位置」（纯预览，不可编辑）；
+            // 再次调用同一个按钮会回到代码编辑器。典型用法：把编辑器里的代码编码进 ?code= 参数。
+            setUrlPreview: url => self.setState({urlPreviewUrl: String(url || ''), viewMode: 'preview'}),
+            getUrlPreview: () => self.state.urlPreviewUrl || '',
+            toggleUrlPreview: url => self.toggleUrlPreview(url),
+            clearUrlPreview: () => self.setState({urlPreviewUrl: '', viewMode: 'code'}),
             setContent: text => self.setEditorContentByApi(String(text === undefined || text === null ? '' : text)),
             insertText: text => {
                 const files = [...self.state.files];
@@ -3920,6 +3948,8 @@ class SuperRefactorModalContainer extends React.Component {
             content: content,
             editorOptions: Object.assign({}, switchedOpts),
             wordWrap: switchedOpts.wordWrap !== false,
+            viewMode: 'code',
+            urlPreviewUrl: '',
             rfdPending: null,
             // 切换文件后需要重新应用 FRACTCH 代码
             fractchProblems: [],
@@ -4286,6 +4316,17 @@ class SuperRefactorModalContainer extends React.Component {
         }));
     }
 
+    // 第二十四轮：把 URL 作为 iframe 嵌入编辑器位置 / 再点一次回到代码编辑器。
+    // 已显示预览时再次调用直接收起（忽略新传入的 url），实现「同一个按钮来回切换」。
+    toggleUrlPreview (url) {
+        this.setState(prevState => {
+            if (prevState.urlPreviewUrl) {
+                return {urlPreviewUrl: '', viewMode: 'code'};
+            }
+            return {urlPreviewUrl: String(url || ''), viewMode: 'preview'};
+        });
+    }
+
     // 切换 HCML 预览使用的映射表：网络转换服务 <-> 内置本地映射表
     toggleHcmlMapMode () {
         const cur = this.buildSrApi('hcml').getHcmlMapMode();
@@ -4650,6 +4691,10 @@ class SuperRefactorModalContainer extends React.Component {
             '    setViewMode:function(m){call("setViewMode",m);},',
             '    getViewMode:function(){call("getViewMode");},',
             '    toggleViewMode:function(){call("toggleViewMode");},',
+            '    setUrlPreview:function(u){call("setUrlPreview",u);},',
+            '    getUrlPreview:function(){call("getUrlPreview");},',
+            '    toggleUrlPreview:function(u){call("toggleUrlPreview",u);},',
+            '    clearUrlPreview:function(){call("clearUrlPreview");},',
             '    setContent:function(t){call("setContent",t);},',
             '    getContent:function(){call("getContent");},',
             '    insertText:function(t){call("insertText",t);},',
@@ -4960,6 +5005,8 @@ class SuperRefactorModalContainer extends React.Component {
             configCodeExt: ext,
             pluginPageExt: ext,
             pluginFlashExt: ext,
+            settingsGroup: 'plugins',
+            settingsPage: 'plugin',
             configCodeFlash: existed ? 'pluginImportReplaced' : 'pluginImportSuccess',
             collapsedNavGroups: Object.assign({}, prev.collapsedNavGroups, {plugins: false})
         }), () => this.reloadConfigCode());
@@ -5043,7 +5090,9 @@ class SuperRefactorModalContainer extends React.Component {
                     const first = (prev.srConfig.extensions || [])[0];
                     if (first) next.pluginPageExt = first.ext;
                 }
-            } else {
+            } else if (groupId !== 'plugins') {
+                // 插件/扩展分组的 tab 始终可见（新建/导入的扩展名不会被折叠隐藏），
+                // 因此点击该分组标题只切换正文与选中项，不再折叠它。其余分组照常折叠。
                 next.collapsedNavGroups[groupId] = !prev.collapsedNavGroups[groupId];
             }
             return next;
@@ -5932,14 +5981,17 @@ class SuperRefactorModalContainer extends React.Component {
                             {visibleGroups.map(group => (
                                     <div className="sr-nav-group" key={group.id}>
                                         <button className={'sr-nav-group-title' + (settingsGroup === group.id ? ' active' : '')}
-                                            aria-expanded={!this.state.collapsedNavGroups[group.id]}
+                                            aria-expanded={group.id === 'plugins' || !this.state.collapsedNavGroups[group.id]}
                                             onClick={() => this.toggleNavGroup(group.id)}>
-                                            <span className={'sr-nav-caret' + (this.state.collapsedNavGroups[group.id] ? ' collapsed' : '')}>
+                                            <span className={'sr-nav-caret' + ((group.id === 'plugins' ? false : this.state.collapsedNavGroups[group.id]) ? ' collapsed' : '')}>
                                                 <ChevronDown size={14} />
                                             </span>
                                             <span className="sr-nav-label">{group.label}</span>
                                         </button>
-                                        {!this.state.collapsedNavGroups[group.id] && (
+                                        {/* 第二十四轮：插件/扩展分组的扩展名 tab 始终渲染，
+                                            不再受折叠状态影响——新建/导入的扩展名一定能看到。
+                                            general/files 分组仍保留折叠能力。 */}
+                                        {(!this.state.collapsedNavGroups[group.id] || group.id === 'plugins') && (
                                             <div className="sr-nav-children">
                                                 {group.id === 'general' && (
                                                     <React.Fragment>
@@ -7213,7 +7265,7 @@ class SuperRefactorModalContainer extends React.Component {
     render () {
         const {visible, theme, embedded} = this.props;
         const {files, currentFile, content, message, searchQuery, filteredFiles, viewMode, wordWrap,
-            fileViewMode} = this.state;
+            fileViewMode, urlPreviewUrl} = this.state;
         const currentFileObj = files[currentFile];
         const currentFileName = currentFileObj ? currentFileObj.name : '';
         // 重命名后仍按原始路径判断是否可以应用
@@ -7501,8 +7553,27 @@ class SuperRefactorModalContainer extends React.Component {
                                         删掉该段代码按钮即消失，重复写一遍即出现两个。 */}
                                 </div>
                             </div>
-                            
-                            {isRfd ? (
+
+                            {/* 第二十四轮：插件按钮把 URL 作为 iframe 嵌入「代码编辑器所在位置」。
+                                例如 BFPP 预览：把编辑器里的代码编码进 ?code=，打开在线纯预览；
+                                再点一次同一个按钮，toggleUrlPreview 收起 iframe 回到代码编辑器。 */}
+                            {viewMode === 'preview' && urlPreviewUrl ? (
+                                <iframe
+                                    key={'urlpreview-' + urlPreviewUrl}
+                                    src={urlPreviewUrl}
+                                    title="URL Preview"
+                                    style={{
+                                        flex: 1,
+                                        minHeight: 0,
+                                        width: '100%',
+                                        border: `1px solid ${colors.border}`,
+                                        borderRadius: '0 0 4px 4px',
+                                        background: '#fff'
+                                    }}
+                                    frameBorder="0"
+                                    sandbox="allow-scripts allow-same-origin allow-popups allow-forms allow-downloads"
+                                />
+                            ) : isRfd ? (
                                 this.renderRfdEditor(colors, isDarkTheme)
                             ) : isMd ? (
                                 viewMode === 'code' ? (
