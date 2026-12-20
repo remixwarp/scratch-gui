@@ -546,17 +546,23 @@ class MenuBar extends React.Component {
             'Gandi': { name: 'Gandi', url: 'https://getgandi.com/' },
             'RemixWarpRJ': { name: 'RemixWarp', url: 'https://github.com/RemixWarp' },
             'RemixWarpRJ2': { name: 'RemixWarp', url: 'https://github.com/RemixWarp' },
+            'RemixWarpRJ3': { name: 'RemixWarp', url: 'https://github.com/RemixWarp' },
             'OcbEditor': { name: 'OcbEditor', url: 'https://github.com/RemixWarp' }
         };
         return platforms[agentName] || { name: agentName.toLowerCase(), url: '' };
     }
 
     async handleCompatibilitySave (agentName) {
-        // RemixWarp 原生分片格式（.rj / .rj2）直接从 VM 序列化，
+        // RemixWarp 原生分片格式（.rj / .rj2 / .rj3）直接从 VM 序列化，
         // 不走下面的 sb3 meta 改写 / 扩展检测（原生格式支持自定义扩展）。
-        if ((agentName === 'RemixWarpRJ2' || agentName === 'RemixWarpRJ') && this.props.vm) {
+        if ((agentName === 'RemixWarpRJ3' || agentName === 'RemixWarpRJ2' || agentName === 'RemixWarpRJ') && this.props.vm) {
+            const isRJ3 = agentName === 'RemixWarpRJ3';
             const isRJ2 = agentName === 'RemixWarpRJ2';
-            const ext = isRJ2 ? 'rj2' : 'rj';
+            const ext = isRJ3 ? 'rj3' : (isRJ2 ? 'rj2' : 'rj');
+            const stepText = isRJ3 ? '按角色分文件夹生成 RJ-Index 索引表 + 造型/积木/声音/代码…' :
+                (isRJ2 ? '正在把积木序列化为 XML 分片…' : '正在拆分作品为 JSON 分片…');
+            const packText = isRJ3 ? '正在打包 .rj3（RJ-Index 索引表 + 角色目录）…' :
+                `正在打包 .${ext}（manifest + tables + targets + blocks + assets）…`;
             try {
                 const emitStep = (index, status, message) => {
                     if (typeof this._gandiStepListener === 'function') {
@@ -565,18 +571,21 @@ class MenuBar extends React.Component {
                         } catch (e) { /* ignore */ }
                     }
                 };
-                emitStep(0, 'running', isRJ2 ?
-                    '正在把积木序列化为 XML 分片…' : '正在拆分作品为 JSON 分片…');
-                const serializer = isRJ2 ?
-                    await import('../../lib/rj/serialize2.js') :
-                    await import('../../lib/rj/serialize.js');
+                emitStep(0, 'running', stepText);
+                const serializer = isRJ3 ?
+                    await import('../../lib/rj/serialize3.js') :
+                    (isRJ2 ?
+                        await import('../../lib/rj/serialize2.js') :
+                        await import('../../lib/rj/serialize.js'));
                 const title = (this.props.projectTitle && this.props.projectTitle !== '') ?
                     this.props.projectTitle : null;
-                const content = isRJ2 ?
-                    await serializer.saveProjectAsRJ2(this.props.vm, title) :
-                    await serializer.saveProjectAsRJ(this.props.vm, title);
-                emitStep(0, 'success', isRJ2 ? 'XML 积木分片生成完成' : 'JSON 分片生成完成');
-                emitStep(1, 'running', `正在打包 .${ext}（manifest + tables + targets + blocks + assets）…`);
+                const content = isRJ3 ?
+                    await serializer.saveProjectAsRJ3(this.props.vm, title) :
+                    (isRJ2 ?
+                        await serializer.saveProjectAsRJ2(this.props.vm, title) :
+                        await serializer.saveProjectAsRJ(this.props.vm, title));
+                emitStep(0, 'success', isRJ3 ? 'RJ3 分片生成完成' : (isRJ2 ? 'XML 积木分片生成完成' : 'JSON 分片生成完成'));
+                emitStep(1, 'running', packText);
                 const downloadBlob = require('../../lib/utils/download-blob').default;
                 downloadBlob(`project-remixwarp.${ext}`, content);
                 emitStep(1, 'success', `.${ext} 下载完成`);
@@ -1090,12 +1099,16 @@ class MenuBar extends React.Component {
                 {id: 'download', label: '3. 下载 Gandi (.sb3)'}
             ];
         }
-        if (agentName === 'RemixWarpRJ2' || agentName === 'RemixWarpRJ') {
+        if (agentName === 'RemixWarpRJ3' || agentName === 'RemixWarpRJ2' || agentName === 'RemixWarpRJ') {
+            const isRJ3 = agentName === 'RemixWarpRJ3';
             const isRJ2 = agentName === 'RemixWarpRJ2';
+            const splitLabel = isRJ3 ?
+                '1. 生成 RJ-Index 索引表 + 按角色分文件夹（造型/积木/声音/代码）' :
+                (isRJ2 ? '1. 把积木序列化为 XML 分片（含 x/y 位置）' : '1. 拆分作品为 JSON 分片');
+            const dlLabel = isRJ3 ? '2. 打包 .rj3 并下载' : (isRJ2 ? '2. 打包 .rj2 并下载' : '2. 打包 .rj 并下载');
             return [
-                {id: 'split', label: isRJ2 ?
-                    '1. 把积木序列化为 XML 分片（含 x/y 位置）' : '1. 拆分作品为 JSON 分片'},
-                {id: 'download', label: isRJ2 ? '2. 打包 .rj2 并下载' : '2. 打包 .rj 并下载'}
+                {id: 'split', label: splitLabel},
+                {id: 'download', label: dlLabel}
             ];
         }
         if (agentName === 'OcbEditor') {
@@ -3801,7 +3814,7 @@ class MenuBar extends React.Component {
                                                     )}
                                                 </SB3Downloader>
                                                 <RJDownloader>
-                                                    {(_rjClassName, saveAsRJ, saveAsRJ2) => (
+                                                    {(_rjClassName, saveAsRJ, saveAsRJ2, saveAsRJ3) => (
                                                         <React.Fragment>
                                                             <MenuItem
                                                                 isRtl={this.props.isRtl}
@@ -3821,6 +3834,16 @@ class MenuBar extends React.Component {
                                                                     defaultMessage=".rj2 (XML blocks project)"
                                                                     description="Save as rj2 menu item"
                                                                     id="tw.menuBar.saveAsFmt.rj2"
+                                                                />
+                                                            </MenuItem>
+                                                            <MenuItem
+                                                                isRtl={this.props.isRtl}
+                                                                onClick={this.getSaveToComputerHandler(saveAsRJ3)}
+                                                            >
+                                                                <FormattedMessage
+                                                                    defaultMessage=".rj3 (AI-friendly project)"
+                                                                    description="Save as rj3 menu item"
+                                                                    id="tw.menuBar.saveAsFmt.rj3"
                                                                 />
                                                             </MenuItem>
                                                         </React.Fragment>

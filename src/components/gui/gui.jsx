@@ -722,7 +722,7 @@ const GUIComponent = props => {
             
             // Check if the file is a Scratch project file
             // eslint-disable-next-line max-len
-            if (file.name.endsWith('.sb3') || file.name.endsWith('.sb2') || file.name.endsWith('.sb') || file.name.endsWith('.html') || file.name.endsWith('.rj') || file.name.endsWith('.rj2') || file.name.endsWith('.ocb')) {
+            if (file.name.endsWith('.sb3') || file.name.endsWith('.sb2') || file.name.endsWith('.sb') || file.name.endsWith('.html') || file.name.endsWith('.rj') || file.name.endsWith('.rj2') || file.name.endsWith('.rj3') || file.name.endsWith('.ocb')) {
                 console.log('Scratch project file detected:', file.name);
                 
                 // Directly handle the file upload
@@ -737,7 +737,7 @@ const GUIComponent = props => {
                     
                     // Read the file
                     const reader = new FileReader();
-                    const isRJFile = /\.rj2?$/i.test(file.name || '');
+                    const isRJFile = /\.rj3?$/i.test(file.name || '');
                     const isOCBFile = /\.ocb$/i.test(file.name || '');
                     dispatch(setLoadingProgress({
                         source: 'file',
@@ -760,7 +760,7 @@ const GUIComponent = props => {
                         // .rj / .rj2：载入一开始就清空 VM 里上一个作品的残留（默认猫咪、
                         // 旧角色 / 造型 / 声音 / 积木），让编辑器从空白开始随分片逐步长出。
                         // 之后 beginProgressiveLoad 还会 clear 一次，重复调用无害。
-                        if (filename && (/\.rj2?$/i.test(filename) || /\.ocb$/i.test(filename))) {
+                        if (filename && (/\.rj3?$/i.test(filename) || /\.ocb$/i.test(filename))) {
                             vm.clear();
                         }
 
@@ -786,9 +786,9 @@ const GUIComponent = props => {
                                 onLoadingFailed(error);
                                 onLoadingFinished(loadingState, false);
                             }
-                        } else if (filename && (filename.endsWith('.rj') || filename.endsWith('.rj2'))) {
-                            // .rj / .rj2 = RemixWarp 分片式作品文件，直接装进 VM（资源按需解压）
-                            // rj-lazy-loader 内部按 manifest.format 自动区分 .rj(JSON 分片) 与 .rj2(XML 分片)
+                        } else if (filename && (filename.endsWith('.rj') || filename.endsWith('.rj2') || filename.endsWith('.rj3'))) {
+                            // .rj / .rj2 / .rj3 = RemixWarp 分片式作品文件，直接装进 VM（资源按需解压）
+                            // rj-lazy-loader 内部按 manifest.format 自动区分 .rj(JSON 分片) / .rj2(XML 分片) / .rj3(按角色分文件夹)
                             console.log('RJ file detected, loading into VM');
                             Promise.all([
                                 import('../../lib/rj/rj-lazy-loader.js'),
@@ -805,7 +805,7 @@ const GUIComponent = props => {
                                 })
                                 .then(() => {
                                     if (filename) {
-                                        const titleMatch = filename.match(/^(.*)\.(?:sb[23]?|rj2?|html)$/);
+                                        const titleMatch = filename.match(/^(.*)\.(?:sb[23]?|rj3?|html)$/);
                                         if (titleMatch) onSetProjectTitle(titleMatch[1].substring(0, 100));
                                     }
                                     if (vm.renderer) vm.renderer.draw();
@@ -834,7 +834,7 @@ const GUIComponent = props => {
                                 })
                                 .then(() => {
                                     if (filename) {
-                                        const titleMatch = filename.match(/^(.*)\.(?:sb[23]?|rj2?|ocb|html)$/i);
+                                        const titleMatch = filename.match(/^(.*)\.(?:sb[23]?|rj3?|ocb|html)$/i);
                                         if (titleMatch) onSetProjectTitle(titleMatch[1].substring(0, 100));
                                     }
                                     if (vm.renderer) vm.renderer.draw();
@@ -855,7 +855,7 @@ const GUIComponent = props => {
                                 .then(() => {
                                     console.log('Project loaded successfully');
                                     if (filename) {
-                                        const titleMatch = filename.match(/^(.*)\.(?:sb[23]?|rj2?|html)$/);
+                                        const titleMatch = filename.match(/^(.*)\.(?:sb[23]?|rj3?|html)$/);
                                     const uploadedProjectTitle = titleMatch ? titleMatch[1].substring(0, 100) : '';
                                         onSetProjectTitle(uploadedProjectTitle);
                                         console.log('Project title set to:', uploadedProjectTitle);

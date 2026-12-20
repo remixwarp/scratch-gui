@@ -21,6 +21,24 @@ export const RJ_FORMAT_ID = 'rj';
 export const RJ2_FORMAT_ID = 'rj2';
 export const RJ2_MAGIC = 'RemixWarp-RJ2-Project';
 
+/**
+ * .rj3 格式标识：更便于 AI 阅读的「按角色名分文件夹」分片结构。
+ * - 以 RJ- 开头的文件夹（RJ-Index/）存放索引表（角色表/背景表/造型名称表/
+ *   声音名称表/变量表/列表表/总清单 manifest.json），加载顺序与 .rj2 一致；
+ * - 其余每个文件夹以角色名称命名（舞台用「背景」），内含四个子文件夹：
+ *   造型/（背景）、积木/（XML，同 .rj2）、声音/、代码/（超级重构预留）。
+ */
+export const RJ3_FORMAT_ID = 'rj3';
+export const RJ3_MAGIC = 'RemixWarp-RJ3-Project';
+export const RJ3_INDEX_DIR = 'RJ-Index';
+export const RJ3_STAGE_DIR = '背景';
+export const RJ3_COSTUME_DIR = '造型';
+export const RJ3_BLOCKS_DIR = '积木';
+export const RJ3_SOUND_DIR = '声音';
+export const RJ3_CODE_DIR = '代码';
+export const RJ3_BLOCK_XML = 'blocks.xml';
+export const RJ3_CODE_META = 'meta.json';
+
 /** 格式版本 */
 export const RJ_FORMAT_VERSION = 1;
 
@@ -30,10 +48,25 @@ export const RJ_SB3_VERSION = 3;
 /** 文件扩展名 */
 export const RJ_EXTENSION = '.rj';
 export const RJ2_EXTENSION = '.rj2';
+export const RJ3_EXTENSION = '.rj3';
 
 /** .rj2 积木 XML 分片路径 */
 export const blockXmlFile = index => `${BLOCK_DIR}/${index}.xml`;
 export const isRJ2Format = format => format === RJ2_FORMAT_ID;
+
+/** .rj3 路径辅助（索引表在 RJ-Index/，角色数据按角色名分文件夹） */
+export const rj3ManifestFile = () => `${RJ3_INDEX_DIR}/manifest.json`;
+export const rj3TableFile = name => `${RJ3_INDEX_DIR}/${name}.json`;
+export const rj3TargetDir = (name, isStage) =>
+    `${isStage ? RJ3_STAGE_DIR : sanitizeRJ3Name(name)}`;
+export const rj3CostumeFile = (dir, fileName) => `${dir}/${RJ3_COSTUME_DIR}/${fileName}`;
+export const rj3BlockFile = dir => `${dir}/${RJ3_BLOCKS_DIR}/${RJ3_BLOCK_XML}`;
+export const rj3SoundFile = (dir, fileName) => `${dir}/${RJ3_SOUND_DIR}/${fileName}`;
+export const rj3CodeFile = dir => `${dir}/${RJ3_CODE_DIR}/${RJ3_CODE_META}`;
+/** 角色名做文件夹名时替换掉文件系统非法字符，空格保留以便 AI 阅读 */
+export const sanitizeRJ3Name = name => String(name || 'target')
+    .replace(/[\\/:*?"<>|]/g, '_').trim() || 'target';
+export const isRJ3Format = format => format === RJ3_FORMAT_ID;
 
 /** 目录 / 文件名常量 —— 解压之后「很多 json 文件」就来自这些目录 */
 export const MANIFEST_FILE = 'manifest.json';
@@ -90,7 +123,7 @@ export const RJ_LOAD_STAGES = {
  */
 export const getProjectTitleFromFilename = filename => {
     if (!filename) return '';
-    const matches = filename.match(/^(.*)\.(?:sb[23]?|rj2?|html)$/);
+    const matches = filename.match(/^(.*)\.(?:sb[23]?|rj3?|html)$/);
     if (!matches) return '';
     return matches[1].substring(0, 100);
 };
@@ -101,7 +134,12 @@ export const getProjectTitleFromFilename = filename => {
  * @returns {boolean} 是否是 .rj 或 .rj2 文件
  */
 export const isRJFilename = filename => typeof filename === 'string' &&
-    (filename.toLowerCase().endsWith(RJ_EXTENSION) || filename.toLowerCase().endsWith(RJ2_EXTENSION));
+    (filename.toLowerCase().endsWith(RJ_EXTENSION) ||
+     filename.toLowerCase().endsWith(RJ2_EXTENSION) ||
+     filename.toLowerCase().endsWith(RJ3_EXTENSION));
 
 /** 判断文件名是否为 .rj2 作品文件 */
 export const isRJ2Filename = filename => typeof filename === 'string' && filename.toLowerCase().endsWith(RJ2_EXTENSION);
+
+/** 判断文件名是否为 .rj3 作品文件 */
+export const isRJ3Filename = filename => typeof filename === 'string' && filename.toLowerCase().endsWith(RJ3_EXTENSION);

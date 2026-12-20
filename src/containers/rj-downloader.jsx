@@ -12,7 +12,8 @@ import log from '../lib/utils/log';
 
 import {saveProjectAsRJ} from '../lib/rj/serialize.js';
 import {saveProjectAsRJ2} from '../lib/rj/serialize2.js';
-import {getProjectTitleFromFilename, RJ_EXTENSION, RJ2_EXTENSION} from '../lib/rj/constants.js';
+import {saveProjectAsRJ3} from '../lib/rj/serialize3.js';
+import {getProjectTitleFromFilename, RJ_EXTENSION, RJ2_EXTENSION, RJ3_EXTENSION} from '../lib/rj/constants.js';
 
 const getProjectFilename = (curTitle, defaultTitle, extension) => {
     let filenameTitle = curTitle;
@@ -38,7 +39,8 @@ class RJDownloader extends React.Component {
         super(props);
         bindAll(this, [
             'saveAsRJ',
-            'saveAsRJ2'
+            'saveAsRJ2',
+            'saveAsRJ3'
         ]);
     }
     startedSaving () {
@@ -53,7 +55,7 @@ class RJDownloader extends React.Component {
     }
     /**
      * 公共保存流程：format 决定序列化器与文件后缀。
-     * @param {'rj'|'rj2'} format 作品格式
+     * @param {'rj'|'rj2'|'rj3'} format 作品格式
      * @param {string} filename 目标文件名
      */
     async saveAsFormat (format, filename) {
@@ -63,25 +65,31 @@ class RJDownloader extends React.Component {
         this.startedSaving();
         let content;
         try {
-            content = format === 'rj2' ?
-                await saveProjectAsRJ2(this.props.vm, this.props.projectTitle) :
-                await saveProjectAsRJ(this.props.vm, this.props.projectTitle);
+            content = format === 'rj3' ?
+                await saveProjectAsRJ3(this.props.vm, this.props.projectTitle) :
+                (format === 'rj2' ?
+                    await saveProjectAsRJ2(this.props.vm, this.props.projectTitle) :
+                    await saveProjectAsRJ(this.props.vm, this.props.projectTitle));
         } catch (error) {
-            log.error(`保存 ${format === 'rj2' ? '.rj2' : '.rj'} 失败`, error);
+            log.error(`保存 .${format} 失败`, error);
             this.props.onShowSaveErrorAlert();
             return;
         }
 
         try {
             if (this.props.showSaveFilePicker) {
-                const extension = format === 'rj2' ? RJ2_EXTENSION : RJ_EXTENSION;
+                const extension = format === 'rj3' ? RJ3_EXTENSION :
+                    (format === 'rj2' ? RJ2_EXTENSION : RJ_EXTENSION);
+                const description = format === 'rj3' ?
+                    'RemixWarp RJ3 Project (AI-friendly folders)' :
+                    (format === 'rj2' ?
+                        'RemixWarp RJ2 Project (XML blocks)' :
+                        'RemixWarp RJ Project');
                 const handle = await this.props.showSaveFilePicker({
                     suggestedName: filename,
                     types: [
                         {
-                            description: format === 'rj2' ?
-                                'RemixWarp RJ2 Project (XML blocks)' :
-                                'RemixWarp RJ Project',
+                            description,
                             accept: {
                                 'application/octet-stream': [extension]
                             }
@@ -115,11 +123,15 @@ class RJDownloader extends React.Component {
     saveAsRJ2 () {
         return this.saveAsFormat('rj2', this.props.projectFilenameRJ2);
     }
+    saveAsRJ3 () {
+        return this.saveAsFormat('rj3', this.props.projectFilenameRJ3);
+    }
     render () {
         return this.props.children(
             this.props.className,
             this.saveAsRJ,
-            this.saveAsRJ2
+            this.saveAsRJ2,
+            this.saveAsRJ3
         );
     }
 }
@@ -129,6 +141,7 @@ RJDownloader.propTypes = {
     className: PropTypes.string,
     projectFilenameRJ: PropTypes.string,
     projectFilenameRJ2: PropTypes.string,
+    projectFilenameRJ3: PropTypes.string,
     projectTitle: PropTypes.string,
     canSaveProject: PropTypes.bool,
     vm: PropTypes.shape({
@@ -156,7 +169,8 @@ const mapStateToProps = state => ({
     projectTitle: state.scratchGui.projectTitle,
     canSaveProject: getIsShowingProject(state.scratchGui.projectState.loadingState),
     projectFilenameRJ: getProjectFilename(state.scratchGui.projectTitle, projectTitleInitialState, RJ_EXTENSION),
-    projectFilenameRJ2: getProjectFilename(state.scratchGui.projectTitle, projectTitleInitialState, RJ2_EXTENSION)
+    projectFilenameRJ2: getProjectFilename(state.scratchGui.projectTitle, projectTitleInitialState, RJ2_EXTENSION),
+    projectFilenameRJ3: getProjectFilename(state.scratchGui.projectTitle, projectTitleInitialState, RJ3_EXTENSION)
 });
 
 const mapDispatchToProps = dispatch => ({

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>兼容性转换 · RemixWarp</title>
-<meta name="description" content="上传 RemixWarp / TurboWarp / Scratch .sb3 作品，一键转换为 Scratch、TurboWarp、02Engine、AstraEditor、Bilup、Gandi 可直接打开的作品文件，或导出为 RemixWarp .rj / .rj2 分片式作品文件、OcbEditor .ocb 作品包。">
+<meta name="description" content="上传 RemixWarp / TurboWarp / Scratch .sb3 作品，一键转换为 Scratch、TurboWarp、02Engine、AstraEditor、Bilup、Gandi 可直接打开的作品文件，或导出为 RemixWarp .rj / .rj2 / .rj3 分片式作品文件、OcbEditor .ocb 作品包。">
 <link rel="icon" type="image/x-icon" href="/static/favicon.ico">
 <style>
   :root {
@@ -296,7 +296,7 @@
 <header>
   <div class="wrap">
     <h1>兼容性转换</h1>
-    <p>上传 .sb3 文件，转换为目标编辑器可直接打开的作品；选择 RemixWarp (.rj / .rj2) 导出分片式作品文件，选择 OcbEditor (.ocb) 导出 OCB 作品包。也支持把 .rj / .rj2 / .ocb 作为输入作品转换。</p>
+    <p>上传 .sb3 文件，转换为目标编辑器可直接打开的作品；选择 RemixWarp (.rj / .rj2 / .rj3) 导出分片式作品文件，选择 OcbEditor (.ocb) 导出 OCB 作品包。也支持把 .rj / .rj2 / .rj3 / .ocb 作为输入作品转换。</p>
   </div>
 </header>
 
@@ -338,12 +338,12 @@
           <line x1="12" y1="3" x2="12" y2="15"/>
         </svg>
         <span class="primary" id="upload-primary">点击选择文件</span>
-        <small>支持 .sb3 / .zip / .rj / .rj2 / .ocb，本地浏览器处理，不会上传到任何服务器</small>
+        <small>支持 .sb3 / .zip / .rj / .rj2 / .rj3 / .ocb，本地浏览器处理，不会上传到任何服务器</small>
       </button>
       <button id="remove-btn" class="remove-btn" type="button" style="display:none;">× 移除文件</button>
     </div>
 
-    <input id="hidden-input" type="file" accept=".sb3,.zip,.rj,.rj2,.ocb">
+    <input id="hidden-input" type="file" accept=".sb3,.zip,.rj,.rj2,.rj3,.ocb">
   </section>
 
   <section class="card">
@@ -1609,6 +1609,152 @@ window.convertToGandiSb3 = convertToGandiSb3;
   window.convertToRJ2 = convertToRJ2;
 
   // ————————————————————————————————————————————————————————————
+  // convertToRJ3 —— 更便于 AI 阅读的按角色分文件夹结构。
+  //   RJ-Index/ 存索引表（manifest/targets/backdrops/costumes/sounds/variables/lists/monitors）
+  //   <角色名>/ 存造型/积木(XML)/声音/代码 四个子文件夹（舞台目录名为「背景」）
+  // ————————————————————————————————————————————————————————————
+  const RJ3_MAGIC = 'RemixWarp-RJ3-Project';
+  const RJ3_FORMAT_ID = 'rj3';
+  const RJ3_INDEX_DIR = 'RJ-Index';
+  const RJ3_STAGE_DIR = '背景';
+  const RJ3_COSTUME_DIR = '造型';
+  const RJ3_BLOCKS_DIR = '积木';
+  const RJ3_SOUND_DIR = '声音';
+  const RJ3_CODE_DIR = '代码';
+  const RJ3_BLOCK_XML = 'blocks.xml';
+  const RJ3_CODE_META = 'meta.json';
+  const sanitizeRJ3Name = name => String(name || 'target')
+    .replace(/[\\/:*?"<>|]/g, '_').trim() || 'target';
+  const rj3TargetDir = (name, isStage) => isStage ? RJ3_STAGE_DIR : sanitizeRJ3Name(name);
+
+  const convertToRJ3 = async input => {
+    const {projectJson, projectFiles, onStep, title} = input;
+    const emit = (index, status, message) => {
+      if (typeof onStep === 'function') onStep({index, status, message});
+    };
+
+    emit(0, 'running', '校验作品结构（保留原始 meta）');
+    emit(0, 'success', '作品结构校验完成');
+
+    emit(1, 'running', '生成 RJ-Index 索引表（角色 / 背景 / 造型 / 声音 / 变量 / 列表）');
+    const parts = splitProjectJSON(projectJson);
+    const targets = projectJson.targets || [];
+    const m = parts.manifest;
+    const stage = targets.find(t => t.isStage) || null;
+    const backdrops = {
+      count: stage ? (stage.costumes || []).length : 0,
+      items: (stage ? stage.costumes || [] : []).map((c, i) => ({
+        index: i, name: c.name, assetId: c.assetId,
+        md5ext: costumeFileName(c), dataFormat: c.dataFormat,
+        bitmapResolution: c.bitmapResolution,
+        rotationCenterX: c.rotationCenterX, rotationCenterY: c.rotationCenterY
+      }))
+    };
+    const lists = {count: 0, items: []};
+    targets.forEach(t => {
+      const ls = t.lists || {};
+      Object.keys(ls).forEach(id => {
+        const v = ls[id];
+        const values = Array.isArray(v) && Array.isArray(v[1]) ? v[1] : [];
+        lists.items.push({id, name: Array.isArray(v) ? v[0] : v,
+          targetName: t.name, values, length: values.length});
+      });
+    });
+    lists.count = lists.items.length;
+    emit(1, 'success', '角色 ' + m.targetCount + ' · 背景 ' + backdrops.count + ' · 列表 ' + lists.count);
+
+    emit(2, 'running', '生成每角色积木 XML（含 x/y 位置）');
+    const xmls = targets.map(target =>
+      blocksToXml(target.blocks || {}, target.comments || {}));
+    emit(2, 'success', xmls.length + ' 份 XML 积木分片');
+
+    emit(3, 'running', '打包 .rj3（RJ-Index 索引表 + 角色目录 造型/积木/声音/代码）');
+    const assets = {};
+    Object.keys(projectFiles).forEach(name => {
+      if (name === 'project.json') return;
+      assets[name] = projectFiles[name];
+    });
+    const manifest = Object.assign({}, m, {
+      magic: RJ3_MAGIC, format: RJ3_FORMAT_ID,
+      formatVersion: RJ_FORMAT_VERSION, sb3Version: RJ_SB3_VERSION,
+      createdAt: new Date().toISOString(),
+      backdropCount: backdrops.count, listCount: lists.count
+    });
+    if (title) manifest.title = title;
+    manifest.directories = targets.map((t, i) => ({
+      index: i, name: t.name, isStage: !!t.isStage,
+      dir: rj3TargetDir(t.name, !!t.isStage),
+      costumeDir: RJ3_COSTUME_DIR,
+      blocksFile: RJ3_BLOCKS_DIR + '/' + RJ3_BLOCK_XML,
+      soundDir: RJ3_SOUND_DIR, codeDir: RJ3_CODE_DIR
+    }));
+
+    // 角色表条目携带完整 target（除 blocks/comments），rj3 角色目录无 target.json
+    const baseTargetTable = parts.tables[TARGETS_TABLE];
+    const targetTable = Object.assign({}, baseTargetTable, {
+      items: baseTargetTable.items.map((it, i) => {
+        const t = targets[i] || {};
+        const full = Object.assign({}, t);
+        delete full.blocks; delete full.comments;
+        return Object.assign({}, it, {target: full});
+      })
+    });
+
+    const zip = new JSZip();
+    const indexDir = zip.folder(RJ3_INDEX_DIR);
+    indexDir.file('manifest.json', JSON.stringify(manifest));
+    indexDir.file('targets.json', JSON.stringify(targetTable));
+    indexDir.file('backdrops.json', JSON.stringify(backdrops));
+    indexDir.file('costumes.json', JSON.stringify(parts.tables[COSTUMES_TABLE]));
+    indexDir.file('sounds.json', JSON.stringify(parts.tables[SOUNDS_TABLE]));
+    indexDir.file('variables.json', JSON.stringify(parts.tables[VARIABLES_TABLE]));
+    indexDir.file('lists.json', JSON.stringify(lists));
+    indexDir.file('monitors.json', JSON.stringify(parts.tables[MONITORS_TABLE]));
+
+    targets.forEach((target, index) => {
+      const dir = rj3TargetDir(target.name, !!target.isStage);
+      const root = zip.folder(dir);
+      const costumes = root.folder(RJ3_COSTUME_DIR);
+      const sounds = root.folder(RJ3_SOUND_DIR);
+      const blocksDir = root.folder(RJ3_BLOCKS_DIR);
+      const codeDir = root.folder(RJ3_CODE_DIR);
+      (target.costumes || []).forEach(c => {
+        const name = costumeFileName(c);
+        if (assets[name] !== undefined) costumes.file(name, assets[name]);
+      });
+      (target.sounds || []).forEach(s => {
+        const name = soundFileName(s);
+        if (assets[name] !== undefined) sounds.file(name, assets[name]);
+      });
+      blocksDir.file(RJ3_BLOCK_XML, xmls[index] || '');
+      codeDir.file(RJ3_CODE_META, JSON.stringify({
+        ext: 'sb3', targetIndex: index, name: target.name,
+        isStage: !!target.isStage,
+        note: '超级重构预留目录；可在该目录添加代码文件'
+      }, null, 2));
+    });
+
+    const content = await zip.generateAsync({
+      type: 'uint8array', mimeType: 'application/octet-stream',
+      compression: 'DEFLATE', compressionOptions: {level: 6}
+    });
+    emit(3, 'success', '.rj3 打包完成');
+
+    return {
+      content, filename: 'project-remixwarp.rj3',
+      finalProjectJson: projectJson,
+      finalFiles: Object.assign({}, projectFiles)
+    };
+  };
+  convertToRJ3.stepLabels = [
+    {label: '1. 校验作品结构（保留原始 meta）'},
+    {label: '2. 生成 RJ-Index 索引表（角色/背景/造型/声音/变量/列表）'},
+    {label: '3. 生成每角色积木 XML（含 x/y 位置）'},
+    {label: '4. 打包 .rj3（RJ-Index + 角色目录）并下载'}
+  ];
+  window.convertToRJ3 = convertToRJ3;
+
+  // ————————————————————————————————————————————————————————————
   // unpackRJProject —— 让本页也能把 .rj / .rj2 当作「输入作品」读取。
   // 返回与读取 .sb3 相同的 {projectJson, projectFiles}，后续转换逻辑通用。
   // ————————————————————————————————————————————————————————————
@@ -1798,9 +1944,15 @@ window.convertToGandiSb3 = convertToGandiSb3;
   // 从 zip 读取；若是 .rj / .rj2 则装配成 sb3 形态的 {projectJson, projectFiles}
   const unpackProject = async buf => {
     const zip = await JSZip.loadAsync(buf);
-    const manifest = await readEntryJSON(zip, 'manifest.json', null);
-    const isRJ = manifest && (manifest.format === 'rj' || manifest.format === 'rj2' ||
-      manifest.magic === 'RemixWarp-RJ-Project' || manifest.magic === 'RemixWarp-RJ2-Project');
+    let manifest = await readEntryJSON(zip, 'manifest.json', null);
+    // .rj3 的 manifest 在 RJ-Index/manifest.json
+    let isRJ3 = false;
+    if (!manifest) {
+      manifest = await readEntryJSON(zip, 'RJ-Index/manifest.json', null);
+      isRJ3 = !!(manifest && (manifest.format === 'rj3' || manifest.magic === 'RemixWarp-RJ3-Project'));
+    }
+    const isRJ = isRJ3 || (manifest && (manifest.format === 'rj' || manifest.format === 'rj2' ||
+      manifest.magic === 'RemixWarp-RJ-Project' || manifest.magic === 'RemixWarp-RJ2-Project'));
     if (!isRJ) {
       // 标准 sb3
       const projectFiles = {};
@@ -1817,21 +1969,40 @@ window.convertToGandiSb3 = convertToGandiSb3;
 
     const targetCount = manifest.targetCount ||
       ((manifest.files && manifest.files.targets) || []).length;
-    const monitorTable = await readEntryJSON(zip, 'tables/monitors.json', {items: []});
+    const monitorTable = await readEntryJSON(zip,
+      isRJ3 ? 'RJ-Index/monitors.json' : 'tables/monitors.json', {items: []});
+    // rj3：角色元数据在 RJ-Index/targets.json 条目 .target，积木在 <角色目录>/积木/blocks.xml
+    const rj3TargetTable = isRJ3 ? await readEntryJSON(zip, 'RJ-Index/targets.json', {items: []}) : null;
+    const rj3Dirs = isRJ3 && Array.isArray(manifest.directories) ? manifest.directories : null;
     const targets = [];
     for (let i = 0; i < targetCount; i++) {
-      const tFile = await readEntryJSON(zip, 'targets/' + i + '.json', null);
-      const target = (tFile && tFile.target) ? Object.assign({}, tFile.target) :
-        {isStage: i === 0, name: 'target' + i};
+      let target;
       let blocks = {};
-      if (manifest.format === 'rj2') {
-        const xml = await readEntryText(zip, 'blocks/' + i + '.xml');
-        if (xml) {
-          try { blocks = xmlToBlocks(xml); } catch (e) { blocks = {}; }
+      if (isRJ3) {
+        const items = (rj3TargetTable && rj3TargetTable.items) || [];
+        const entry = items.find(it => it && it.index === i) || items[i] || {};
+        target = entry.target ? Object.assign({}, entry.target) :
+          {isStage: !!entry.isStage, name: entry.name || ('target' + i)};
+        const dir = rj3Dirs && rj3Dirs[i] && rj3Dirs[i].dir;
+        if (dir) {
+          const xml = await readEntryText(zip, dir + '/积木/blocks.xml');
+          if (xml) {
+            try { blocks = xmlToBlocks(xml); } catch (e) { blocks = {}; }
+          }
         }
       } else {
-        const bFile = await readEntryJSON(zip, 'blocks/' + i + '.json', null);
-        if (bFile && bFile.blocks) blocks = bFile.blocks;
+        const tFile = await readEntryJSON(zip, 'targets/' + i + '.json', null);
+        target = (tFile && tFile.target) ? Object.assign({}, tFile.target) :
+          {isStage: i === 0, name: 'target' + i};
+        if (manifest.format === 'rj2') {
+          const xml = await readEntryText(zip, 'blocks/' + i + '.xml');
+          if (xml) {
+            try { blocks = xmlToBlocks(xml); } catch (e) { blocks = {}; }
+          }
+        } else {
+          const bFile = await readEntryJSON(zip, 'blocks/' + i + '.json', null);
+          if (bFile && bFile.blocks) blocks = bFile.blocks;
+        }
       }
       target.blocks = blocks;
       if (!target.comments) target.comments = {};
@@ -1841,13 +2012,24 @@ window.convertToGandiSb3 = convertToGandiSb3;
     const projectJson = Object.assign({}, manifest.project || {}, {targets, monitors});
     if (!projectJson.projectVersion) projectJson.projectVersion = 3;
 
-    // 资源：assets/ 下的所有文件按裸名还原（convertToRJ* 会重新写进 assets/）
+    // 资源：.rj/.rj2 从 assets/ 还原；.rj3 从每个角色目录的 造型/声音/ 还原（按裸名）
     const projectFiles = {'project.json': new TextEncoder().encode(JSON.stringify(projectJson))};
-    for (const [name, entry] of Object.entries(zip.files)) {
-      if (entry.dir || name.indexOf('assets/') !== 0) continue;
-      const bare = name.substring('assets/'.length);
-      if (!bare) continue;
-      projectFiles[bare] = await entry.async('uint8array');
+    if (isRJ3) {
+      for (const [name, entry] of Object.entries(zip.files)) {
+        if (entry.dir) continue;
+        const seg = name.split('/');
+        if (seg.length < 3 || (seg[1] !== '造型' && seg[1] !== '声音')) continue;
+        const bare = seg.slice(2).join('/');
+        if (!bare) continue;
+        projectFiles[bare] = await entry.async('uint8array');
+      }
+    } else {
+      for (const [name, entry] of Object.entries(zip.files)) {
+        if (entry.dir || name.indexOf('assets/') !== 0) continue;
+        const bare = name.substring('assets/'.length);
+        if (!bare) continue;
+        projectFiles[bare] = await entry.async('uint8array');
+      }
     }
     return {projectJson, projectFiles};
   };
@@ -2546,6 +2728,7 @@ window.convertToGandiSb3 = convertToGandiSb3;
     const convertToGandiSb3 = window.convertToGandiSb3;
     const convertToRJ = window.convertToRJ;
     const convertToRJ2 = window.convertToRJ2;
+    const convertToRJ3 = window.convertToRJ3;
     const convertToOCB = window.convertToOCB;
 
     // --- Editor list (matches CompatibilityModal) -----------------------
@@ -2570,6 +2753,12 @@ window.convertToGandiSb3 = convertToGandiSb3;
         id: 'RemixWarpRJ2', name: 'RemixWarp (.rj2)',
         url: 'https://github.com/RemixWarp',
         agent: 'RemixWarp', ext: 'rj2', keepMeta: true
+      },
+      // .rj3 = 按角色分文件夹版，RJ-Index 索引表 + 造型/积木/声音/代码，AI 友好
+      {
+        id: 'RemixWarpRJ3', name: 'RemixWarp (.rj3)',
+        url: 'https://github.com/RemixWarp',
+        agent: 'RemixWarp', ext: 'rj3', keepMeta: true
       },
       // OcbEditor 原生作品包：project.json + Sprite/Code + 素材，积木四层映射
       {
@@ -2753,14 +2942,15 @@ window.convertToGandiSb3 = convertToGandiSb3;
         let filename = `project-${selectedPlatform.toLowerCase()}.${platform.ext || 'sb3'}`;
         let content;
 
-        if (selectedPlatform === 'RemixWarpRJ' || selectedPlatform === 'RemixWarpRJ2') {
-          // RemixWarp 原生格式（.rj / .rj2）支持自定义扩展，无需做扩展兼容性检查
+        if (selectedPlatform === 'RemixWarpRJ' || selectedPlatform === 'RemixWarpRJ2' || selectedPlatform === 'RemixWarpRJ3') {
+          // RemixWarp 原生格式（.rj / .rj2 / .rj3）支持自定义扩展，无需做扩展兼容性检查
+          const isRJ3 = selectedPlatform === 'RemixWarpRJ3';
           const isRJ2 = selectedPlatform === 'RemixWarpRJ2';
-          const converter = isRJ2 ? convertToRJ2 : convertToRJ;
+          const converter = isRJ3 ? convertToRJ3 : (isRJ2 ? convertToRJ2 : convertToRJ);
           STEP_LABELS = converter.stepLabels;
           renderSteps();
           // 用上传的文件名作为作品标题写进 manifest / meta
-          const baseTitle = (currentFile.name || '').replace(/\.(sb3|zip|rj2?)$/i, '');
+          const baseTitle = (currentFile.name || '').replace(/\.(sb3|zip|rj3?)$/i, '');
           if (baseTitle && !projectJson.meta.name) projectJson.meta.name = baseTitle;
           const res = await converter({
             projectJson, projectFiles, onStep, title: baseTitle

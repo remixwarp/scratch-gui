@@ -343,22 +343,27 @@ const ProjectFetcherHOC = function (WrappedComponent) {
                 log.warn('[ocb] project_url 内容嗅探/转换失败，按原样交给后续流程：', e);
             }
             try {
-                const [deserialize2, deserialize, rjStore] = await Promise.all([
+                const [deserialize2, deserialize, deserialize3, rjStore] = await Promise.all([
                     import('../rj/deserialize2.js'),
                     import('../rj/deserialize.js'),
+                    import('../rj/deserialize3.js'),
                     import('../rj/rj-store.js')
                 ]);
+                let isRJ3 = false;
                 let isRJ2 = false;
                 let isRJ = false;
-                try { isRJ2 = await deserialize2.isRJ2Content(buffer); } catch (e) { /* ignore */ }
-                if (!isRJ2) { try { isRJ = await deserialize.isRJContent(buffer); } catch (e) { /* ignore */ } }
-                if (!isRJ2 && !isRJ) return buffer;
+                try { isRJ3 = await deserialize3.isRJ3Content(buffer); } catch (e) { /* ignore */ }
+                if (!isRJ3) { try { isRJ2 = await deserialize2.isRJ2Content(buffer); } catch (e) { /* ignore */ } }
+                if (!isRJ3 && !isRJ2) { try { isRJ = await deserialize.isRJContent(buffer); } catch (e) { /* ignore */ } }
+                if (!isRJ3 && !isRJ2 && !isRJ) return buffer;
 
-                // 记录原始 rj/rj2 内容，超级重构面板据此展示真实分片结构。
+                // 记录原始 rj/rj2/rj3 内容，超级重构面板据此展示真实分片结构。
                 rjStore.setCurrentRJ(buffer);
-                const result = isRJ2 ?
-                    await deserialize2.loadRJ2Project(buffer) :
-                    await deserialize.loadRJProject(buffer);
+                const result = isRJ3 ?
+                    await deserialize3.loadRJ3Project(buffer) :
+                    (isRJ2 ?
+                        await deserialize2.loadRJ2Project(buffer) :
+                        await deserialize.loadRJProject(buffer));
                 return await result.getArrayBuffer();
             } catch (e) {
                 log.warn('[rj] project_url 内容嗅探/转换失败，按原样交给 VM：', e);

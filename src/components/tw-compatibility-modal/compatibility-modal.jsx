@@ -71,9 +71,10 @@ const platforms = [
     {id: 'AstraEditor', name: 'AstraEditor', url: 'https://editors.astras.top/', extension: '.sb3'},
     {id: 'Bilup', name: 'Bilup', url: 'https://com.bilup.org/', extension: '.sb3'},
     {id: 'Gandi', name: 'Gandi', url: 'https://getgandi.com/', extension: '.sb3'},
-    // RemixWarp 原生分片格式：.rj（JSON 分片）/ .rj2（XML 积木分片）
+    // RemixWarp 原生分片格式：.rj（JSON 分片）/ .rj2（XML 积木分片）/ .rj3（按角色分文件夹，AI 友好）
     {id: 'RemixWarpRJ', name: 'RemixWarp (.rj)', url: 'https://github.com/RemixWarp', extension: '.rj'},
     {id: 'RemixWarpRJ2', name: 'RemixWarp (.rj2)', url: 'https://github.com/RemixWarp', extension: '.rj2'},
+    {id: 'RemixWarpRJ3', name: 'RemixWarp (.rj3)', url: 'https://github.com/RemixWarp', extension: '.rj3'},
     // OcbEditor 原生作品包：project.json + Sprite/Code + 素材，积木四层映射
     {id: 'OcbEditor', name: 'OcbEditor (.ocb)', url: 'https://github.com/RemixWarp', extension: '.ocb'}
 ];

@@ -27,6 +27,7 @@ import JSZip from '@turbowarp/jszip';
 
 import {loadRJProject, loadRJIntoVM, createAssetZipView, buildAssetIndex} from './deserialize.js';
 import {loadRJ2Project, loadRJ2IntoVM} from './deserialize2.js';
+import {loadRJ3Project, isRJ3Zip, buildRJ3AssetIndex, createRJ3AssetZipView} from './deserialize3.js';
 import {xmlToSb3Blocks} from './xml2blocks.js';
 import {decodeRJViaWorker} from './rj-worker-client.js';
 import {normalizePlatformName, yieldToUI, readJSON, readText} from './rj-shared.js';
@@ -34,6 +35,11 @@ import {
     RJ_LOAD_STAGES,
     RJ2_FORMAT_ID,
     RJ2_MAGIC,
+    RJ3_FORMAT_ID,
+    RJ3_MAGIC,
+    RJ3_INDEX_DIR,
+    RJ3_BLOCKS_DIR,
+    RJ3_BLOCK_XML,
     RJ_FASTLOAD_VERSION,
     MANIFEST_FILE,
     TARGETS_TABLE,
@@ -44,7 +50,9 @@ import {
     targetFile,
     blockFile,
     blockXmlFile,
-    prebuiltBlockFile
+    prebuiltBlockFile,
+    rj3ManifestFile,
+    rj3TableFile
 } from './constants.js';
 import {setCurrentRJ, clearCurrentRJ} from './rj-store.js';
 
@@ -63,24 +71,34 @@ const computeConcurrency = () => {
 };
 
 /**
- * 嗅探 .rj / .rj2：返回 {zip, manifest, isRJ2, targetCount}。
- * 两种格式共用同一个 zip 容器；.rj2 的积木在 blocks/<i>.xml（需 DOMParser 还原），
- * .rj 在 blocks/<i>.json。这里只读体积很小的 manifest + targets 名称表。
+ * 嗅探 .rj / .rj2 / .rj3：返回 {zip, manifest, isRJ2, isRJ3, targetCount, ...}。
+ * - .rj / .rj2：manifest.json + tables/targets.json，积木在 blocks/<i>.json|xml。
+ * - .rj3：MJ-Index/manifest.json + RJ-Index/targets.json，角色数据按角色名分文件夹，
+ *   积木在 <角色目录>/积木/blocks.xml。
+ * 这里只读体积很小的 manifest + targets 名称表。
  * @param {ArrayBuffer|Uint8Array|Blob} input 文件内容
  * @returns {Promise<object>} 嗅探结果
  */
 const sniffRJ = async input => {
     const zip = await JSZip.loadAsync(input);
-    const manifest = await readJSON(zip, MANIFEST_FILE, true);
+    const isRJ3 = await isRJ3Zip(zip);
+    let manifest;
+    let targetTable;
+    if (isRJ3) {
+        manifest = await readJSON(zip, rj3ManifestFile(), true);
+        targetTable = await readJSON(zip, rj3TableFile('targets'), true);
+    } else {
+        manifest = await readJSON(zip, MANIFEST_FILE, true);
+        targetTable = await readJSON(zip, TARGETS_TABLE, true);
+    }
     const isRJ2 = Boolean(manifest && (
         manifest.format === RJ2_FORMAT_ID || manifest.magic === RJ2_MAGIC
     ));
-    const targetTable = await readJSON(zip, TARGETS_TABLE, true);
     const targetCount = (targetTable && typeof targetTable.count === 'number') ?
         targetTable.count :
         ((manifest && manifest.targetCount) ||
             ((manifest && manifest.files && manifest.files.targets) || []).length || 0);
-    return {zip, manifest, isRJ2, targetTable, targetCount};
+    return {zip, manifest, isRJ2, isRJ3, targetTable, targetCount};
 };
 
 /**
@@ -99,20 +117,27 @@ const sniffRJ = async input => {
  */
 const streamRJIntoVM = async (vm, ctx, options = {}) => {
     const {onProgress} = options;
-    const {zip, manifest, isRJ2, targetTable, targetCount} = ctx;
+    const {zip, manifest, isRJ2, isRJ3, targetTable, targetCount} = ctx;
     const report = (stage, payload) => {
         if (typeof onProgress === 'function') onProgress(Object.assign({stage}, payload));
     };
 
-    // 构建「长得像 JSZip」的资源视图：scratch-vm 按需从 assets/ 解压资源。
-    const zipView = createAssetZipView(buildAssetIndex(zip));
+    // 构建「长得像 JSZip」的资源视图：scratch-vm 按需解压资源。
+    // .rj/.rj2 资源在 assets/；.rj3 资源分散在各角色目录的 造型/声音/ 下。
+    const zipView = isRJ3 ?
+        createRJ3AssetZipView(buildRJ3AssetIndex(zip)) :
+        createAssetZipView(buildAssetIndex(zip));
+
+    // rj3 的目录映射（角色序号 → 角色目录），供空壳 / 积木分片定位
+    const rj3Dirs = isRJ3 && Array.isArray(manifest.directories) ? manifest.directories : null;
 
     // —— 阶段 1~3：体积很小的名称表，先读出来喂给角标 + 让编辑器尽早进入紧凑模式 ——
+    const tablePath = name => isRJ3 ? rj3TableFile(name) : `tables/${name}.json`;
     const [costumeTable, soundTable, variableTable, monitorTable] = await Promise.all([
-        readJSON(zip, COSTUMES_TABLE, true),
-        readJSON(zip, SOUNDS_TABLE, true),
-        readJSON(zip, VARIABLES_TABLE, true),
-        readJSON(zip, MONITORS_TABLE, true)
+        readJSON(zip, isRJ3 ? tablePath('costumes') : COSTUMES_TABLE, true),
+        readJSON(zip, isRJ3 ? tablePath('sounds') : SOUNDS_TABLE, true),
+        readJSON(zip, isRJ3 ? tablePath('variables') : VARIABLES_TABLE, true),
+        readJSON(zip, isRJ3 ? tablePath('monitors') : MONITORS_TABLE, true)
     ]);
     report(RJ_LOAD_STAGES.MANIFEST, {manifest});
     report(RJ_LOAD_STAGES.TARGETS, {
@@ -169,9 +194,18 @@ const streamRJIntoVM = async (vm, ctx, options = {}) => {
     // 角色卡片、造型 tab、声音 tab 立刻全部出现，可点选、可切换；脚本区暂空。
     const shellTargets = [];
     for (let i = 0; i < targetCount; i++) {
-        // eslint-disable-next-line no-await-in-loop
-        const fileValue = await readJSON(zip, targetFile(i), true) || {};
-        const shell = Object.assign({}, fileValue.target || {
+        let shellMeta;
+        if (isRJ3) {
+            // rj3：角色元数据在 targets.json 索引表条目的 .target 里
+            const items = (targetTable && targetTable.items) || [];
+            const entry = items.find(it => (it && it.index === i)) || items[i] || {};
+            shellMeta = entry.target || entry;
+        } else {
+            // eslint-disable-next-line no-await-in-loop
+            const fileValue = await readJSON(zip, targetFile(i), true) || {};
+            shellMeta = fileValue.target;
+        }
+        const shell = Object.assign({}, shellMeta || {
             isStage: i === 0,
             name: `target${i}`
         });
@@ -209,15 +243,21 @@ const streamRJIntoVM = async (vm, ctx, options = {}) => {
         let blocks = {};
         let comments = {};
         let prebuiltBlocks = null;
-        if (isRJ2) {
-            // .rj2：积木来自 XML 分片，主线程 DOMParser 还原。
+        if (isRJ3 || isRJ2) {
+            // .rj3 / .rj2：积木来自 XML 分片，主线程 DOMParser 还原。
+            // .rj2 在 blocks/<i>.xml；.rj3 在 <角色目录>/积木/blocks.xml。
             // eslint-disable-next-line no-await-in-loop
-            const xml = await readText(zip, blockXmlFile(i));
+            const xmlPath = isRJ3 ?
+                ((rj3Dirs && rj3Dirs[i] && rj3Dirs[i].dir ? rj3Dirs[i].dir : RJ3_INDEX_DIR) +
+                    `/${RJ3_BLOCKS_DIR}/${RJ3_BLOCK_XML}`) :
+                blockXmlFile(i);
+            // eslint-disable-next-line no-await-in-loop
+            const xml = await readText(zip, xmlPath);
             try {
                 blocks = xml ? xmlToSb3Blocks(xml) : {};
             } catch (e) {
                 // eslint-disable-next-line no-console
-                console.error(`[rj2] 角色 ${i} 的积木 XML 还原失败：`, e);
+                console.error(`[${isRJ3 ? 'rj3' : 'rj2'}] 角色 ${i} 的积木 XML 还原失败：`, e);
             }
         } else {
             // .rj：积木 JSON 分片 + 可选的二次加载加速缓存。
@@ -389,11 +429,17 @@ const assembleFallbackIntoVM = async (vm, ctx, options = {}) => {
     const onProgress = typeof options.onProgress === 'function' ? options.onProgress : () => {};
     const concurrency = options.concurrency || computeConcurrency();
     const isRJ2 = ctx.isRJ2;
+    const isRJ3 = ctx.isRJ3;
 
     // 1) 装配 projectJSON + zipView。
     let projectJSON;
     let zipView;
-    if (isRJ2) {
+    if (isRJ3) {
+        onProgress({stage: RJ_LOAD_STAGES.BLOCKS, detail: 'RJ3-XML'});
+        const rj3 = await loadRJ3Project(options._input, {concurrency, onProgress});
+        projectJSON = rj3.projectJSON;
+        zipView = rj3.zipView;
+    } else if (isRJ2) {
         onProgress({stage: RJ_LOAD_STAGES.BLOCKS, detail: 'XML'});
         const rj2 = await loadRJ2Project(options._input, {concurrency, onProgress});
         projectJSON = rj2.projectJSON;
@@ -432,7 +478,14 @@ const assembleFallbackIntoVM = async (vm, ctx, options = {}) => {
         console.warn('[rj] 渐进式安装失败，回退到标准加载流程：', error);
         vm.installTargets = originalInstall;
         clearCurrentRJ();
-        if (isRJ2) {
+        if (isRJ3) {
+            // rj3 没有独立的 loadRJ3IntoVM，直接用已装配好的 projectJSON + zipView
+            // 走标准反序列化（此时 installTargets 已还原为原生实现）。
+            await vm.deserializeProject(projectJSON, zipView);
+            if (vm.runtime && typeof vm.runtime.handleProjectLoaded === 'function') {
+                vm.runtime.handleProjectLoaded();
+            }
+        } else if (isRJ2) {
             await loadRJ2IntoVM(vm, options._input, options);
         } else {
             await loadRJIntoVM(vm, options._input, options);
