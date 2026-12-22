@@ -119,4 +119,5 @@ export default {
   "bilup-sample": () => import(/* webpackChunkName: "addon-entry-bilup-sample" */ "../addons/bilup-sample/_runtime_entry.js"),
   "merge-operators": () => import(/* webpackChunkName: "addon-entry-merge-operators" */ "../addons/merge-operators/_runtime_entry.js"),
   "rwck-community": () => import(/* webpackChunkName: "addon-entry-rwck-community" */ "../addons/rwck-community/_runtime_entry.js"),
+  "02agent": () => import(/* webpackChunkName: "addon-default-entry" */ "../addons/02agent/_runtime_entry.js"),
 };

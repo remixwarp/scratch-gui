@@ -45,6 +45,28 @@ import '../../lib/normalize.css';
 // 编辑器名称
 const EDITOR_NAME = 'RemixWarp';
 
+// 编辑器模式选项：02 模式打开 02Agent 窗口，remix 模式暴露 LLM 终端桥接
+const EDITOR_MODES = [
+    {id: 'default', name: '默认模式'},
+    {id: '02', name: '02模式'},
+    {id: 'remix', name: 'remix模式'}
+];
+const getEditorMode = () => {
+    try {
+        return localStorage.getItem('rw:editorMode') || 'default';
+    } catch (e) {
+        return 'default';
+    }
+};
+const setEditorMode = mode => {
+    try {
+        localStorage.setItem('rw:editorMode', mode);
+    } catch (e) {
+        // ignore storage errors
+    }
+    window.dispatchEvent(new CustomEvent('rw-editor-mode-change', {detail: mode}));
+};
+
 /* eslint-disable no-alert */
 /* eslint-disable no-console */
 /* eslint-disable react/no-multi-comp */
@@ -202,6 +224,8 @@ class MultiLevelDropdown extends React.Component {
 
     render () {
         const {open, selectedEditor, selectedCategory, expandedEditor} = this.state;
+        const currentMode = getEditorMode();
+        const currentModeName = (EDITOR_MODES.find(m => m.id === currentMode) || EDITOR_MODES[0]).name;
         const editors = [
             {id: 'remixwarp', name: settingsTranslations['settings.editors.remixWarp'] || 'RemixWarp'},
             {id: '02engine', name: settingsTranslations['settings.editors.zeroTwoEngine'] || '02Engine'},
@@ -226,12 +250,32 @@ class MultiLevelDropdown extends React.Component {
         return (
             <div className={styles.dropdownContainer} onClick={this.handleContainerClick}>
                 <div className={styles.dropdownHeader} onClick={this.handleToggleDropdown}>
-                    <span className={styles.dropdownTitle}>{EDITOR_NAME}</span>
+                    <span className={styles.dropdownTitle}>{EDITOR_NAME}{currentMode !== 'default' ? ' · ' + currentModeName : ''}</span>
                     <span className={styles.dropdownArrow}>{open ? '▼' : '▶'}</span>
                 </div>
                 {open && (
                     <div className={styles.dropdownMenu}>
                         <div className={styles.dropdownLevel}>
+                            <div className={styles.dropdownGroup}>
+                                <div className={styles.dropdownTitle}>模式</div>
+                                {EDITOR_MODES.map(mode => (
+                                    <button
+                                        key={mode.id}
+                                        type='button'
+                                        className={classNames(
+                                            styles.multiItem,
+                                            {[styles.multiItemSelected]: currentMode === mode.id}
+                                        )}
+                                        onClick={e => {
+                                            e.stopPropagation();
+                                            setEditorMode(mode.id);
+                                            this.setState({editorMode: mode.id});
+                                        }}
+                                    >
+                                        <span className={styles.multiLabel}>{mode.name}</span>
+                                    </button>
+                                ))}
+                            </div>
                             {editors.map(editor => {
                                 const isSel  = selectedEditor   === editor.id;
                                 const isOpen = expandedEditor  === editor.id;
@@ -1249,13 +1293,13 @@ class AddonList extends React.Component {
             bilup: ['autosave', 'no-category-text', 'green-flag-order', 'remove-extension-button', 'tab-styles', 'sprite-folders', 'project-size-display', 'resize-selected-item', 'bilup-sample', 'merge-operators'],
             
             // RW与BL对比多出的存入RW
-            remixwarp: ['calculator', 'daily-quote', 'stage-camera', 'window-theme', 'cat-blocks-extended', 'cn-code', 'keymap-cheatsheet', 'mini-map', 'project-health-dashboard', 'lint-system', 'script-tabs', 'rwck-community'],
+            remixwarp: ['calculator', 'daily-quote', 'stage-camera', 'window-theme', 'cat-blocks-extended', 'cn-code', 'keymap-cheatsheet', 'mini-map', 'project-health-dashboard', 'lint-system', 'script-tabs', 'rwck-community', '02agent'],
             
             // AE与TW对比多出的存入AE
             astraeditor: ['Terminal', 'astras-copilot', 'my-blocks-plus', 'hide-menubar', 'simple-project-analyzer', 'todo-list', 'block-pins', 'tw-comment-markdown-editor', 'bookmark', 'background'],
             
             // 02与TW对比多出的存入02
-            '02engine': ['coder-style']
+            '02engine': ['coder-style', '02agent']
         };
         
         // 收集所有选中编辑器的插件ID
@@ -1473,6 +1517,7 @@ class AddonSettingsComponent extends React.Component {
             extended: false,
             selectedTags: new Set(),
             customPlugins: [],
+            editorMode: getEditorMode(),
             selectedEditors: ['remixwarp', '02engine', 'astraeditor', 'turbowarp', 'bilup'], // 默认选择全部编辑器
             editorCategories: {
                 remixwarp: 'all',
@@ -1938,6 +1983,36 @@ class AddonSettingsComponent extends React.Component {
                             </div>
                             
                             <h3>编辑器</h3>
+                            <div className={styles['custom-plugins-section']}>
+                                <div className={styles['custom-plugins-header']}>
+                                    <span className={styles['custom-plugins-title']}>模式</span>
+                                </div>
+                                <div className={styles.editorButtons}>
+                                    {EDITOR_MODES.map(mode => (
+                                        <div key={mode.id} className={classNames(styles.editorButtonContainer, {
+                                            [styles.alignLeft]: this.state.align === 'left',
+                                            [styles.alignRight]: this.state.align === 'right'
+                                        })}>
+                                            <div className={classNames(styles.editorButtonWrapper, {
+                                                [styles.alignLeft]: this.state.align === 'left',
+                                                [styles.alignRight]: this.state.align === 'right'
+                                            })}>
+                                                <button
+                                                    className={classNames(styles.editorButton, {
+                                                        [styles.editorButtonActive]: this.state.editorMode === mode.id
+                                                    })}
+                                                    onClick={() => {
+                                                        setEditorMode(mode.id);
+                                                        this.setState({editorMode: mode.id});
+                                                    }}
+                                                >
+                                                    {mode.name}
+                                                </button>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
                             <div className={classNames(styles.editorButtons, {
                                 [styles.alignLeft]: this.state.align === 'left',
                                 [styles.alignRight]: this.state.align === 'right'

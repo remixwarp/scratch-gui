@@ -1,6 +1,25 @@
 import WindowManager from '../../window-system/window-manager.js';
 
 import {makeT} from '../../../lib/mw/mw-l10n.js';
+import {createRWEngine} from '../../../lib/mw/rw-worktree.js';
+
+// 与编辑器主终端、Remix 模式 LLM 共享同一个 rw 命令引擎
+const ensureRWEngine = () => {
+    if (window.RW_TERMINAL_ENGINE) return window.RW_TERMINAL_ENGINE;
+    const engine = createRWEngine({
+        getVm: () => {
+            try {
+                const store = window.ReduxStore;
+                return store && store.getState().scratchGui.vm;
+            } catch (e) {
+                return null;
+            }
+        }
+    });
+    window.RW_TERMINAL_ENGINE = engine;
+    window.RW_TERMINAL_API = engine.llmApi;
+    return engine;
+};
 
 export default async function ({ addon, msg, console }) {
     const T = makeT({
@@ -134,12 +153,22 @@ export default async function ({ addon, msg, console }) {
     terminalInstance = term;
 
     // 欢迎消息
-    term.writeln('\x1b[1;34m=== Scratch Terminal ===\x1b[0m');
-    term.writeln('\x1b[32mTerminal ready.\x1b[0m');
-    term.writeln('Type commands and press Enter to execute.');
+    term.writeln('\x1b[1;34m=== RemixWarp Terminal (rw v2) ===\x1b[0m');
+    term.writeln('\x1b[32mTerminal ready. Type "rw help" for commands.\x1b[0m');
     term.writeln('');
 
-    // 监听终端输入
+    const engine = ensureRWEngine();
+    const colorOf = cls => {
+      switch (cls) {
+      case 'error': return '\x1b[31m';
+      case 'ok': return '\x1b[32m';
+      case 'cmd': return '\x1b[34m';
+      case 'warn': return '\x1b[33m';
+      default: return '';
+      }
+    };
+
+    // 监听终端输入：全部命令交给 rw 命令引擎执行
     let currentLine = '';
     term.write('\x1b[32m$\x1b[0m ');
 
@@ -148,30 +177,19 @@ export default async function ({ addon, msg, console }) {
         case '\r': // Enter
           term.writeln('');
           if (currentLine.trim()) {
-            const args = currentLine.trim().split(/\s+/);
-            const cmd = args[0].toLowerCase();
-
-            switch (cmd) {
-              case 'clear':
-              case 'cls':
+            try {
+              const result = engine.exec(currentLine.trim());
+              if (result && result.clear) {
                 term.clear();
-                break;
-              case 'help':
-                term.writeln('Available commands:');
-                term.writeln('  clear, cls - Clear the terminal');
-                term.writeln('  help       - Show this help message');
-                term.writeln('  echo       - Echo the input text');
-                term.writeln('  date       - Show current date and time');
-                break;
-              case 'echo':
-                term.writeln(args.slice(1).join(' '));
-                break;
-              case 'date':
-                term.writeln(new Date().toString());
-                break;
-              default:
-                term.writeln(`\x1b[31mCommand not found: ${cmd}\x1b[0m`);
-                term.writeln("Type 'help' for available commands.");
+              } else if (result && Array.isArray(result.lines)) {
+                result.lines.forEach(l => {
+                  const text = typeof l === 'string' ? l : l.text;
+                  const cls = typeof l === 'string' ? 'info' : l.cls;
+                  term.writeln(colorOf(cls) + String(text) + '\x1b[0m');
+                });
+              }
+            } catch (e) {
+              term.writeln('\x1b[31m' + String(e) + '\x1b[0m');
             }
           }
           currentLine = '';

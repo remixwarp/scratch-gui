@@ -111,7 +111,8 @@ const addons = [
     'merge-operators',
     'resize-selected-item',
     'bilup-sample',
-    'rwck-community'
+    'rwck-community',
+    '02agent'
 ];
 
 const newAddons = [

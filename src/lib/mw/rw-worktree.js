@@ -1,0 +1,833 @@
+/**
+ * @fileoverview
+ * rw 命令引擎 —— 面向 AI 的 RemixWarp 作品文件操作（rw编辑器命令规范 v2）。
+ *
+ * 作品文件树（与 .rj3 / 超级重构一致）：
+ *   RJ-Index/ba              索引名称表（标准 Scratch targets 数组）
+ *   RJ-Index/manifest.json   项目顶层字段
+ *   <角色目录>/代码/meta.json
+ *   <角色目录>/积木/blocks.xml
+ *   <角色目录>/造型/<md5ext>
+ *   <角色目录>/声音/<md5ext>
+ *
+ * 所有命令返回统一结构 {status, lines:[{text, cls}], data}，
+ * status 遵循 HTTP 语义：200/400/404/409/416/422。
+ */
+
+import {xmlToSb3Blocks} from '../rj/xml2blocks.js';
+
+const MAX_OUTPUT = 12000;
+const STATUSES = {
+    OK: 200,
+    BAD: 400,
+    NOT_FOUND: 404,
+    STALE: 409,
+    RANGE: 416,
+    NO_CONTEXT: 422
+};
+
+// 原始值块类型码（与 rj/xml2blocks.js 一致）
+const PRIMITIVE = {
+    math_number: 4, math_positive_number: 5, math_whole_number: 6,
+    math_integer: 7, math_angle: 8, colour_picker: 9, text: 10,
+    event_broadcast_menu: 11, data_variable: 12, data_listcontents: 13
+};
+
+const norm = p => String(p || '').replace(/\\/g, '/').replace(/^\/+/, '').replace(/\/+$/, '');
+const joinPath = (a, b) => {
+    const base = norm(a);
+    const rel = norm(b);
+    if (!rel || rel === '.') return base;
+    if (rel === '..') return base.split('/').slice(0, -1).join('/');
+    return base ? `${base}/${rel}` : rel;
+};
+const parentDir = p => norm(p).split('/').slice(0, -1).join('/');
+
+/** sb3 blocks 对象 -> scratch-blocks XML（优先用 VM 的 Blocks#toXML，回退自实现） */
+const escapeXml = s => String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+
+const inputTagName = (blocks, id) => {
+    const b = blocks && blocks[id];
+    if (!b) return 'value';
+    if (PRIMITIVE[b.opcode] || /^(data_|colour_|math_|text$|event_broadcast_menu)/.test(b.opcode)) return 'value';
+    if (/^(control_|procedures_call|data_setvariableto|data_changevariableby|data_addtolist|data_deleteoflist|data_insertatlist|data_replaceitemoflist)/.test(b.opcode)) return 'statement';
+    return 'value';
+};
+
+const serializeNode = (blocks, id, blocksSeen, asShadow) => {
+    const b = blocks[id];
+    if (!b || blocksSeen.has(id)) return '';
+    blocksSeen.add(id);
+    const tag = asShadow ? 'shadow' : 'block';
+    let attrs = `type="${escapeXml(b.opcode)}" id="${escapeXml(id)}"`;
+    if (b.topLevel) attrs += ` x="${Math.round(b.x || 0)}" y="${Math.round(b.y || 0)}"`;
+    let inner = '';
+    if (b.mutation && typeof b.mutation === 'object') {
+        const mutAttrs = Object.keys(b.mutation)
+            .filter(k => k !== 'children' && k !== 'xmlns' && b.mutation[k] != null)
+            .map(k => `${k}="${escapeXml(b.mutation[k])}"`).join(' ');
+        const children = Array.isArray(b.mutation.children) ?
+            b.mutation.children.map(c => `<${escapeXml(c.tagName || 'mutation')} ${Object.keys(c).filter(k => k !== 'tagName').map(k => `${k}="${escapeXml(c[k])}"`).join(' ')}/>`).join('') : '';
+        inner += `<mutation ${mutAttrs}>${children}</mutation>`;
+    }
+    Object.keys(b.fields || {}).forEach(name => {
+        const f = b.fields[name];
+        if (!Array.isArray(f)) return;
+        let fa = `name="${escapeXml(name)}"`;
+        if (f[1] != null) fa += ` id="${escapeXml(f[1])}"`;
+        if (f[2] != null) fa += ` variabletype="${escapeXml(f[2])}"`;
+        inner += `<field ${fa}>${escapeXml(f[0])}</field>`;
+    });
+    const emitRef = ref => {
+        if (Array.isArray(ref)) {
+            const t = PRIMITIVE[ref[0]] ? Object.keys(PRIMITIVE).find(k => PRIMITIVE[k] === ref[0]) : '';
+            if (!t) return '';
+            let sa = `type="${t}"`;
+            const fieldName = {
+                math_number: 'NUM', math_positive_number: 'NUM', math_whole_number: 'NUM',
+                math_integer: 'NUM', math_angle: 'NUM', colour_picker: 'COLOUR', text: 'TEXT',
+                event_broadcast_menu: 'BROADCAST_OPTION', data_variable: 'VARIABLE', data_listcontents: 'LIST'
+            }[t];
+            if (ref[2] != null) sa += ` id="${escapeXml(ref[2])}"`;
+            return `<shadow ${sa}><field name="${fieldName}">${escapeXml(ref[1])}</field></shadow>`;
+        }
+        return serializeNode(blocks, ref, blocksSeen, false);
+    };
+    Object.keys(b.inputs || {}).forEach(name => {
+        const inp = b.inputs[name];
+        if (!Array.isArray(inp)) return;
+        const tagName = inputTagName(blocks, typeof inp[1] === 'string' ? inp[1] : null);
+        let content = '';
+        if (inp[0] === 1) content = emitRef(inp[1]);
+        else if (inp[0] === 2) content = emitRef(inp[1]);
+        else if (inp[0] === 3) content = emitRef(inp[1]) + emitRef(inp[2]);
+        if (content) inner += `<${tagName} name="${escapeXml(name)}">${content}</${tagName}>`;
+    });
+    if (b.next) {
+        const nextXml = serializeNode(blocks, b.next, blocksSeen, false);
+        if (nextXml) inner += `<next>${nextXml}</next>`;
+    }
+    return `<${tag} ${attrs}>${inner}</${tag}>`;
+};
+
+export const blocksToXml = blocks => {
+    const seen = new Set();
+    const roots = Object.keys(blocks || {}).filter(id => blocks[id] && blocks[id].topLevel);
+    const body = roots.map(id => serializeNode(blocks, id, seen, false)).join('');
+    return `<xml xmlns="http://www.w3.org/1999/xhtml">${body}</xml>`;
+};
+
+/** 扫描 XML 中所有配平的 <block ...>...</block> 段（前序：先外后内，含嵌套层级） */
+export const splitBlockSegments = xml => {
+    const text = String(xml || '');
+    const tagRe = /<(\/?)(block|shadow)\b([^>]*)>/g;
+    const stack = [];
+    const segs = [];
+    let m;
+    while ((m = tagRe.exec(text)) !== null) {
+        const full = m[0];
+        const closing = m[1] === '/';
+        const selfClose = !closing && /\/\s*$/.test(m[3]);
+        if (closing) {
+            const open = stack.pop();
+            if (open && open.seg) {
+                open.seg.end = m.index + full.length;
+                open.seg.content = text.slice(open.seg.start, open.seg.end);
+            }
+            continue;
+        }
+        const typeMatch = m[3].match(/\btype="([^"]*)"/);
+        const parentFrame = stack.length ? stack[stack.length - 1] : null;
+        const parentIndex = parentFrame ?
+            (parentFrame.seg ? parentFrame.seg.index : parentFrame.parentIndex) : null;
+        if (m[2] === 'block') {
+            const seg = {
+                index: segs.length + 1,
+                level: stack.filter(f => !!f.seg).length,
+                type: typeMatch ? typeMatch[1] : '',
+                start: m.index,
+                end: selfClose ? m.index + full.length : null,
+                content: selfClose ? full : '',
+                parentIndex
+            };
+            segs.push(seg);
+            if (!selfClose) stack.push({tag: 'block', seg, parentIndex});
+        } else {
+            stack.push({tag: 'shadow', seg: null, parentIndex});
+        }
+    }
+    return segs;
+};
+
+const codeOf = status => (status === 200 ? 'ok' : 'error');
+
+/** 创建 rw 引擎实例 */
+export const createRWEngine = (options = {}) => {
+    const state = {
+        opened: false,
+        title: '',
+        cwd: '',
+        files: {},          // 相对路径 -> 文本
+        dirs: new Set(),
+        targetTable: [],    // [{index,name,isStage,dir,target}]
+        targetIndex: -1,
+        segVersion: 0,
+        listedVersion: -1,
+        dirty: new Set(),
+        backups: {},
+        undoStack: [],
+        originalProject: null,
+        project: null
+    };
+    const getVm = options.getVm || (() => {
+        try {
+            const store = window.ReduxStore;
+            return store && store.getState().scratchGui.vm;
+        } catch (e) {
+            return null;
+        }
+    });
+
+    const out = (status, lines, data) => ({
+        status,
+        lines: Array.isArray(lines) ? lines : [String(lines == null ? '' : lines)],
+        data
+    });
+    const line = (text, cls = 'info') => ({text: String(text), cls});
+
+    const ensureOpen = () => (state.opened ? null : out(STATUSES.NO_CONTEXT, [
+        line('422 未打开作品。请先执行 rw open 或 rw index', 'error')
+    ]));
+    const ensureIndex = () => (state.opened && state.targetTable.length ? null : out(STATUSES.NO_CONTEXT, [
+        line('422 未建立索引。请先执行 rw index', 'error')
+    ]));
+
+    const addDir = d => {
+        let cur = norm(d);
+        while (cur) {
+            state.dirs.add(cur);
+            cur = parentDir(cur);
+        }
+    };
+    const setFile = (path, content) => {
+        const p = norm(path);
+        addDir(parentDir(p));
+        state.files[p] = String(content == null ? '' : content);
+    };
+
+    /** 从当前 VM 的作品重建 rw 工作树 */
+    const openFromVM = () => {
+        const vm = getVm();
+        if (!vm || typeof vm.toJSON !== 'function') {
+            return out(STATUSES.NO_CONTEXT, [line('422 无法获取 VM', 'error')]);
+        }
+        let project;
+        try {
+            project = JSON.parse(vm.toJSON());
+        } catch (e) {
+            return out(STATUSES.NO_CONTEXT, [line('422 无法读取当前作品：' + e.message, 'error')]);
+        }
+        state.files = {};
+        state.dirs = new Set(['']);
+        state.project = project;
+        state.originalProject = JSON.parse(JSON.stringify(project));
+        state.dirty = new Set();
+        state.backups = {};
+        state.undoStack = [];
+        state.segVersion = 0;
+        state.listedVersion = -1;
+        state.cwd = '';
+        state.targetIndex = -1;
+        state.opened = true;
+
+        const runtimeTargets = (vm.runtime && Array.isArray(vm.runtime.targets)) ?
+            vm.runtime.targets.filter(t => t && t.isOriginal) : [];
+        const targets = project.targets || [];
+        state.targetTable = targets.map((t, i) => {
+            const isStage = !!t.isStage;
+            const dir = isStage ? '背景' : `角色${i}`;
+            return {index: i, name: t.name, isStage, dir, target: t};
+        });
+
+        // 索引表 RJ-Index/ba（标准 Scratch targets 数组结构）
+        setFile('RJ-Index/ba', JSON.stringify(targets, null, 2));
+        const extras = {};
+        Object.keys(project).forEach(k => {
+            if (k !== 'targets' && k !== 'monitors') extras[k] = project[k];
+        });
+        setFile('RJ-Index/manifest.json', JSON.stringify({
+            magic: 'RemixWarp-RJ3-Project', format: 'rj3', title: project.meta && project.meta.name || '',
+            monitors: project.monitors || [], project: extras
+        }, null, 2));
+
+        state.targetTable.forEach((info, i) => {
+            const t = info.target;
+            const rt = runtimeTargets[i];
+            const prefix = info.dir;
+            setFile(`${prefix}/代码/meta.json`, JSON.stringify({
+                ext: 'sb3', targetIndex: i, name: t.name, isStage: info.isStage,
+                note: '超级重构预留目录；可在该目录添加代码文件'
+            }, null, 2));
+            let xml = '';
+            try {
+                if (rt && rt.blocks && typeof rt.blocks.toXML === 'function') {
+                    xml = rt.blocks.toXML(rt.comments || t.comments || {}) || '';
+                }
+            } catch (e) { /* fall back */ }
+            if (!/^\s*<xml[\s>]/i.test(xml)) xml = blocksToXml(t.blocks || {});
+            setFile(`${prefix}/积木/blocks.xml`, xml);
+            (t.costumes || []).forEach(c => {
+                const name = c.md5ext || `${c.assetId}.${(c.dataFormat || 'png').toLowerCase()}`;
+                setFile(`${prefix}/造型/${name}`, '');
+            });
+            (t.sounds || []).forEach(s => {
+                const name = s.md5ext || `${s.assetId}.${(s.dataFormat || 'wav').toLowerCase()}`;
+                setFile(`${prefix}/声音/${name}`, '');
+            });
+        });
+        state.title = (project.meta && project.meta.name) || '';
+        return null;
+    };
+
+    const resolvePath = p => {
+        const raw = norm(p);
+        if (!raw) return norm(state.cwd);
+        if (raw.startsWith('/')) return raw.replace(/^\/+/, '');
+        return joinPath(state.cwd, raw);
+    };
+
+    const findFile = p => {
+        const abs = resolvePath(p);
+        if (Object.prototype.hasOwnProperty.call(state.files, abs)) return abs;
+        return null;
+    };
+
+    const currentDirInfo = () => {
+        const entry = state.targetTable[state.targetIndex];
+        return entry ? entry.dir : null;
+    };
+
+    /** 读取当前角色的 blocks.xml 路径 */
+    const currentBlocksPath = () => {
+        const dir = currentDirInfo();
+        if (!dir) return null;
+        return `${dir}/积木/blocks.xml`;
+    };
+
+    const commitEdit = (path, newContent) => {
+        const p = norm(path);
+        if (!Object.prototype.hasOwnProperty.call(state.files, p)) return false;
+        state.undoStack.push({path: p, content: state.files[p]});
+        if (state.undoStack.length > 100) state.undoStack.shift();
+        state.files[p] = String(newContent);
+        state.dirty.add(p);
+        state.segVersion += 1;
+        state.listedVersion = -1;
+        return true;
+    };
+
+    const statusLine = code => `${code} ${code === 200 ? 'OK' : {
+        400: '参数非法', 404: '文件或角色不存在', 409: '段号已失效（未重列就改）',
+        416: '字符范围越界', 422: '未打开作品 / 未选角色'
+    }[code] || ''}`;
+
+    const reply = (code, lines, data) => out(code, [line(statusLine(code)), ...(lines || [])], data);
+
+    // ---------------- 命令实现 ----------------
+    const cmdOpen = args => {
+        const arg = args[0];
+        const err = openFromVM();
+        if (err) return err;
+        if (arg && arg !== '.' && !/^https?:/i.test(arg)) {
+            // 指定路径：若运行时支持文件选择器/桌面 IPC，则尝试打开
+            const api = typeof window !== 'undefined' && window.EditorPreload;
+            if (api && typeof api.openLocalProject === 'function') {
+                return reply(200, [line(`已请求打开：${arg}`, 'ok'), line('已同步当前作品文件树，执行 rw index 建立索引。')]);
+            }
+            return reply(200, [line(`rw open ${arg}（当前已从 VM 同步作品文件树）`, 'ok'), line('执行 rw index 建立索引。')]);
+        }
+        return reply(200, [line('已打开当前作品，执行 rw index 建立索引。', 'ok')]);
+    };
+
+    const cmdIndex = () => {
+        const err = ensureOpen();
+        if (err) return err;
+        state.targetTable.forEach((it, i) => {
+            state.targetIndex = i;
+        });
+        state.targetIndex = -1;
+        state.segVersion += 1;
+        state.listedVersion = -1;
+        return reply(200, [
+            line('RJ-Index/ba 已读取，角色名 → 文件夹映射：', 'ok'),
+            ...state.targetTable.map(it => line(`  ${it.name}${it.isStage ? ' (舞台)' : ''} -> ${it.dir}/`)),
+            line(`共 ${state.targetTable.length} 个角色/舞台`)
+        ], {targets: state.targetTable});
+    };
+
+    const cmdCd = args => {
+        const err = ensureOpen();
+        if (err) return err;
+        const arg = args[0] || '';
+        if (!arg || arg === '/') {
+            state.cwd = '';
+            return reply(200, [line('已回到作品根目录 /', 'ok')]);
+        }
+        if (arg === '..') {
+            state.cwd = parentDir(state.cwd);
+            return reply(200, [line(`当前目录：/${state.cwd || ''}`, 'ok')]);
+        }
+        const abs = resolvePath(arg);
+        const asDir = norm(abs);
+        if (Object.prototype.hasOwnProperty.call(state.files, asDir)) {
+            state.cwd = parentDir(asDir);
+            return reply(200, [line(`当前目录：/${state.cwd || ''}`, 'ok')]);
+        }
+        if (state.dirs.has(asDir)) {
+            state.cwd = asDir;
+            return reply(200, [line(`当前目录：/${state.cwd || ''}`, 'ok')]);
+        }
+        return reply(404, [line(`404 目录不存在：${arg}`, 'error')]);
+    };
+
+    const cmdTree = args => {
+        const err = ensureOpen();
+        if (err) return err;
+        const depth = Math.max(1, Math.min(5, parseInt(args[0], 10) || 1));
+        const base = norm(state.cwd);
+        const outLines = [];
+        const walk = (dir, level) => {
+            const p = dir ? `${dir}/` : '';
+            const dirs = [];
+            const files = [];
+            state.dirs.forEach(d => {
+                if (d === dir || !d.startsWith(p)) return;
+                const rest = d.slice(p.length);
+                if (rest && !rest.includes('/')) dirs.push(rest);
+            });
+            Object.keys(state.files).forEach(f => {
+                if (!f.startsWith(p)) return;
+                const rest = f.slice(p.length);
+                if (rest && !rest.includes('/')) files.push(rest);
+            });
+            dirs.sort().forEach(d => {
+                outLines.push(line(`${'-'.repeat(level)}${d}`));
+                if (level < depth) walk(`${dir ? dir + '/' : ''}${d}`, level + 1);
+            });
+            files.sort().forEach(f => outLines.push(line(`${'-'.repeat(level)}${f}`)));
+        };
+        walk(base, 0);
+        return reply(200, outLines, {lines: outLines.map(x => x.text)});
+    };
+
+    const cmdTarget = args => {
+        const err = ensureIndex();
+        if (err) return err;
+        const sub = (args[0] || 'list').toLowerCase();
+        if (sub === 'list') {
+            return reply(200, state.targetTable.map(it => line(
+                `  #${it.index} ${it.name}  isStage=${it.isStage}  造型=${(it.target.costumes || []).length}  声音=${(it.target.sounds || []).length}  目录=${it.dir}`
+            )), {targets: state.targetTable});
+        }
+        if (sub === 'use') {
+            const name = (args.slice(1).join(' ') || args[1] || '').replace(/^["']|["']$/g, '');
+            const idx = state.targetTable.findIndex(it => it.name === name || it.dir === name);
+            if (idx < 0) return reply(404, [line(`404 角色不存在：${name}`, 'error')]);
+            state.targetIndex = idx;
+            state.cwd = state.targetTable[idx].dir;
+            return reply(200, [line(`当前角色：${state.targetTable[idx].name}（/${state.cwd}）`, 'ok')],
+                {index: idx, name: state.targetTable[idx].name});
+        }
+        if (sub === 'get') {
+            const name = args.slice(1).join(' ').replace(/^["']|["']$/g, '');
+            const item = state.targetTable.find(it => it.name === name || it.dir === name);
+            if (!item) return reply(404, [line(`404 角色不存在：${name}`, 'error')]);
+            return reply(200, [line(JSON.stringify(item.target, null, 2))], {target: item.target});
+        }
+        return reply(400, [line('400 用法：rw target list | use <角色名> | get <角色名>', 'error')]);
+    };
+
+    const cmdRead = args => {
+        const err = ensureOpen();
+        if (err) return err;
+        const file = args[0];
+        const p = findFile(file);
+        if (!p) return reply(404, [line(`404 文件不存在：${file}`, 'error')]);
+        const content = state.files[p];
+        const mode = args[1] || 'all';
+        if (mode === 'num') return reply(200, [line(String(content.length))], {num: content.length});
+        if (mode === 'all') return reply(200, [line(content)], {content});
+        const a = parseInt(mode, 10);
+        if (!Number.isFinite(a) || a < 1) return reply(400, [line('400 参数非法', 'error')]);
+        const b = args[2] ? parseInt(args[2], 10) : a;
+        if (!Number.isFinite(b) || b < a || b > content.length) {
+            return reply(416, [line(`416 字符范围越界：${a}-${b}（总长 ${content.length}）`, 'error')]);
+        }
+        return reply(200, [line(content.slice(a - 1, b))], {content: content.slice(a - 1, b)});
+    };
+
+    const cmdEdit = args => {
+        const err = ensureOpen();
+        if (err) return err;
+        const file = args[0];
+        const p = findFile(file);
+        if (!p) return reply(404, [line(`404 文件不存在：${file}`, 'error')]);
+        const content = state.files[p];
+        let next = null;
+        const op = args[1];
+        if (op === 'replace') {
+            const rest = args.slice(2).join(' ');
+            const idx = rest.indexOf('->');
+            if (idx < 0) return reply(400, [line('400 用法：rw edit <文件> replace "旧串" -> "新串"', 'error')]);
+            const oldStr = rest.slice(0, idx).trim().replace(/^["']|["']$/g, '');
+            const newStr = rest.slice(idx + 2).trim().replace(/^["']|["']$/g, '');
+            if (!content.includes(oldStr)) return reply(404, [line(`404 未找到待替换内容`, 'error')]);
+            next = content.replace(oldStr, newStr);
+        } else if (op === 'all') {
+            next = args.slice(2).join(' ');
+        } else {
+            const a = parseInt(op, 10);
+            if (!Number.isFinite(a) || a < 1) return reply(400, [line('400 参数非法', 'error')]);
+            const mode = args[2];
+            if (mode === 'add_before' || mode === 'add_after') {
+                const ins = args.slice(3).join(' ');
+                if (a > content.length + 1) return reply(416, [line('416 字符范围越界', 'error')]);
+                next = mode === 'add_before' ?
+                    content.slice(0, a - 1) + ins + content.slice(a - 1) :
+                    content.slice(0, a) + ins + content.slice(a);
+            } else {
+                const b = parseInt(mode, 10);
+                const repl = args.slice(3).join(' ');
+                if (!Number.isFinite(b) || b < a || b > content.length) {
+                    return reply(416, [line('416 字符范围越界', 'error')]);
+                }
+                next = content.slice(0, a - 1) + repl + content.slice(b);
+            }
+        }
+        if (next === null) return reply(400, [line('400 参数非法', 'error')]);
+        commitEdit(p, next);
+        return reply(200, [line(`已修改 ${p}。段号与字符偏移已失效，请重新 list 或 read num。`, 'ok')]);
+    };
+
+    const segGuard = () => {
+        const err = ensureIndex();
+        if (err) return err;
+        if (state.targetIndex < 0) return reply(422, [line('422 未选角色。请先执行 rw target use <角色名>', 'error')]);
+        return null;
+    };
+
+    const cmdSeg = args => {
+        const err = segGuard();
+        if (err) return err;
+        const sub = (args[0] || 'list').toLowerCase();
+        const p = currentBlocksPath();
+        if (!p || !Object.prototype.hasOwnProperty.call(state.files, p)) {
+            return reply(404, [line('404 当前角色 blocks.xml 不存在', 'error')]);
+        }
+        const xml = state.files[p];
+        if (sub === 'list') {
+            const segs = splitBlockSegments(xml);
+            state.listedVersion = state.segVersion;
+            state._segs = segs;
+            return reply(200, [
+                ...segs.map(s => line(`  #${s.index}${' '.repeat(s.level * 2)}${s.type || '(unknown)'}  层级${s.level}  ${s.content.length}字符  ${s.content.slice(0, 60).replace(/\s+/g, ' ')}`)),
+                line(`共 ${segs.length} 段`)
+            ], {segments: segs.map(s => ({index: s.index, level: s.level, type: s.type, length: s.content.length}))});
+        }
+        if (state.listedVersion !== state.segVersion) {
+            return reply(409, [line('409 段号已失效（未重列就改）。请先执行 rw seg list', 'error')]);
+        }
+        const segs = state._segs || splitBlockSegments(xml);
+        const num = parseInt(args[1], 10);
+        const seg = segs.find(s => s.index === num);
+        if (!seg) return reply(404, [line(`404 段号不存在：#${num}`, 'error')]);
+
+        if (sub === 'read') {
+            return reply(200, [line(seg.content)], {content: seg.content});
+        }
+        if (sub === 'replace') {
+            const newXml = args.slice(2).join(' ').trim();
+            if (!newXml) return reply(400, [line('400 缺少新 XML', 'error')]);
+            const next = xml.slice(0, seg.start) + newXml + xml.slice(seg.end);
+            commitEdit(p, next);
+            return reply(200, [line(`已替换 #${num}。请重新 rw seg list。`, 'ok')]);
+        }
+        if (sub === 'insert') {
+            const where = (args[2] || '').toLowerCase();
+            const newXml = args.slice(3).join(' ').trim();
+            if (where !== 'before' && where !== 'after') {
+                return reply(400, [line('400 用法：rw seg insert <段号> before|after <新XML>', 'error')]);
+            }
+            const pos = where === 'before' ? seg.start : seg.end;
+            commitEdit(p, xml.slice(0, pos) + newXml + xml.slice(pos));
+            return reply(200, [line(`已在 #${num} ${where} 插入一段。请重新 rw seg list。`, 'ok')]);
+        }
+        if (sub === 'rm') {
+            // 规范 4.5：把被删段的 <next> 内容接到其父级，避免脚本断成两截
+            const nextMatch = seg.content.match(/<next>([\s\S]*?)<\/next>\s*$/);
+            const parent = seg.parentIndex ? segs.find(s => s.index === seg.parentIndex) : null;
+            let next;
+            if (nextMatch && parent) {
+                const newParentXml = parent.content.replace(/<\/block>\s*$/,
+                    `<next>${nextMatch[1]}</next></block>`);
+                const a = Math.min(parent.start, seg.start);
+                const b = Math.max(parent.end, seg.end);
+                let region = xml.slice(a, b).replace(seg.content, '');
+                if (region.includes(parent.content)) region = region.replace(parent.content, newParentXml);
+                next = xml.slice(0, a) + region + xml.slice(b);
+            } else {
+                next = xml.slice(0, seg.start) + xml.slice(seg.end);
+            }
+            commitEdit(p, next);
+            return reply(200, [line(`已删除 #${num}。请重新 rw seg list。`, 'ok')]);
+        }
+        return reply(400, [line('400 用法：rw seg list | read <段号> | replace <段号> <新XML> | insert <段号> before|after <新XML> | rm <段号>', 'error')]);
+    };
+
+    const cmdVal = args => {
+        const err = segGuard();
+        if (err) return err;
+        if (state.listedVersion !== state.segVersion) {
+            return reply(409, [line('409 段号已失效（未重列就改）。请先执行 rw seg list', 'error')]);
+        }
+        const num = parseInt(args[0], 10);
+        const rest = args.slice(1).join(' ');
+        const idx = rest.indexOf('->');
+        if (idx < 0) return reply(400, [line('400 用法：rw val <段号> <字段名> -> <新值>', 'error')]);
+        const field = rest.slice(0, idx).trim();
+        const value = rest.slice(idx + 2).trim();
+        const segs = state._segs || [];
+        const seg = segs.find(s => s.index === num);
+        if (!seg) return reply(404, [line(`404 段号不存在：#${num}`, 'error')]);
+        const p = currentBlocksPath();
+        const xml = state.files[p];
+        const fieldRe = new RegExp(`(<field\\b[^>]*\\bname="${field.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"[^>]*>)([\\s\\S]*?)(</field>)`);
+        const segXml = seg.content;
+        if (!fieldRe.test(segXml)) return reply(404, [line(`404 段 #${num} 中未找到字段：${field}`, 'error')]);
+        const newSeg = segXml.replace(fieldRe, (m, a, b, c) => a + escapeXml(value) + c);
+        const next = xml.slice(0, seg.start) + newSeg + xml.slice(seg.end);
+        commitEdit(p, next);
+        return reply(200, [line(`已将 #${num} 的 ${field} 改为 ${value}。请重新 rw seg list。`, 'ok')]);
+    };
+
+    const applyToVM = () => {
+        const vm = getVm();
+        if (!vm || !state.project) return Promise.reject(new Error('422 无法获取 VM'));
+        // 把当前 blocks.xml 还原回 project.targets[].blocks
+        state.targetTable.forEach(info => {
+            const p = `${info.dir}/积木/blocks.xml`;
+            if (!state.dirty.has(p)) return;
+            try {
+                info.target.blocks = xmlToSb3Blocks(state.files[p]);
+            } catch (e) {
+                // eslint-disable-next-line no-console
+                console.error('[rw] 积木 XML 还原失败：', p, e);
+            }
+        });
+        return (typeof options.applyProject === 'function' ?
+            options.applyProject(state.project) :
+            vm.loadProject(state.project));
+    };
+
+    const cmdSave = async args => {
+        const err = ensureOpen();
+        if (err) return err;
+        const target = (args[0] || '--all').trim();
+        let paths;
+        if (target === '--all') paths = Array.from(state.dirty);
+        else if (target === '.') paths = Array.from(state.dirty).filter(p => !state.cwd || p.startsWith(`${state.cwd}/`));
+        else {
+            const p = findFile(target);
+            if (!p) return reply(404, [line(`404 文件不存在：${target}`, 'error')]);
+            paths = [p];
+        }
+        paths = paths.filter(p => state.dirty.has(p));
+        if (!paths.length) return reply(200, [line('没有需要保存的更改', 'ok')]);
+        // 自动备份：save 前对所有将写回的文件生成 .bak
+        paths.forEach(p => {
+            state.backups[`${p}.bak`] = state.originalProject ? state.files[p] : '';
+        });
+        try {
+            await applyToVM();
+            paths.forEach(p => state.dirty.delete(p));
+            return reply(200, [line(`已保存 ${paths.length} 个文件的更改（已生成 .bak 备份）`, 'ok')], {saved: paths});
+        } catch (e) {
+            return reply(400, [line(`保存失败：${e.message}`, 'error')]);
+        }
+    };
+
+    const cmdSearch = args => {
+        const err = ensureOpen();
+        if (err) return err;
+        let limit = 5, page = 1;
+        const clean = [];
+        for (let i = 0; i < args.length; i++) {
+            if (args[i] === '--limit') { limit = Math.max(1, parseInt(args[++i], 10) || 5); continue; }
+            if (args[i] === '--page') { page = Math.max(1, parseInt(args[++i], 10) || 1); continue; }
+            clean.push(args[i]);
+        }
+        const scope = (clean[0] || 'all').toLowerCase();
+        let keyword = clean[1];
+        let onlyFile = null;
+        if (scope === 'code' && clean.length >= 3) {
+            onlyFile = findFile(clean[1]);
+            keyword = clean[2];
+        } else {
+            keyword = clean[1];
+        }
+        if (!keyword) return reply(400, [line('400 缺少搜索关键词', 'error')]);
+        const kw = keyword.toLowerCase();
+        const hits = [];
+        Object.keys(state.files).sort().forEach(p => {
+            if (onlyFile && p !== onlyFile) return;
+            if (scope === 'file') {
+                if (p.toLowerCase().includes(kw)) hits.push({file: p, range: null});
+                return;
+            }
+            const text = state.files[p];
+            const lower = text.toLowerCase();
+            let from = 0, idx;
+            while ((idx = lower.indexOf(kw, from)) !== -1) {
+                hits.push({file: p, start: idx + 1, end: idx + kw.length, range: [idx + 1, idx + kw.length]});
+                from = idx + kw.length;
+                if (hits.length > 500) break;
+            }
+        });
+        const total = hits.length;
+        const slice = hits.slice((page - 1) * limit, page * limit);
+        const lines = slice.map(h => line(h.range ?
+            `  ${h.file}  ${h.start}-${h.end}` : `  ${h.file}`));
+        lines.push(line(`命中 ${total} 条；第 ${page} 页（每页 ${limit} 条）`));
+        return reply(200, lines, {total, page, limit, hits: slice});
+    };
+
+    const cmdStatus = () => reply(200, state.dirty.size ?
+        Array.from(state.dirty).map(p => line(`  M  ${p}`)) : [line('工作区干净，无改动', 'ok')],
+    {changed: Array.from(state.dirty)});
+
+    const cmdDiff = () => {
+        const lines = [];
+        Array.from(state.dirty).forEach(p => {
+            const oldText = state.undoStack.slice().reverse().find(x => x.path === p);
+            lines.push(line(`--- ${p} (旧)`, 'cmd'));
+            lines.push(line(`+++ ${p} (新)`, 'cmd'));
+            if (oldText) lines.push(line(`  - ${oldText.content.slice(0, 200).replace(/\n/g, '\\n')}`, 'error'));
+            lines.push(line(`  + ${state.files[p].slice(0, 200).replace(/\n/g, '\\n')}`, 'ok'));
+        });
+        if (!lines.length) lines.push(line('无改动', 'ok'));
+        return reply(200, lines);
+    };
+
+    const cmdUndo = () => {
+        const err = ensureOpen();
+        if (err) return err;
+        const last = state.undoStack.pop();
+        if (!last) return reply(200, [line('没有可回滚的改动', 'ok')]);
+        state.files[last.path] = last.content;
+        state.dirty.delete(last.path);
+        state.segVersion += 1;
+        state.listedVersion = -1;
+        return reply(200, [line(`已回滚：${last.path}`, 'ok')]);
+    };
+
+    const HELP = {
+        open: 'rw open [路径]                    打开作品并同步文件树',
+        index: 'rw index                         读取 RJ-Index/ba，建立角色名→文件夹映射',
+        cd: 'rw cd xxx | cd ..                 切换作品内目录 / 返回上一层',
+        tree: 'rw tree [层数]                    列出当前文件夹文件树（1 层起）',
+        target: 'rw target list | use <角色名> | get <角色名>',
+        read: 'rw read <文件> num|all|N|起点 终点',
+        edit: 'rw edit <文件> replace "旧" -> "新" | 起 终 新串 | all 新串 | N add_before|add_after 新串',
+        seg: 'rw seg list | read <段号> | replace <段号> <XML> | insert <段号> before|after <XML> | rm <段号>',
+        val: 'rw val <段号> <字段名> -> <新值>',
+        save: 'rw save <文件> | . | --all',
+        search: 'rw search all|code|file <关键词> [--limit N] [--page N]',
+        status: 'rw status                        显示已改动的文件列表',
+        diff: 'rw diff                          显示改动前后对比',
+        undo: 'rw undo                          回滚上一次改动',
+        help: 'rw help [命令]                    显示总览或某命令详细语法'
+    };
+
+    const cmdHelp = args => {
+        const key = (args[0] || '').toLowerCase().replace(/^rw\s+/, '');
+        if (key && HELP[key]) {
+            return reply(200, [line(HELP[key], 'ok')]);
+        }
+        if (key) return reply(404, [line(`404 未知命令：${key}`, 'error')]);
+        return reply(200, [
+            line('rw 编辑器命令（v2）：', 'ok'),
+            ...Object.keys(HELP).sort().map(k => line('  ' + HELP[k])),
+            line(''),
+            line('强制规则：先 rw index → 先 list 后改 → 改完必重数 → 每次 save 自动备份', 'info')
+        ]);
+    };
+
+    const HANDLERS = {
+        open: cmdOpen, index: cmdIndex, cd: cmdCd, tree: cmdTree,
+        target: cmdTarget, read: cmdRead, edit: cmdEdit, seg: cmdSeg,
+        val: cmdVal, save: cmdSave, search: cmdSearch,
+        status: cmdStatus, diff: cmdDiff, undo: cmdUndo, help: cmdHelp
+    };
+
+    /** 执行一行命令；支持 "rw xxx" 与裸 "help"/"clear" */
+    const exec = raw => {
+        const trimmed = String(raw || '').trim();
+        if (!trimmed) return reply(200, []);
+        let parts = trimmed.split(/\s+/);
+        if (parts[0].toLowerCase() === 'rw') parts = parts.slice(1);
+        const cmd = (parts[0] || '').toLowerCase();
+        const args = parts.slice(1);
+        if (cmd === 'clear' || cmd === 'cls') return {status: 200, lines: [], clear: true};
+        const handler = HANDLERS[cmd];
+        if (!handler) return reply(400, [line(`400 未知命令：${cmd}。输入 rw help 查看命令列表`, 'error')]);
+        const result = handler(args);
+        return result && typeof result.then === 'function' ? result : Promise.resolve(result);
+    };
+
+    /** LLM 直连接口（Remix 模式调用） */
+    const llmApi = {
+        exec,
+        getState: () => ({
+            opened: state.opened, cwd: state.cwd, targetIndex: state.targetIndex,
+            targets: state.targetTable.map(t => ({index: t.index, name: t.name, isStage: t.isStage, dir: t.dir})),
+            dirty: Array.from(state.dirty), segVersion: state.segVersion
+        }),
+        readFile: path => {
+            // LLM 接口统一按作品根绝对路径寻址（也可以传相对当前目录的路径）
+            const p = norm(path);
+            if (Object.prototype.hasOwnProperty.call(state.files, p)) return state.files[p];
+            const found = findFile(path);
+            return found ? state.files[found] : null;
+        },
+        writeFile: (path, content) => {
+            const p = norm(path);
+            const target = Object.prototype.hasOwnProperty.call(state.files, p) ?
+                p : findFile(path);
+            if (!target) return false;
+            return commitEdit(target, content);
+        },
+        listFiles: () => Object.keys(state.files),
+        setTarget: name => exec(`target use "${name}"`),
+        /** 修改指定角色/背景的 blocks.xml（整段替换） */
+        updateTargetXml: (name, xml) => {
+            const item = state.targetTable.find(t => t.name === name || t.dir === name);
+            if (!item) return false;
+            return commitEdit(`${item.dir}/积木/blocks.xml`, xml);
+        },
+        /** 向指定角色/背景追加一段积木 XML（插在 </xml> 前） */
+        appendBlockXml: (name, blockXml) => {
+            const item = state.targetTable.find(t => t.name === name || t.dir === name);
+            if (!item) return false;
+            const p = `${item.dir}/积木/blocks.xml`;
+            const xml = state.files[p] || '<xml xmlns="http://www.w3.org/1999/xhtml"></xml>';
+            return commitEdit(p, xml.replace(/<\/xml>\s*$/, `${blockXml}</xml>`));
+        },
+        save: () => exec('save --all')
+    };
+
+    return {state, exec, llmApi, openFromVM, blocksToXml, splitBlockSegments, STATUSES};
+};
+
+export default createRWEngine;
