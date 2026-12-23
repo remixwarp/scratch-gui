@@ -12,6 +12,7 @@ export const REQUIRED_TOOL_ARGUMENTS: Record<string, string[]> = {
   batchAddCostumesWithSvg: ["costumes"],
   reorderCostume: ["newIndex"],
   runJavaScript: ["code"],
+  rwExec: ["command"],
 };
 
 export interface CallAIToolOptions {
@@ -403,6 +404,41 @@ export const callAITool = async (
   }
 
   validateToolArguments(functionName, args);
+
+  if (functionName === "rwExec") {
+    const command = String(args.command || "").trim();
+    if (!command) throw new Error("Tool rwExec requires a non-empty command");
+    const win: any = typeof window !== "undefined" ? window : null;
+    const bridge = win && win.RW_LLM_BRIDGE;
+    const api = (bridge && typeof bridge.terminal === "function" && bridge.terminal()) ||
+      (win && win.RW_TERMINAL_API);
+    if (!api || typeof api.exec !== "function") {
+      throw new Error(
+        "rwExec is unavailable: Remix mode terminal bridge is not ready. Open a project in the editor first, then switch to remix mode.",
+      );
+    }
+    const startedAt = Date.now();
+    const raw = await api.exec(command);
+    const status = raw && typeof raw.status === "number" ? raw.status : 200;
+    const lines: string[] = Array.isArray(raw?.lines)
+      ? raw.lines.map((line: any) => (typeof line === "string" ? line : String(line?.text ?? "")))
+      : [];
+    const payload = {
+      command,
+      status,
+      success: status >= 200 && status < 300,
+      lines,
+      output: lines.join("\n"),
+      durationMs: Date.now() - startedAt,
+      clear: Boolean(raw?.clear),
+    };
+    try {
+      win?.dispatchEvent(new CustomEvent("rw-agent-command", { detail: payload }));
+    } catch (_eventError) {
+      // UI listeners are optional
+    }
+    return payload;
+  }
 
   if (functionName === "runJavaScript") {
     if (!aiTools) throw new Error("Tool runJavaScript not found");

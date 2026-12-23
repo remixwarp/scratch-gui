@@ -79,6 +79,7 @@ const Agent: React.FC<AgentProps> = ({ vm, workspace, editorThemeMode = "light" 
     console.log(`[02Agent] Rendering\n vm:`, vm)
     const [visible, setVisible] = React.useState(false);
     const [editorMode, setEditorModeState] = React.useState<string>(getEditorMode);
+    const [commandLog, setCommandLog] = React.useState<Array<{id: string; time: string; command: string; status: number}>>([]);
 
     const [isAgentMenuOpen, setIsAgentMenuOpen] = React.useState(false);
     const [isComposerExpanded, setIsComposerExpanded] = React.useState(false);
@@ -106,9 +107,28 @@ const Agent: React.FC<AgentProps> = ({ vm, workspace, editorThemeMode = "light" 
         const openWindow = () => setVisible(true);
         window.addEventListener("rw-editor-mode-change", syncMode);
         window.addEventListener("rw-02agent-open", openWindow);
+        const onAgentCommand = (event: Event) => {
+            const detail = (event as CustomEvent).detail || {};
+            if (!detail.command) return;
+            const now = new Date();
+            const time = [now.getHours(), now.getMinutes(), now.getSeconds()]
+                .map(v => String(v).padStart(2, "0"))
+                .join(":");
+            setCommandLog(previous => [
+                ...previous.slice(-19),
+                {
+                    id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+                    time,
+                    command: String(detail.command),
+                    status: Number(detail.status ?? 200),
+                },
+            ]);
+        };
+        window.addEventListener("rw-agent-command", onAgentCommand);
         return () => {
             window.removeEventListener("rw-editor-mode-change", syncMode);
             window.removeEventListener("rw-02agent-open", openWindow);
+            window.removeEventListener("rw-agent-command", onAgentCommand);
         };
     }, []);
 
@@ -394,6 +414,47 @@ const Agent: React.FC<AgentProps> = ({ vm, workspace, editorThemeMode = "light" 
                                     );
                                 })}
                             </div>
+                            {editorMode === "remix" ? (
+                                <div
+                                    className="rw-02agent-cmd-bar"
+                                    style={{
+                                        flex: "0 0 auto",
+                                        padding: "6px 10px",
+                                        borderBottom: "1px solid var(--ai-border-subtle, rgba(128,128,128,0.2))",
+                                        background: "var(--ai-bg-main, transparent)",
+                                        fontSize: 11,
+                                    }}
+                                >
+                                    <div style={{display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 4}}>
+                                        <span style={{opacity: 0.8, fontWeight: 600}}>AI 执行的 rw 命令</span>
+                                        <button
+                                            type="button"
+                                            onClick={() => setCommandLog([])}
+                                            style={{border: "none", background: "transparent", cursor: "pointer", opacity: 0.65, fontSize: 11}}
+                                        >
+                                            清空
+                                        </button>
+                                    </div>
+                                    <div style={{maxHeight: 96, overflowY: "auto", fontFamily: "monospace"}}>
+                                        {commandLog.length === 0 ? (
+                                            <div style={{opacity: 0.55}}>remix 模式下 AI 运行的 rw 命令会实时显示在这里</div>
+                                        ) : commandLog.map(item => (
+                                            <div
+                                                key={item.id}
+                                                style={{
+                                                    color: item.status >= 200 && item.status < 300 ? "var(--ai-text-primary, inherit)" : "#f14c4c",
+                                                    whiteSpace: "pre-wrap",
+                                                    wordBreak: "break-all",
+                                                    lineHeight: 1.5,
+                                                }}
+                                            >
+                                                <span style={{opacity: 0.55}}>{item.time}</span> $ {item.command}
+                                                <span style={{opacity: 0.7}}> [{item.status}]</span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            ) : null}
                             <div style={{display: "flex", flex: "1 1 auto", minHeight: 0, minWidth: 0}}>
                             {/* Left Panel */}
                             {!useDrawerHistory && isLeftPanelOpen && (

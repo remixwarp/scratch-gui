@@ -135,6 +135,22 @@ const TerminalPanel = () => {
     }, []);
 
     useEffect(() => {
+        const onAgentCommand = e => {
+            const d = e && e.detail;
+            if (!d || !d.command) return;
+            const head = {id: `line-${++idRef.current}`, text: `[AI] remixwarp$ ${d.command}`, cls: 'cmd'};
+            const rest = (d.lines || []).map(text => ({
+                id: `line-${++idRef.current}`,
+                text: truncate(text),
+                cls: d.status === 200 ? 'info' : 'error'
+            }));
+            appendLines([head, ...rest]);
+        };
+        window.addEventListener('rw-agent-command', onAgentCommand);
+        return () => window.removeEventListener('rw-agent-command', onAgentCommand);
+    }, [appendLines]);
+
+    useEffect(() => {
         scrollToBottom();
     }, [lines, scrollToBottom]);
 

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { FlattenedAgent, Attachment, ChatMessage, ChatStats, TokenUsage } from "../types";
 import { AITools, measureAsync, measureSync } from "../tools";
-import { scratchToolSchemas } from "../toolSchemas";
+import { scratchToolSchemas, rwExecToolSchema } from "../toolSchemas";
 import { getProviderAdapter, isProviderImplemented } from "../providerAdapters";
 import { callAITool, MUTATING_TOOLS } from "../toolRuntime";
 
@@ -324,6 +324,30 @@ Short examples:
 - define({ proccode: "draw frame %n[left] %n[right]", info: ["warp"], $xy: { x: 80, y: 520 } }, () => { pen.clear(); /* use argument.reporter_string_number for left/right */ });
 - pen.setPenColorParamTo({ $field_COLOR_PARAM: "color", VALUE: 50 });`;
 
+export const REMIX_MODE_PROMPT = `Remix mode (rw terminal worktree) is active:
+- You have a dedicated tool: rwExec. It executes ONE rw terminal command against the RemixWarp rw worktree (the real file-based view of the currently opened project: RJ-Index/ba role index, role folders, 积木/blocks.xml, 造型/*.svg, 声音/*, 代码/meta.json).
+- In Remix mode, ALWAYS use rwExec for project inspection and modification. Do NOT use the default 02Agent tools (getProjectOverview, listFiles, readFile, applyPatch, createSpriteWithSvg, addCostumeWithSvg, etc.) for project edits: they do not stay in sync with the rw worktree. Every project operation must happen through an rw command.
+- Never call "rw open" (the user opens the project file themselves). Start with "rw index"; if the worktree is not open, ask the user to open the project in the editor first.
+- Mandatory workflow (rw 命令规范 v2):
+  1. 先建索引：执行 "rw index" 读取 RJ-Index/ba，建立「角色名 → 文件夹」映射，之后用角色名寻址。
+  2. 先列后改：修改前先执行对应的 list 类命令（rw tree、rw target list、rw seg list、rw read <文件> num、rw search ...），拿到段号或字符范围再动手。
+  3. 改完必重数：每次 rw edit / rw seg / rw val 写操作后，段号与字符偏移全部失效，必须重新 "rw seg list" 或 "rw read <文件> num" 才能继续操作。
+  4. 状态码：200 成功；400 参数非法；404 文件或角色不存在；409 段号已失效（未重列就改，需先重新 list）；416 字符范围越界；422 未打开作品或未选角色。按状态码纠正后再继续，不要盲目重试。
+  5. 保存前核对：用 "rw status" / "rw diff" 检查改动，确认无误后 "rw save --all"（保存前自动生成 .bak 备份）；改错用 "rw undo" 回滚。
+- Command reference (one command per rwExec call, always with the rw prefix):
+  - 打开/导航：rw index / rw cd <目录> / rw cd .. / rw tree [层数]   (禁止 rw open)
+  - 角色寻址：rw target list / rw target use <角色名> / rw target get <角色名>
+  - 按字符读写（SVG 等非结构化内容）：rw read <文件> num|all|20|2 5；rw edit <文件> replace "旧串" -> "新串" | 2 5 xxx | all xxx | 2 add_before xxx | 2 add_after xxx
+  - 按段操作（blocks.xml 主力方式）：rw seg list / rw seg read <段号> / rw seg replace <段号> <新XML> / rw seg insert <段号> before|after <新XML> / rw seg rm <段号> / rw val <段号> <字段名> -> <新值>
+  - 保存：rw save <文件> | rw save . | rw save --all
+  - 搜索：rw search all|code|file <关键词> [--limit N] [--page N]
+  - 安全与帮助：rw status / rw diff / rw undo / rw help [命令]
+- 角色/背景 XML 与追加积木 XML：
+  - 修改某个角色或背景：先 "rw target use <名称>"，再 "rw seg list" 定位段号，用 "rw seg replace <段号> <完整积木XML>" 或 "rw val <段号> <字段名> -> <新值>"；整文件替换可用 "rw edit <角色目录>/积木/blocks.xml all <完整XML>"。
+  - 追加一段积木 XML：先 "rw seg list" 取得最后一个段号 N，再 "rw seg insert N after <新积木XML>"；或者 "rw edit <角色目录>/积木/blocks.xml replace </xml> -> <新积木XML></xml>"。
+- Every rwExec call is shown in the terminal and the 02Agent command log as "$ <command> [status]". Keep commands atomic and meaningful; after each write command, re-list and verify before saving.
+- Do not paste tool-call JSON into chat. Reply with a concise summary of the rw commands you ran, their status codes, and what changed.`;
+
 export const PLAN_MODE_PROMPT = `Plan mode (read-only) is active:
 - Do NOT modify the project. Mutating tools (applyPatch, sprite/costume creation, deletion or reordering tools, installExtension, etc.) are removed from your tool list, and calls made through runJavaScript's sdk.call are rejected as well.
 - Research first: getProjectOverview -> listFiles/searchFiles -> readFile/readVariable/readListSlice/searchList -> getScratchGuide/searchBlocks/getBlockHelp/searchExtensions when needed. Use getDiagnostics to understand current errors.
@@ -332,13 +356,26 @@ export const PLAN_MODE_PROMPT = `Plan mode (read-only) is active:
 - Never claim that something was changed. The user will approve the plan before execution starts.
 - If the user's message is only a question, answer it directly; keep the plan short.`;
 
-const buildSystemPrompt = (planMode: boolean): string =>
-    planMode ? `${SYSTEM_PROMPT}\n\n${PLAN_MODE_PROMPT}` : SYSTEM_PROMPT;
+const isRemixMode = (): boolean => {
+    try {
+        return localStorage.getItem("rw:editorMode") === "remix";
+    } catch (_error) {
+        return false;
+    }
+};
 
-const getToolSchemasForMode = (planMode: boolean) =>
-    planMode
+const buildSystemPrompt = (planMode: boolean, remixMode: boolean): string =>
+    [SYSTEM_PROMPT, remixMode ? REMIX_MODE_PROMPT : "", planMode ? PLAN_MODE_PROMPT : ""]
+        .filter(Boolean)
+        .join("\n\n");
+
+const getToolSchemasForMode = (planMode: boolean, remixMode: boolean) => {
+    const base = planMode
         ? scratchToolSchemas.filter((tool) => !MUTATING_TOOLS.has(tool.function.name))
         : scratchToolSchemas;
+    // rwExec 始终暴露（Remix 提示词约束其使用）；非 remix 模式下模型不会主动使用。
+    return remixMode ? [...base, rwExecToolSchema] : base;
+};
 
 export function useChat({
     messages,
@@ -434,8 +471,9 @@ export function useChat({
         abortControllerRef.current?.abort();
         abortControllerRef.current = new AbortController();
 
-        const activeSystemPrompt = buildSystemPrompt(activePlanMode);
-        const activeToolSchemas = getToolSchemasForMode(activePlanMode);
+        const activeRemixMode = isRemixMode();
+        const activeSystemPrompt = buildSystemPrompt(activePlanMode, activeRemixMode);
+        const activeToolSchemas = getToolSchemasForMode(activePlanMode, activeRemixMode);
         // const maxToolRounds = activePlanMode ? MAX_PLAN_TOOL_ROUNDS : MAX_TOOL_ROUNDS;
         setIsPlanReady(false);
 

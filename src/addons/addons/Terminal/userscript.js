@@ -172,13 +172,13 @@ export default async function ({ addon, msg, console }) {
     let currentLine = '';
     term.write('\x1b[32m$\x1b[0m ');
 
-    term.onData((data) => {
+    term.onData(async (data) => {
       switch (data) {
         case '\r': // Enter
           term.writeln('');
           if (currentLine.trim()) {
             try {
-              const result = engine.exec(currentLine.trim());
+              const result = await engine.exec(currentLine.trim());
               if (result && result.clear) {
                 term.clear();
               } else if (result && Array.isArray(result.lines)) {
@@ -208,6 +208,17 @@ export default async function ({ addon, msg, console }) {
           }
       }
     });
+
+    // 显示 Remix 模式下 AI 运行的 rw 命令及输出
+    const onAgentCommand = e => {
+      const d = e && e.detail;
+      if (!d || !d.command) return;
+      term.writeln('\x1b[34m[AI] $ ' + d.command + '\x1b[0m');
+      (d.lines || []).forEach(text => {
+        term.writeln((d.status === 200 ? '' : '\x1b[31m') + String(text) + '\x1b[0m');
+      });
+    };
+    window.addEventListener('rw-agent-command', onAgentCommand);
   };
 
   // ---- 打开终端自由窗口 ----

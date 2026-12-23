@@ -107,6 +107,11 @@ const getToolSummary = (name: string, args: any, result: any, status: ToolCallSt
       return `${result?.title || result?.topic || args?.topic || "指南"} 已读取`;
     case "runJavaScript":
       return `JS 执行完成${result?.durationMs ? ` · ${Math.round(result.durationMs)}ms` : ""}`;
+    case "rwExec": {
+      const command = args?.command || result?.command || "";
+      const code = result?.status ?? status;
+      return `$ ${command}  [${code}]`;
+    }
     case "getProjectOverview":
       return `项目概览 · ${asArray(result?.files).length} 个文件`;
     case "listFiles":
@@ -153,6 +158,7 @@ const TOOL_LABELS: Record<string, string> = {
   getProjectOverview: "项目概览",
   listFiles: "列出文件",
   runJavaScript: "运行 JS",
+  rwExec: "rw 终端命令",
 };
 
 const parsePatchDiff = (patch: string): DiffFile[] => {
