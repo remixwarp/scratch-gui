@@ -32,6 +32,41 @@ const MAX_REQUEST_CHARS = 120000;
 const MAX_TOOL_RESULT_CHARS = 24000;
 const MAX_ATTACHMENT_TEXT_CHARS = 48000;
 const MAX_TOOL_ROUNDS = 8;
+const TOOLS_UNSUPPORTED_AGENTS = new Set<string>();
+const MAX_MARKDOWN_ROUNDS = 8;
+const MAX_MARKDOWN_COMMANDS_PER_TURN = 12;
+
+// 纯 chat（不支持工具调用）模型按 ```rw 代码块输出 rw 命令，这里提取并逐条执行。
+const extractRWCommands = (text: string): string[] => {
+    const commands: string[] = [];
+    const seen = new Set<string>();
+    const fenceRe = /```([a-zA-Z0-9_-]*)\s*\n([\s\S]*?)```/g;
+    let match: RegExpExecArray | null;
+    while ((match = fenceRe.exec(String(text || ""))) !== null) {
+        const lang = (match[1] || "").toLowerCase();
+        const lines = (match[2] || "")
+            .split(/\r?\n/)
+            .map(line => line.trim())
+            .filter(line => line && !line.startsWith("#") && !line.startsWith("//"));
+        if (lang === "rw" || lang === "rwcmd" || lang === "rw-command") {
+            lines.forEach(line => {
+                const command = /^rw\s+/i.test(line) ? line : `rw ${line}`;
+                if (!seen.has(command)) {
+                    seen.add(command);
+                    commands.push(command);
+                }
+            });
+        } else if (lang === "" || lang === "bash" || lang === "sh" || lang === "shell" || lang === "text") {
+            lines.filter(line => /^rw\s+/i.test(line)).forEach(command => {
+                if (!seen.has(command)) {
+                    seen.add(command);
+                    commands.push(command);
+                }
+            });
+        }
+    }
+    return commands.slice(0, MAX_MARKDOWN_COMMANDS_PER_TURN);
+};
 const MAX_PLAN_TOOL_ROUNDS = 12;
 
 const estimateTokensFromText = (text: string) => {
@@ -346,6 +381,14 @@ export const REMIX_MODE_PROMPT = `Remix mode (rw terminal worktree) is active:
   - 修改某个角色或背景：先 "rw target use <名称>"，再 "rw seg list" 定位段号，用 "rw seg replace <段号> <完整积木XML>" 或 "rw val <段号> <字段名> -> <新值>"；整文件替换可用 "rw edit <角色目录>/积木/blocks.xml all <完整XML>"。
   - 追加一段积木 XML：先 "rw seg list" 取得最后一个段号 N，再 "rw seg insert N after <新积木XML>"；或者 "rw edit <角色目录>/积木/blocks.xml replace </xml> -> <新积木XML></xml>"。
 - Every rwExec call is shown in the terminal and the 02Agent command log as "$ <command> [status]". Keep commands atomic and meaningful; after each write command, re-list and verify before saving.
+- Markdown fallback for chat-only models (no tool calling):
+  If your API/model does not support tool calls, or no rwExec tool is sent with the request, output every rw command as its own fenced code block tagged \`rw\`, with ONE single-line command per block, for example:
+
+  \`\`\`rw
+  rw index
+  \`\`\`
+
+  The editor automatically executes these \`rw\` code blocks, shows each "$ <command> [status]" in the 02Agent command log and terminal, and feeds the real command output back to you as a user message. Then continue with the next command based on the real output. Do not invent command output; wait for the execution result. Never put multiple commands on one line, and never output "rw open".
 - Do not paste tool-call JSON into chat. Reply with a concise summary of the rw commands you ran, their status codes, and what changed.`;
 
 export const PLAN_MODE_PROMPT = `Plan mode (read-only) is active:
@@ -588,6 +631,7 @@ export function useChat({
             let shouldContinue = true;
             let completedNormally = false;
             let toolRounds = 0;
+            let markdownRounds = 0;
             while (shouldContinue) {
 
                 // NEVER_APPLY_THE_CODE
@@ -633,7 +677,7 @@ export function useChat({
                 ];
                 updateSessionMessages(currentMessages, sessionId);
 
-                const data = await providerAdapter.sendChatCompletion({
+                const completionRequest = {
                     agent: currentAgent,
                     messages: [
                         { id: createMessageId(), role: "system", content: activeSystemPrompt },
@@ -642,8 +686,6 @@ export function useChat({
                             provider: currentAgent.provider,
                         }),
                     ],
-                    tools: activeToolSchemas,
-                    toolChoice: "auto",
                     enableReasoning,
                     signal: abortControllerRef.current.signal,
                     onReasoningDelta: (delta) => {
@@ -692,7 +734,33 @@ export function useChat({
                         scheduleStreamMessagesUpdate();
                         publishActiveStats();
                     },
-                });
+                };
+                const agentKey = `${currentAgent.provider}|${currentAgent.baseUrl}|${currentAgent.modelName}`;
+                const sendTools = !TOOLS_UNSUPPORTED_AGENTS.has(agentKey);
+                let data;
+                try {
+                    data = await providerAdapter.sendChatCompletion({
+                        ...completionRequest,
+                        ...(sendTools ? { tools: activeToolSchemas, toolChoice: "auto" } : {}),
+                    });
+                } catch (completionError: any) {
+                    const errorText = String(completionError?.message || completionError);
+                    // 部分纯 chat / 兼容端点拒绝 tools 或要求不同 schema（如 tools[27].type invalid），
+                    // remix 模式下自动去掉 tools 重试，改走 ```rw 代码块协议，并记住该 Agent 不再发 tools。
+                    if (
+                        activeRemixMode &&
+                        sendTools &&
+                        /\btools?\b/i.test(errorText) &&
+                        /400|invalid|should be set|unsupported|does not support/i.test(errorText)
+                    ) {
+                        TOOLS_UNSUPPORTED_AGENTS.add(agentKey);
+                        data = await providerAdapter.sendChatCompletion({
+                            ...completionRequest,
+                        });
+                    } else {
+                        throw completionError;
+                    }
+                }
                 flushStreamMessages();
                 if (activeRequestStats) {
                     activeRequestStats.usage = (data as { usage?: TokenUsage } | undefined)?.usage;
@@ -776,7 +844,41 @@ export function useChat({
                     }
                 } else {
                     completedNormally = true;
-                    shouldContinue = false;
+                    const mdCommands = activeRemixMode
+                        ? extractRWCommands(responseMessage.content || "")
+                        : [];
+                    if (mdCommands.length > 0 && markdownRounds < MAX_MARKDOWN_ROUNDS) {
+                        markdownRounds += 1;
+                        const feedbackLines: string[] = [
+                            "RemixWarp 终端已自动执行你刚才输出的 rw 命令，结果如下：",
+                        ];
+                        for (const command of mdCommands) {
+                            try {
+                                const result = await measureAsync("tool:rwExec", () =>
+                                    callTool("rwExec", { command }, activePlanMode),
+                                );
+                                feedbackLines.push(
+                                    `$ ${command}\n[${result?.status ?? 200}]\n${result?.output || "(无输出)"}`,
+                                );
+                            } catch (execError: any) {
+                                feedbackLines.push(
+                                    `$ ${command}\n[Error]\n${execError?.message || String(execError)}`,
+                                );
+                            }
+                        }
+                        currentMessages = [
+                            ...currentMessages,
+                            {
+                                id: createMessageId(),
+                                role: "user",
+                                content: feedbackLines.join("\n\n"),
+                            },
+                        ];
+                        updateSessionMessages(currentMessages, sessionId);
+                        shouldContinue = true;
+                    } else {
+                        shouldContinue = false;
+                    }
                 }
             }
             if (activePlanMode && completedNormally) {

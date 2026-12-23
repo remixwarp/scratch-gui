@@ -545,11 +545,18 @@ class AnthropicAdapter implements ProviderAdapter {
               }
             : {}),
         tools: Array.isArray(tools)
-          ? tools.map((tool: any) => ({
-              name: tool.function.name,
-              description: tool.function.description,
-              input_schema: tool.function.parameters,
-            }))
+          ? tools.map((tool: any) => {
+              const mapped: Record<string, any> = {
+                name: tool.function.name,
+                description: tool.function.description,
+                input_schema: tool.function.parameters,
+              };
+              // 自定义 Anthropic 兼容端点常按 OpenAI 规范校验 tools[i].type，需补齐该字段。
+              if (agent.provider === "custom_anthropic" || !agent.baseUrl.includes("api.anthropic.com")) {
+                mapped.type = "function";
+              }
+              return mapped;
+            })
           : undefined,
       }),
       signal,
