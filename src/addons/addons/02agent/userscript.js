@@ -1,8 +1,22 @@
 import React from 'react';
 import ReactDOM from 'react-dom';
-import WindowManager from '../../window-system/window-manager.js';
 import Agent from './index.tsx';
 import {createRWEngine} from '../../../lib/mw/rw-worktree.js';
+import WindowManager from '../../window-system/window-manager.js';
+
+// 本插件同步自 02engine/scratch-gui 的 02agent（02A 政策插件）。
+// 浮动 Launcher 固定在页面右下角；对话界面使用本编辑器窗口引擎（WindowManager）。
+// 模式在 02Agent 对话窗口内配置，写 rw:editorMode 并派发 rw-editor-mode-change。
+
+const WINDOW_ID = 'rw-02agent-window';
+
+const getEditorMode = () => {
+    try {
+        return localStorage.getItem('rw:editorMode') || 'default';
+    } catch (e) {
+        return 'default';
+    }
+};
 
 // Remix 模式下 LLM 通过 RW_LLM_BRIDGE / RW_TERMINAL_API 直接调用 rw 终端，
 // 读写 rw 工作树文件、切换角色/背景、修改积木 XML 或追加积木 XML。
@@ -22,11 +36,6 @@ const ensureRWEngine = () => {
     window.RW_TERMINAL_API = engine.llmApi;
     return engine;
 };
-
-// 本插件同步自 02engine/scratch-gui 的 02agent（02A 政策插件），
-// 窗口承载改用当前编辑器的窗口引擎（WindowManager），并支持 02 / remix 模式。
-
-const WINDOW_ID = 'rw-02agent-window';
 
 const AgentHost = ({addonApi}) => {
     const addon = addonApi.addon;
@@ -66,12 +75,22 @@ const AgentHost = ({addonApi}) => {
     return <Agent vm={vm} workspace={workspace} editorThemeMode={editorThemeMode} />;
 };
 
-const getEditorMode = () => {
-    try {
-        return localStorage.getItem('rw:editorMode') || 'default';
-    } catch (e) {
-        return 'default';
+const openAgentWindow = () => {
+    const win = WindowManager.getWindow(WINDOW_ID);
+    if (win) {
+        win.show().bringToFront();
+        return;
     }
+    window.dispatchEvent(new CustomEvent('rw-02agent-open'));
+};
+
+const toggleAgentWindow = () => {
+    const win = WindowManager.getWindow(WINDOW_ID);
+    if (win && !win.isClosed()) {
+        win.close();
+        return;
+    }
+    openAgentWindow();
 };
 
 export default addonApi => {
@@ -82,40 +101,38 @@ export default addonApi => {
         return;
     }
 
-    const openAgentWindow = () => {
-        const existing = WindowManager.getWindow(WINDOW_ID);
-        if (existing) {
-            existing.show().bringToFront();
-            return;
+    // 供「工具 → 各种小工具 → 02Agent」菜单项启动自由窗口
+    window.RW02Agent = {
+        open: openAgentWindow,
+        toggle: toggleAgentWindow,
+        close: () => {
+            const win = WindowManager.getWindow(WINDOW_ID);
+            if (win) win.close();
         }
-        const host = document.createElement('div');
-        host.id = 'gandi-plugins-wrapper';
-        host.dataset.saId = 'addon-02agent';
-        Object.assign(host.style, {
-            width: '100%', height: '100%', boxSizing: 'border-box',
-            display: 'flex', flexDirection: 'column', overflow: 'auto'
-        });
-
-        const win = WindowManager.createWindow({
-            id: WINDOW_ID,
-            title: '02Agent · 02A 政策助手',
-            width: 460,
-            height: 680,
-            minWidth: 360,
-            minHeight: 380,
-            className: 'rw-02agent-window',
-            onClose: () => {
-                ReactDOM.unmountComponentAtNode(host);
-                host.remove();
-            }
-        });
-        win.setContent(host);
-        win.center();
-        win.show();
-        ReactDOM.render(<AgentHost addonApi={addonApi} />, host);
     };
 
-    // 注册模式切换监听：02 模式打开助手窗口；remix 模式暴露终端 LLM 桥接
+    // 固定宿主：让 02Agent 自带的浮动 AI 按钮（Launcher）显示在页面上
+    const existing = document.querySelector('[data-sa-id="addon-02agent"]');
+    if (existing) {
+        ReactDOM.unmountComponentAtNode(existing);
+        existing.remove();
+    }
+    const host = document.createElement('div');
+    host.id = 'gandi-plugins-wrapper';
+    host.dataset.saId = 'addon-02agent';
+    Object.assign(host.style, {
+        position: 'fixed',
+        right: '16px',
+        top: '48px',
+        zIndex: 2147483647,
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'flex-end',
+        pointerEvents: 'none'
+    });
+    document.body.appendChild(host);
+    ReactDOM.render(<AgentHost addonApi={addonApi} />, host);
+
     const onModeChange = e => {
         const mode = (e && e.detail) || getEditorMode();
         if (mode === '02') openAgentWindow();
@@ -139,44 +156,15 @@ export default addonApi => {
         }
     };
     window.addEventListener('rw-editor-mode-change', onModeChange);
-
-    // 在工具菜单栏注入打开入口（与 Terminal 插件一致的注入策略）
-    const injectMenuEntry = () => {
-        const allMenuUls = document.querySelectorAll('ul[class*="menu_menu"]');
-        let toolsMenuUl = null;
-        for (const ul of allMenuUls) {
-            if (ul.textContent.includes('添加扩展') || ul.textContent.includes('Extension Library')) {
-                toolsMenuUl = ul;
-                break;
-            }
-        }
-        if (!toolsMenuUl || toolsMenuUl.querySelector('.sa-02agent-menu-item')) return;
-        const li = document.createElement('li');
-        li.className = addon.tab.scratchClass('menu_menu-item', 'menu_hoverable', {
-            others: 'sa-02agent-menu-item'
-        });
-        const label = document.createElement('span');
-        label.textContent = '02Agent';
-        li.appendChild(label);
-        li.addEventListener('click', e => {
-            e.stopPropagation();
-            openAgentWindow();
-            document.body.dispatchEvent(new MouseEvent('mousedown', {bubbles: true}));
-            document.body.dispatchEvent(new MouseEvent('mouseup', {bubbles: true}));
-        });
-        toolsMenuUl.appendChild(li);
-    };
-    const observer = new MutationObserver(injectMenuEntry);
-    observer.observe(document.body, {childList: true, subtree: true});
-    injectMenuEntry();
-
     onModeChange({detail: getEditorMode()});
 
     addon.self.addEventListener('disabled', () => {
-        observer.disconnect();
         window.removeEventListener('rw-editor-mode-change', onModeChange);
+        ReactDOM.unmountComponentAtNode(host);
+        host.remove();
         const win = WindowManager.getWindow(WINDOW_ID);
         if (win) win.close();
         delete window.RW_LLM_BRIDGE;
+        delete window.RW02Agent;
     });
 };

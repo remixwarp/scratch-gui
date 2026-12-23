@@ -91,7 +91,9 @@ const IN_PAGE_WINDOW_IDS = new Set([
     'split-stage-window',
     // Mini Map 的内容由主文档里的 canvas 实时绘制，且移动端原生弹窗
     // 常被浏览器拦截/加载失败（只剩一个空白窗口），必须渲染在应用内。
-    'rw-minimap-window'
+    'rw-minimap-window',
+    // 02Agent 对话窗口需与主文档共享 Blockly/DOM/样式，必须落在应用内自由窗口。
+    'rw-02agent-window'
 ]);
 
 const canUseNativeWindows = () => {

@@ -35,6 +35,29 @@ const DEFAULT_CONTAINER_INFO = {
 type ThemeMode = "dark" | "light";
 type AgentProps = PluginContext & { editorThemeMode?: ThemeMode };
 
+const EDITOR_MODES = [
+    {id: "default", label: "默认模式"},
+    {id: "02", label: "02模式"},
+    {id: "remix", label: "remix模式"},
+];
+
+const getEditorMode = () => {
+    try {
+        return localStorage.getItem("rw:editorMode") || "default";
+    } catch (e) {
+        return "default";
+    }
+};
+
+const setEditorMode = (mode: string) => {
+    try {
+        localStorage.setItem("rw:editorMode", mode);
+    } catch (e) {
+        // ignore storage errors
+    }
+    window.dispatchEvent(new CustomEvent("rw-editor-mode-change", {detail: mode}));
+};
+
 const IconMenu = () => (
     <svg viewBox="0 0 24 24" fill="none" strokeWidth="2" stroke="currentColor"
         strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -55,6 +78,7 @@ const IconArrowLeft = () => (
 const Agent: React.FC<AgentProps> = ({ vm, workspace, editorThemeMode = "light" }) => {
     console.log(`[02Agent] Rendering\n vm:`, vm)
     const [visible, setVisible] = React.useState(false);
+    const [editorMode, setEditorModeState] = React.useState<string>(getEditorMode);
 
     const [isAgentMenuOpen, setIsAgentMenuOpen] = React.useState(false);
     const [isComposerExpanded, setIsComposerExpanded] = React.useState(false);
@@ -76,6 +100,17 @@ const Agent: React.FC<AgentProps> = ({ vm, workspace, editorThemeMode = "light" 
     React.useEffect(() => {
         setThemeMode(editorThemeMode);
     }, [editorThemeMode]);
+
+    React.useEffect(() => {
+        const syncMode = () => setEditorModeState(getEditorMode());
+        const openWindow = () => setVisible(true);
+        window.addEventListener("rw-editor-mode-change", syncMode);
+        window.addEventListener("rw-02agent-open", openWindow);
+        return () => {
+            window.removeEventListener("rw-editor-mode-change", syncMode);
+            window.removeEventListener("rw-02agent-open", openWindow);
+        };
+    }, []);
 
     React.useEffect(() => {
         containerInfoRef.current = containerInfo;
@@ -321,7 +356,45 @@ const Agent: React.FC<AgentProps> = ({ vm, workspace, editorThemeMode = "light" 
                         <div
                             className={`${shell.appShell} ${themeStyles.themeRoot} ${themeMode === "dark" ? themeStyles.themeDark : themeStyles.themeLight
                                 }`}
+                            style={{flexDirection: "column"}}
                         >
+                            <div
+                                className="rw-02agent-mode-bar"
+                                style={{
+                                    flex: "0 0 auto",
+                                    display: "flex",
+                                    alignItems: "center",
+                                    gap: 6,
+                                    padding: "6px 10px",
+                                    borderBottom: "1px solid var(--ai-border-subtle, rgba(128,128,128,0.2))",
+                                    background: "var(--ai-bg-sidebar, transparent)",
+                                    fontSize: 12,
+                                }}
+                            >
+                                <span style={{opacity: 0.75, marginRight: 2}}>模式</span>
+                                {EDITOR_MODES.map(m => {
+                                    const active = editorMode === m.id;
+                                    return (
+                                        <button
+                                            key={m.id}
+                                            type="button"
+                                            onClick={() => setEditorMode(m.id)}
+                                            style={{
+                                                padding: "3px 10px",
+                                                borderRadius: 6,
+                                                border: active ? "1px solid var(--ai-primary, #4d97ff)" : "1px solid transparent",
+                                                background: active ? "var(--ai-primary, #4d97ff)" : "transparent",
+                                                color: active ? "#fff" : "var(--ai-text-primary, inherit)",
+                                                cursor: "pointer",
+                                                fontSize: 12,
+                                            }}
+                                        >
+                                            {m.label}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                            <div style={{display: "flex", flex: "1 1 auto", minHeight: 0, minWidth: 0}}>
                             {/* Left Panel */}
                             {!useDrawerHistory && isLeftPanelOpen && (
                                 <HistoryPanel
@@ -502,6 +575,7 @@ const Agent: React.FC<AgentProps> = ({ vm, workspace, editorThemeMode = "light" 
                                         </div>
                                     </div>
                                 )}
+                            </div>
                             </div>
                         </div>
                     </ExpansionBox>,

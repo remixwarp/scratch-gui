@@ -4660,6 +4660,21 @@ class MenuBar extends React.Component {
                                                     id="gui.menuBar.lintSystem"
                                                 />
                                             </MenuItem>
+                                            <MenuItem
+                                                onClick={() => {
+                                                    if (window.RW02Agent && typeof window.RW02Agent.toggle === 'function') {
+                                                        window.RW02Agent.toggle();
+                                                    }
+                                                    this.handleCloseVariousTools();
+                                                    this.props.onRequestCloseTools();
+                                                }}
+                                            >
+                                                <FormattedMessage
+                                                    defaultMessage="02Agent"
+                                                    description="Menu bar item to open the 02Agent window"
+                                                    id="gui.menuBar.zeroTwoAgent"
+                                                />
+                                            </MenuItem>
                                         </MenuSection>
                                     </MenuBarMenu>
                                 </MenuLabel>
