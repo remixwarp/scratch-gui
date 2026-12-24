@@ -5,12 +5,13 @@ import { BridgeStatus, ChatSession } from "../types";
 const EDITOR_MODE_OPTIONS = [
     {value: "02", label: "02模式"},
     {value: "remix", label: "remix模式"},
+    {value: "remix-lite", label: "remix小模型(10B)"},
 ];
 
 const getEditorMode = (): string => {
     try {
         const mode = localStorage.getItem("rw:editorMode") || "02";
-        return mode === "remix" ? "remix" : "02";
+        return mode === "remix" || mode === "remix-lite" ? mode : "02";
     } catch (e) {
         return "02";
     }
@@ -83,7 +84,7 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
                         className={shell.modeSelect}
                         value={editorMode}
                         onChange={(e) => setEditorMode(e.target.value)}
-                        title="切换编辑器模式（02 模式 / remix 模式）"
+                        title="切换编辑器模式（02模式 / remix模式 / remix小模型(10B)）"
                         aria-label="切换编辑器模式"
                     >
                         {EDITOR_MODE_OPTIONS.map(option => (

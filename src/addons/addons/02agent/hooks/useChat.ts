@@ -3,7 +3,7 @@ import { FlattenedAgent, Attachment, ChatMessage, ChatStats, TokenUsage } from "
 import { AITools, measureAsync, measureSync } from "../tools";
 import { scratchToolSchemas, rwExecToolSchema } from "../toolSchemas";
 import { getProviderAdapter, isProviderImplemented } from "../providerAdapters";
-import { callAITool, MUTATING_TOOLS } from "../toolRuntime";
+import { callAITool, isSmallModelMode, MAX_SMALL_MODEL_OUTPUT_CHARS, MUTATING_TOOLS, normalizeRWCommand } from "../toolRuntime";
 
 interface UseChatOptions {
     messages: ChatMessage[];
@@ -35,37 +35,68 @@ const MAX_TOOL_ROUNDS = 8;
 const TOOLS_UNSUPPORTED_AGENTS = new Set<string>();
 const MAX_MARKDOWN_ROUNDS = 8;
 const MAX_MARKDOWN_COMMANDS_PER_TURN = 12;
+// 10B 级小模型：每轮只执行 1 条命令、缩短上下文与回灌，避免因一次输出多条依赖命令而失败。
+const MAX_SMALL_MODEL_MARKDOWN_ROUNDS = 24;
+const MAX_SMALL_MODEL_COMMANDS_PER_TURN = 1;
+const MAX_SMALL_MODEL_REQUEST_CHARS = 24000;
+const MAX_SMALL_MODEL_USER_TURNS = 6;
+
+const RW_KNOWN_HEADS = /^(?:rw\s+)?(?:open|index|cd|tree|target|read|edit|seg|val|save|search|status|diff|undo|help|ls|cat|list|targets|sprites|segs|segments|use|saveall)\b/i;
 
 // 纯 chat（不支持工具调用）模型按 ```rw 代码块输出 rw 命令，这里提取并逐条执行。
-const extractRWCommands = (text: string): string[] => {
+// 小模型常把一条带 XML 的命令写成多行：连续的非命令续行会拼回上一条命令。
+const extractRWCommands = (text: string, smallModelMode = false): string[] => {
     const commands: string[] = [];
     const seen = new Set<string>();
-    const fenceRe = /```([a-zA-Z0-9_-]*)\s*\n([\s\S]*?)```/g;
-    let match: RegExpExecArray | null;
-    while ((match = fenceRe.exec(String(text || ""))) !== null) {
-        const lang = (match[1] || "").toLowerCase();
-        const lines = (match[2] || "")
+    const pushCommand = (raw: string) => {
+        const command = normalizeRWCommand(raw);
+        if (command && !seen.has(command)) {
+            seen.add(command);
+            commands.push(command);
+        }
+    };
+    const collectLines = (body: string, acceptBare: boolean) => {
+        const lines = String(body || "")
             .split(/\r?\n/)
             .map(line => line.trim())
             .filter(line => line && !line.startsWith("#") && !line.startsWith("//"));
+        for (const line of lines) {
+            const isCommandStart = /^rw\s+/i.test(line) || (acceptBare && RW_KNOWN_HEADS.test(line));
+            if (isCommandStart) {
+                pushCommand(line);
+            } else if (smallModelMode && commands.length > 0 && !/^```/.test(line)) {
+                // 小模型 XML 续行：拼接到上一条命令（如 rw seg replace 3 <xml ...> 跨行）
+                commands[commands.length - 1] = normalizeRWCommand(
+                    `${commands[commands.length - 1]} ${line}`,
+                );
+            }
+        }
+    };
+
+    const rawText = String(text || "");
+    const fenceRe = /```([a-zA-Z0-9_-]*)\s*\n([\s\S]*?)```/g;
+    let match: RegExpExecArray | null;
+    let foundFence = false;
+    while ((match = fenceRe.exec(rawText)) !== null) {
+        const lang = (match[1] || "").toLowerCase();
         if (lang === "rw" || lang === "rwcmd" || lang === "rw-command") {
-            lines.forEach(line => {
-                const command = /^rw\s+/i.test(line) ? line : `rw ${line}`;
-                if (!seen.has(command)) {
-                    seen.add(command);
-                    commands.push(command);
-                }
-            });
+            foundFence = true;
+            collectLines(match[2], true);
         } else if (lang === "" || lang === "bash" || lang === "sh" || lang === "shell" || lang === "text") {
-            lines.filter(line => /^rw\s+/i.test(line)).forEach(command => {
-                if (!seen.has(command)) {
-                    seen.add(command);
-                    commands.push(command);
-                }
-            });
+            const body = String(match[2] || "");
+            if (/^rw\s+/im.test(body) || (smallModelMode && RW_KNOWN_HEADS.test(body.trim()))) {
+                foundFence = true;
+                collectLines(body, lang === "");
+            }
         }
     }
-    return commands.slice(0, MAX_MARKDOWN_COMMANDS_PER_TURN);
+    // 小模型兜底：没写代码块时，若整条回复就是单行 rw 命令，也直接执行。
+    if (!foundFence && smallModelMode) {
+        const bare = rawText.trim().split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+        if (bare.length === 1 && /^rw\s+/i.test(bare[0])) pushCommand(bare[0]);
+    }
+    const limit = smallModelMode ? MAX_SMALL_MODEL_COMMANDS_PER_TURN : MAX_MARKDOWN_COMMANDS_PER_TURN;
+    return commands.slice(0, limit);
 };
 const MAX_PLAN_TOOL_ROUNDS = 12;
 
@@ -184,7 +215,11 @@ const estimateMessageChars = (message: ChatMessage) => {
 };
 
 // Keep only the recent user turns within a character budget so long sessions still fit the provider context.
-const selectMessagesForRequest = (messages: ChatMessage[]) => {
+const selectMessagesForRequest = (
+    messages: ChatMessage[],
+    maxUserTurns = MAX_REQUEST_USER_TURNS,
+    maxChars = MAX_REQUEST_CHARS,
+) => {
     if (messages.length === 0) return messages;
 
     const userIndexes: number[] = [];
@@ -193,11 +228,11 @@ const selectMessagesForRequest = (messages: ChatMessage[]) => {
     });
 
     let startIndex =
-        userIndexes.length > MAX_REQUEST_USER_TURNS ? userIndexes[userIndexes.length - MAX_REQUEST_USER_TURNS] : 0;
+        userIndexes.length > maxUserTurns ? userIndexes[userIndexes.length - maxUserTurns] : 0;
     let selected = messages.slice(startIndex);
     let totalChars = selected.reduce((sum, message) => sum + estimateMessageChars(message), 0);
 
-    while (totalChars > MAX_REQUEST_CHARS) {
+    while (totalChars > maxChars) {
         let nextUserIndex = -1;
         for (let index = startIndex + 1; index < messages.length; index++) {
             if (messages[index].role === "user") {
@@ -399,20 +434,63 @@ export const PLAN_MODE_PROMPT = `Plan mode (read-only) is active:
 - Never claim that something was changed. The user will approve the plan before execution starts.
 - If the user's message is only a question, answer it directly; keep the plan short.`;
 
+// 10B 级小模型专用提示词：极短、单一命令协议、不混入 02engine DSL 与默认工具映射。
+export const SMALL_MODEL_PROMPT = `你是 RemixWarp 作品编辑助手，只用 rw 命令修改当前已打开的作品。
+
+输出规则（必须严格遵守）：
+- 每次回复只输出一个 \`\`\`rw 代码块，块内只写一行命令；不要输出解释、JSON、工具调用或 JS 代码。
+- 编辑器会自动执行这条命令并把真实输出回灌给你，你再根据输出决定下一条命令。
+- 全部改完并保存后，用一句中文说明改动，不再输出代码块。
+
+最小流程：
+1. rw index  （自动同步当前编辑器作品；禁止 rw open）
+2. rw target list  （查看角色/背景名称）
+3. rw target use <名称>  （选中要编辑的角色或背景）
+4. rw seg list  （查看积木段号、字段名与 XML）
+5. 按需修改：
+   - 改字段值：rw val <段号> <字段名> -> <新值>
+   - 替换整段积木：rw seg replace <段号> <完整积木XML>
+   - 追加积木 XML：rw seg insert <段号> after <积木XML>
+   - 改 SVG 或文本：rw edit <文件> replace "旧串" -> "新串"
+6. 每次写操作后必须重新 rw seg list 才能继续改；最后 rw status 核对，rw save --all 保存。
+
+出错处理：200 成功；400 参数错；404 文件/角色不存在；409 段号失效→先 rw seg list；416 范围越界；422 先 rw index 或 rw target use。
+不确定文件名时先 rw tree 或 rw search all <关键词>。`;
+
+const getSmallModelContextHint = (): string => {
+    try {
+        const state = (window as any)?.RW_LLM_BRIDGE?.getState?.();
+        if (!state || !Array.isArray(state.targets)) return "";
+        const names = state.targets.map((target: any) => target.name).join("、");
+        const dirty = Array.isArray(state.dirty) ? state.dirty.length : 0;
+        return `【当前作品快照】角色/背景：${names || "无"}；未保存文件：${dirty}。第一条命令请输出 rw index。`;
+    } catch (_error) {
+        return "";
+    }
+};
+
 const isRemixMode = (): boolean => {
     try {
-        return localStorage.getItem("rw:editorMode") === "remix";
+        const mode = localStorage.getItem("rw:editorMode");
+        return mode === "remix" || mode === "remix-lite";
     } catch (_error) {
         return false;
     }
 };
 
-const buildSystemPrompt = (planMode: boolean, remixMode: boolean): string =>
-    [SYSTEM_PROMPT, remixMode ? REMIX_MODE_PROMPT : "", planMode ? PLAN_MODE_PROMPT : ""]
+const buildSystemPrompt = (planMode: boolean, remixMode: boolean, smallModelMode: boolean): string => {
+    if (smallModelMode) {
+        const hint = getSmallModelContextHint();
+        return hint ? `${SMALL_MODEL_PROMPT}\n\n${hint}` : SMALL_MODEL_PROMPT;
+    }
+    return [SYSTEM_PROMPT, remixMode ? REMIX_MODE_PROMPT : "", planMode ? PLAN_MODE_PROMPT : ""]
         .filter(Boolean)
         .join("\n\n");
+};
 
-const getToolSchemasForMode = (planMode: boolean, remixMode: boolean) => {
+const getToolSchemasForMode = (planMode: boolean, remixMode: boolean, smallModelMode: boolean) => {
+    // 小模型模式不发送 tools，只走 ```rw 代码块协议，避免工具选择错误与 tools[i].type 400。
+    if (smallModelMode) return [rwExecToolSchema];
     const base = planMode
         ? scratchToolSchemas.filter((tool) => !MUTATING_TOOLS.has(tool.function.name))
         : scratchToolSchemas;
@@ -515,8 +593,9 @@ export function useChat({
         abortControllerRef.current = new AbortController();
 
         const activeRemixMode = isRemixMode();
-        const activeSystemPrompt = buildSystemPrompt(activePlanMode, activeRemixMode);
-        const activeToolSchemas = getToolSchemasForMode(activePlanMode, activeRemixMode);
+        const activeSmallModelMode = activeRemixMode && isSmallModelMode();
+        const activeSystemPrompt = buildSystemPrompt(activePlanMode, activeRemixMode, activeSmallModelMode);
+        const activeToolSchemas = getToolSchemasForMode(activePlanMode, activeRemixMode, activeSmallModelMode);
         // const maxToolRounds = activePlanMode ? MAX_PLAN_TOOL_ROUNDS : MAX_TOOL_ROUNDS;
         setIsPlanReady(false);
 
@@ -649,7 +728,9 @@ export function useChat({
                 //     break;
                 // }
 
-                const requestMessages = selectMessagesForRequest(currentMessages);
+                const requestMessages = activeSmallModelMode
+                    ? selectMessagesForRequest(currentMessages, MAX_SMALL_MODEL_USER_TURNS, MAX_SMALL_MODEL_REQUEST_CHARS)
+                    : selectMessagesForRequest(currentMessages);
                 activeRequestStats = {
                     startedAt: Date.now(),
                     firstTokenAt: null,
@@ -736,7 +817,7 @@ export function useChat({
                     },
                 };
                 const agentKey = `${currentAgent.provider}|${currentAgent.baseUrl}|${currentAgent.modelName}`;
-                const sendTools = !TOOLS_UNSUPPORTED_AGENTS.has(agentKey);
+                const sendTools = !activeSmallModelMode && !TOOLS_UNSUPPORTED_AGENTS.has(agentKey);
                 let data;
                 try {
                     data = await providerAdapter.sendChatCompletion({
@@ -845,9 +926,12 @@ export function useChat({
                 } else {
                     completedNormally = true;
                     const mdCommands = activeRemixMode
-                        ? extractRWCommands(responseMessage.content || "")
+                        ? extractRWCommands(responseMessage.content || "", activeSmallModelMode)
                         : [];
-                    if (mdCommands.length > 0 && markdownRounds < MAX_MARKDOWN_ROUNDS) {
+                    const maxMarkdownRounds = activeSmallModelMode
+                        ? MAX_SMALL_MODEL_MARKDOWN_ROUNDS
+                        : MAX_MARKDOWN_ROUNDS;
+                    if (mdCommands.length > 0 && markdownRounds < maxMarkdownRounds) {
                         markdownRounds += 1;
                         const feedbackLines: string[] = [
                             "RemixWarp 终端已自动执行你刚才输出的 rw 命令，结果如下：",
@@ -857,14 +941,23 @@ export function useChat({
                                 const result = await measureAsync("tool:rwExec", () =>
                                     callTool("rwExec", { command }, activePlanMode),
                                 );
+                                const output = String(result?.output || "(无输出)");
                                 feedbackLines.push(
-                                    `$ ${command}\n[${result?.status ?? 200}]\n${result?.output || "(无输出)"}`,
+                                    `$ ${command}\n[${result?.status ?? 200}]\n` +
+                                    (activeSmallModelMode && output.length > MAX_SMALL_MODEL_OUTPUT_CHARS
+                                        ? output.slice(0, MAX_SMALL_MODEL_OUTPUT_CHARS) + "\n...(输出已截断)"
+                                        : output),
                                 );
                             } catch (execError: any) {
                                 feedbackLines.push(
                                     `$ ${command}\n[Error]\n${execError?.message || String(execError)}`,
                                 );
                             }
+                        }
+                        if (activeSmallModelMode) {
+                            feedbackLines.push(
+                                "下一步：只输出 1 条 rw 命令放进 ```rw 代码块；改完执行 rw save --all 后用一句中文总结。",
+                            );
                         }
                         currentMessages = [
                             ...currentMessages,

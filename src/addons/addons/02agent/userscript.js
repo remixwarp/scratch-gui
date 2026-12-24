@@ -13,7 +13,7 @@ const WINDOW_ID = 'rw-02agent-window';
 const getEditorMode = () => {
     try {
         const mode = localStorage.getItem('rw:editorMode') || '02';
-        return mode === 'remix' ? 'remix' : '02';
+        return mode === 'remix' || mode === 'remix-lite' ? mode : '02';
     } catch (e) {
         return '02';
     }
@@ -137,7 +137,7 @@ export default addonApi => {
     const onModeChange = e => {
         const mode = (e && e.detail) || getEditorMode();
         if (mode === '02') openAgentWindow();
-        if (mode === 'remix') {
+        if (mode === 'remix' || mode === 'remix-lite') {
             ensureRWEngine();
             const api = () => window.RW_TERMINAL_API || null;
             window.RW_LLM_BRIDGE = {

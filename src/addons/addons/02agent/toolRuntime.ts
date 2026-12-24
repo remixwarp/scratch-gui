@@ -1,3 +1,51 @@
+// 小参数模型（~10B）友好：统一命令写法、纠正常见别名、避免 rw open 死锁。
+const RW_COMMAND_ALIASES: Record<string, string> = {
+  ls: "tree",
+  dir: "tree",
+  list: "tree",
+  cat: "read",
+  targets: "target list",
+  sprites: "target list",
+  segs: "seg list",
+  segments: "seg list",
+  saveall: "save --all",
+};
+
+export const isSmallModelMode = (): boolean => {
+  try {
+    return typeof localStorage !== "undefined" && localStorage.getItem("rw:editorMode") === "remix-lite";
+  } catch (_error) {
+    return false;
+  }
+};
+
+export const MAX_SMALL_MODEL_OUTPUT_CHARS = 2600;
+
+export const normalizeRWCommand = (raw: string): string => {
+  let command = String(raw || "")
+    .replace(/[\u201c\u201d]/g, '"')
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/```[a-zA-Z0-9_-]*\s*/g, "")
+    .trim()
+    .split(/\r?\n/)[0]
+    .trim();
+  if (!command) return "";
+  command = command.replace(/^(?:remixwarp\S*|\w+@\w+)?\$\s*/i, "").trim();
+  command = command.replace(/^rw\s+/i, "").trim();
+  if (!command) return "";
+  const parts = command.split(/\s+/);
+  const head = (parts[0] || "").toLowerCase();
+  // 当前作品已由编辑器自动同步，禁止 rw open 死锁。
+  if (head === "open" || head === "index") return "rw index";
+  if (head === "use" && parts.length > 1) return `rw target ${command}`;
+  const alias = RW_COMMAND_ALIASES[head];
+  if (alias) {
+    const rest = parts.slice(1).join(" ");
+    command = rest ? `${alias} ${rest}` : alias;
+  }
+  return `rw ${command}`;
+};
+
 export const REQUIRED_TOOL_ARGUMENTS: Record<string, string[]> = {
   readFile: ["path"],
   readVariable: [],
@@ -406,7 +454,7 @@ export const callAITool = async (
   validateToolArguments(functionName, args);
 
   if (functionName === "rwExec") {
-    const command = String(args.command || "").trim();
+    const command = normalizeRWCommand(String(args.command || ""));
     if (!command) throw new Error("Tool rwExec requires a non-empty command");
     const win: any = typeof window !== "undefined" ? window : null;
     const bridge = win && win.RW_LLM_BRIDGE;
@@ -417,18 +465,33 @@ export const callAITool = async (
         "rwExec is unavailable: Remix mode terminal bridge is not ready. Open a project in the editor first, then switch to remix mode.",
       );
     }
+    const smallModelMode = isSmallModelMode();
     const startedAt = Date.now();
-    const raw = await api.exec(command);
-    const status = raw && typeof raw.status === "number" ? raw.status : 200;
-    const lines: string[] = Array.isArray(raw?.lines)
+    let raw = await api.exec(command);
+    let status = raw && typeof raw.status === "number" ? raw.status : 200;
+    let lines: string[] = Array.isArray(raw?.lines)
       ? raw.lines.map((line: any) => (typeof line === "string" ? line : String(line?.text ?? "")))
       : [];
+    // 10B 级小模型常忘记「改完必重数」导致 409：自动重列段号并重试一次原命令。
+    if (smallModelMode && status === 409 && /^rw\s+(seg|val)\b/.test(command)) {
+      await api.exec("rw seg list");
+      raw = await api.exec(command);
+      status = raw && typeof raw.status === "number" ? raw.status : 200;
+      lines = Array.isArray(raw?.lines)
+        ? raw.lines.map((line: any) => (typeof line === "string" ? line : String(line?.text ?? "")))
+        : [];
+      lines = ["[10B 友好] 检测到 409，已自动执行 rw seg list 重新编号后重试：", ...lines];
+    }
+    let output = lines.join("\n");
+    if (smallModelMode && output.length > MAX_SMALL_MODEL_OUTPUT_CHARS) {
+      output = output.slice(0, MAX_SMALL_MODEL_OUTPUT_CHARS) + "\n...(输出已截断，需要详情请执行 rw help 或 rw seg list)";
+    }
     const payload = {
       command,
       status,
       success: status >= 200 && status < 300,
       lines,
-      output: lines.join("\n"),
+      output,
       durationMs: Date.now() - startedAt,
       clear: Boolean(raw?.clear),
     };
