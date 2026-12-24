@@ -12,9 +12,10 @@ const WINDOW_ID = 'rw-02agent-window';
 
 const getEditorMode = () => {
     try {
-        return localStorage.getItem('rw:editorMode') || 'default';
+        const mode = localStorage.getItem('rw:editorMode') || '02';
+        return mode === 'remix' ? 'remix' : '02';
     } catch (e) {
-        return 'default';
+        return '02';
     }
 };
 

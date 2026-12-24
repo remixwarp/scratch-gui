@@ -5,6 +5,7 @@ import { PROVIDER_DEFAULT_CONTEXT_WINDOWS, PROVIDER_DEFAULT_URLS } from "../cons
 
 type SettingsSection = "agents" | "appearance" | "debug" | "about";
 type ThemeMode = "dark" | "light";
+type UiSkin = "02" | "mistwarp";
 
 interface SettingsModalProps {
     agents: Agent[];
@@ -16,6 +17,8 @@ interface SettingsModalProps {
     onEditAgent: (agent: Agent | null) => void;
     themeMode: ThemeMode;
     onThemeModeChange: (theme: ThemeMode) => void;
+    uiSkin?: UiSkin;
+    onUiSkinChange?: (skin: UiSkin) => void;
     debugMode: boolean;
     onToggleDebugMode: (next: boolean) => void;
     onOpenBenchmark: () => void;
@@ -149,6 +152,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     onEditAgent,
     themeMode,
     onThemeModeChange,
+    uiSkin = "02",
+    onUiSkinChange,
     debugMode,
     onToggleDebugMode,
     onOpenBenchmark,
@@ -654,6 +659,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         ) : null}
 
                         {activeSection === "appearance" ? (
+                            <div className={settings.sectionStack}>
                             <section className={settings.card}>
                                 <div className={settings.cardHeader}>
                                     <div>
@@ -681,6 +687,34 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                     </div>
                                 </div>
                             </section>
+                            <section className={settings.card}>
+                                <div className={settings.cardHeader}>
+                                    <div>
+                                        <h5>界面风格</h5>
+                                    </div>
+                                </div>
+                                <div className={settings.cardBody}>
+                                    <div className={settings.themeChoices}>
+                                        <button
+                                            type="button"
+                                            className={`${settings.themeChoice} ${uiSkin === "mistwarp" ? settings.themeChoiceActive : ""}`}
+                                            onClick={() => onUiSkinChange?.("mistwarp")}
+                                        >
+                                            <strong>MistwarpUI</strong>
+                                            <span>与 MistWarp 编辑器一致的界面风格与配色。</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className={`${settings.themeChoice} ${uiSkin === "02" ? settings.themeChoiceActive : ""}`}
+                                            onClick={() => onUiSkinChange?.("02")}
+                                        >
+                                            <strong>02 UI</strong>
+                                            <span>当前 02Agent 自带的工作台界面。</span>
+                                        </button>
+                                    </div>
+                                </div>
+                            </section>
+                            </div>
                         ) : null}
 
                         {activeSection === "debug" ? (

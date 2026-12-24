@@ -35,29 +35,6 @@ const DEFAULT_CONTAINER_INFO = {
 type ThemeMode = "dark" | "light";
 type AgentProps = PluginContext & { editorThemeMode?: ThemeMode };
 
-const EDITOR_MODES = [
-    {id: "default", label: "默认模式"},
-    {id: "02", label: "02模式"},
-    {id: "remix", label: "remix模式"},
-];
-
-const getEditorMode = () => {
-    try {
-        return localStorage.getItem("rw:editorMode") || "default";
-    } catch (e) {
-        return "default";
-    }
-};
-
-const setEditorMode = (mode: string) => {
-    try {
-        localStorage.setItem("rw:editorMode", mode);
-    } catch (e) {
-        // ignore storage errors
-    }
-    window.dispatchEvent(new CustomEvent("rw-editor-mode-change", {detail: mode}));
-};
-
 const IconMenu = () => (
     <svg viewBox="0 0 24 24" fill="none" strokeWidth="2" stroke="currentColor"
         strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -78,8 +55,7 @@ const IconArrowLeft = () => (
 const Agent: React.FC<AgentProps> = ({ vm, workspace, editorThemeMode = "light" }) => {
     console.log(`[02Agent] Rendering\n vm:`, vm)
     const [visible, setVisible] = React.useState(false);
-    const [editorMode, setEditorModeState] = React.useState<string>(getEditorMode);
-    const [commandLog, setCommandLog] = React.useState<Array<{id: string; time: string; command: string; status: number}>>([]);
+    const [uiSkin, setUiSkin] = useStoredState<string>("02AGENT_UI_SKIN", "02");
 
     const [isAgentMenuOpen, setIsAgentMenuOpen] = React.useState(false);
     const [isComposerExpanded, setIsComposerExpanded] = React.useState(false);
@@ -103,33 +79,9 @@ const Agent: React.FC<AgentProps> = ({ vm, workspace, editorThemeMode = "light" 
     }, [editorThemeMode]);
 
     React.useEffect(() => {
-        const syncMode = () => setEditorModeState(getEditorMode());
         const openWindow = () => setVisible(true);
-        window.addEventListener("rw-editor-mode-change", syncMode);
         window.addEventListener("rw-02agent-open", openWindow);
-        const onAgentCommand = (event: Event) => {
-            const detail = (event as CustomEvent).detail || {};
-            if (!detail.command) return;
-            const now = new Date();
-            const time = [now.getHours(), now.getMinutes(), now.getSeconds()]
-                .map(v => String(v).padStart(2, "0"))
-                .join(":");
-            setCommandLog(previous => [
-                ...previous.slice(-19),
-                {
-                    id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-                    time,
-                    command: String(detail.command),
-                    status: Number(detail.status ?? 200),
-                },
-            ]);
-        };
-        window.addEventListener("rw-agent-command", onAgentCommand);
-        return () => {
-            window.removeEventListener("rw-editor-mode-change", syncMode);
-            window.removeEventListener("rw-02agent-open", openWindow);
-            window.removeEventListener("rw-agent-command", onAgentCommand);
-        };
+        return () => window.removeEventListener("rw-02agent-open", openWindow);
     }, []);
 
     React.useEffect(() => {
@@ -375,87 +327,8 @@ const Agent: React.FC<AgentProps> = ({ vm, workspace, editorThemeMode = "light" 
                     >
                         <div
                             className={`${shell.appShell} ${themeStyles.themeRoot} ${themeMode === "dark" ? themeStyles.themeDark : themeStyles.themeLight
-                                }`}
-                            style={{flexDirection: "column"}}
+                                } ${uiSkin === "mistwarp" ? themeStyles.mistwarpUI : ""}`}
                         >
-                            <div
-                                className="rw-02agent-mode-bar"
-                                style={{
-                                    flex: "0 0 auto",
-                                    display: "flex",
-                                    alignItems: "center",
-                                    gap: 6,
-                                    padding: "6px 10px",
-                                    borderBottom: "1px solid var(--ai-border-subtle, rgba(128,128,128,0.2))",
-                                    background: "var(--ai-bg-sidebar, transparent)",
-                                    fontSize: 12,
-                                }}
-                            >
-                                <span style={{opacity: 0.75, marginRight: 2}}>模式</span>
-                                {EDITOR_MODES.map(m => {
-                                    const active = editorMode === m.id;
-                                    return (
-                                        <button
-                                            key={m.id}
-                                            type="button"
-                                            onClick={() => setEditorMode(m.id)}
-                                            style={{
-                                                padding: "3px 10px",
-                                                borderRadius: 6,
-                                                border: active ? "1px solid var(--ai-primary, #4d97ff)" : "1px solid transparent",
-                                                background: active ? "var(--ai-primary, #4d97ff)" : "transparent",
-                                                color: active ? "#fff" : "var(--ai-text-primary, inherit)",
-                                                cursor: "pointer",
-                                                fontSize: 12,
-                                            }}
-                                        >
-                                            {m.label}
-                                        </button>
-                                    );
-                                })}
-                            </div>
-                            {editorMode === "remix" ? (
-                                <div
-                                    className="rw-02agent-cmd-bar"
-                                    style={{
-                                        flex: "0 0 auto",
-                                        padding: "6px 10px",
-                                        borderBottom: "1px solid var(--ai-border-subtle, rgba(128,128,128,0.2))",
-                                        background: "var(--ai-bg-main, transparent)",
-                                        fontSize: 11,
-                                    }}
-                                >
-                                    <div style={{display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 4}}>
-                                        <span style={{opacity: 0.8, fontWeight: 600}}>AI 执行的 rw 命令</span>
-                                        <button
-                                            type="button"
-                                            onClick={() => setCommandLog([])}
-                                            style={{border: "none", background: "transparent", cursor: "pointer", opacity: 0.65, fontSize: 11}}
-                                        >
-                                            清空
-                                        </button>
-                                    </div>
-                                    <div style={{maxHeight: 96, overflowY: "auto", fontFamily: "monospace"}}>
-                                        {commandLog.length === 0 ? (
-                                            <div style={{opacity: 0.55}}>remix 模式下 AI 运行的 rw 命令会实时显示在这里</div>
-                                        ) : commandLog.map(item => (
-                                            <div
-                                                key={item.id}
-                                                style={{
-                                                    color: item.status >= 200 && item.status < 300 ? "var(--ai-text-primary, inherit)" : "#f14c4c",
-                                                    whiteSpace: "pre-wrap",
-                                                    wordBreak: "break-all",
-                                                    lineHeight: 1.5,
-                                                }}
-                                            >
-                                                <span style={{opacity: 0.55}}>{item.time}</span> $ {item.command}
-                                                <span style={{opacity: 0.7}}> [{item.status}]</span>
-                                            </div>
-                                        ))}
-                                    </div>
-                                </div>
-                            ) : null}
-                            <div style={{display: "flex", flex: "1 1 auto", minHeight: 0, minWidth: 0}}>
                             {/* Left Panel */}
                             {!useDrawerHistory && isLeftPanelOpen && (
                                 <HistoryPanel
@@ -590,6 +463,8 @@ const Agent: React.FC<AgentProps> = ({ vm, workspace, editorThemeMode = "light" 
                                         onEditAgent={setEditingAgent}
                                         themeMode={themeMode}
                                         onThemeModeChange={setThemeMode}
+                                        uiSkin={uiSkin === "mistwarp" ? "mistwarp" : "02"}
+                                        onUiSkinChange={setUiSkin}
                                         debugMode={debugMode}
                                         onToggleDebugMode={(next) => setDebugMode(next)}
                                         onOpenBenchmark={() => setShowDebugPanel(true)}
@@ -636,7 +511,6 @@ const Agent: React.FC<AgentProps> = ({ vm, workspace, editorThemeMode = "light" 
                                         </div>
                                     </div>
                                 )}
-                            </div>
                             </div>
                         </div>
                     </ExpansionBox>,

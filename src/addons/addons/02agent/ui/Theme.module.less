@@ -140,3 +140,52 @@
     --ai-syntax-identifier: #8250df;
     --ai-syntax-punctuation: #24292f;
 }
+
+/* MistwarpUI：贴合 MistWarp / RemixWarp 编辑器外观（蓝色主色、方正控件、编辑器色板） */
+.mistwarpUI {
+    --ai-font-sans: "Helvetica Neue", Helvetica, Arial, "PingFang SC", "Microsoft YaHei", sans-serif;
+    --ai-radius-xs: 0px;
+    --ai-radius-sm: 2px;
+    --ai-radius-md: 3px;
+    --ai-radius-lg: 4px;
+    --ai-radius-xl: 5px;
+    --ai-accent: #4d97ff;
+    --ai-accent-strong: #3373dc;
+    --ai-accent-bg: rgba(77, 151, 255, 0.14);
+    --ai-send-bg: #4d97ff;
+    --ai-send-fg: #ffffff;
+    --ai-bg-surface-active: #4d97ff;
+}
+
+.mistwarpUI.themeDark {
+    --ai-bg-app: var(--editor-background, #1e1e1e);
+    --ai-bg-sidebar: var(--editor-background, #191919);
+    --ai-bg-surface: var(--editor-background-primary, #252525);
+    --ai-bg-surface-hover: var(--editor-background-hover, #2e2e2e);
+    --ai-bg-elevated: var(--editor-background-primary, #292929);
+    --ai-bg-input: var(--editor-background, #1f1f1f);
+    --ai-bg-code: var(--editor-background, #171717);
+    --ai-border-subtle: var(--editor-border, #333333);
+    --ai-border: var(--editor-border, #424242);
+    --ai-border-strong: var(--editor-border, #555555);
+    --ai-text-primary: var(--editor-foreground, #e6e6e6);
+    --ai-text-secondary: var(--editor-foreground, #c2c2c2);
+}
+
+.mistwarpUI.themeLight {
+    --ai-bg-app: var(--editor-background, #f5f7fa);
+    --ai-bg-sidebar: var(--editor-background, #eef1f5);
+    --ai-bg-surface: var(--editor-background-primary, #ffffff);
+    --ai-bg-surface-hover: var(--editor-background-hover, #e8edf5);
+    --ai-bg-elevated: var(--editor-background-primary, #ffffff);
+    --ai-bg-input: var(--editor-background-primary, #ffffff);
+    --ai-bg-code: var(--editor-background, #f0f2f5);
+    --ai-border-subtle: var(--editor-border, #d9dee6);
+    --ai-border: var(--editor-border, #c6ceda);
+    --ai-border-strong: var(--editor-border, #aab5c6);
+    --ai-text-primary: var(--editor-foreground, #222831);
+    --ai-text-secondary: var(--editor-foreground, #4a5568);
+    --ai-accent: #4d97ff;
+    --ai-accent-strong: #2f6fd6;
+    --ai-send-bg: #4d97ff;
+}

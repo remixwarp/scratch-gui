@@ -184,7 +184,11 @@ export const createRWEngine = (options = {}) => {
     const getVm = options.getVm || (() => {
         try {
             const store = window.ReduxStore;
-            return store && store.getState().scratchGui.vm;
+            const vm = store && store.getState().scratchGui.vm;
+            if (vm) return vm;
+        } catch (e) { /* ignore */ }
+        try {
+            return window.vm || window.scratchVM || null;
         } catch (e) {
             return null;
         }
@@ -197,12 +201,25 @@ export const createRWEngine = (options = {}) => {
     });
     const line = (text, cls = 'info') => ({text: String(text), cls});
 
-    const ensureOpen = () => (state.opened ? null : out(STATUSES.NO_CONTEXT, [
-        line('422 未打开作品。请先执行 rw open 或 rw index', 'error')
-    ]));
-    const ensureIndex = () => (state.opened && state.targetTable.length ? null : out(STATUSES.NO_CONTEXT, [
-        line('422 未建立索引。请先执行 rw index', 'error')
-    ]));
+    // 编辑器中已有作品（即使没有任何积木）时，自动从当前 VM 同步文件树，
+    // 避免 AI 被要求先 rw open 却又无法获取作品上下文的死锁。
+    const ensureOpen = () => {
+        if (state.opened) return null;
+        const err = openFromVM();
+        if (err) {
+            return out(STATUSES.NO_CONTEXT, [
+                line('422 未打开作品。请先在编辑器中打开一个作品', 'error')
+            ]);
+        }
+        return null;
+    };
+    const ensureIndex = () => {
+        const err = ensureOpen();
+        if (err) return err;
+        return state.targetTable.length ? null : out(STATUSES.NO_CONTEXT, [
+            line('422 未建立索引。请先执行 rw index', 'error')
+        ]);
+    };
 
     const addDir = d => {
         let cur = norm(d);
@@ -352,6 +369,10 @@ export const createRWEngine = (options = {}) => {
     };
 
     const cmdIndex = () => {
+        if (!state.opened) {
+            const syncErr = openFromVM();
+            if (syncErr) return syncErr;
+        }
         const err = ensureOpen();
         if (err) return err;
         state.targetTable.forEach((it, i) => {
@@ -789,11 +810,14 @@ export const createRWEngine = (options = {}) => {
     /** LLM 直连接口（Remix 模式调用） */
     const llmApi = {
         exec,
-        getState: () => ({
+        getState: () => {
+            if (!state.opened) openFromVM();
+            return ({
             opened: state.opened, cwd: state.cwd, targetIndex: state.targetIndex,
             targets: state.targetTable.map(t => ({index: t.index, name: t.name, isStage: t.isStage, dir: t.dir})),
             dirty: Array.from(state.dirty), segVersion: state.segVersion
-        }),
+            });
+        },
         readFile: path => {
             // LLM 接口统一按作品根绝对路径寻址（也可以传相对当前目录的路径）
             const p = norm(path);

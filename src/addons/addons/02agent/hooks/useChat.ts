@@ -362,7 +362,7 @@ Short examples:
 export const REMIX_MODE_PROMPT = `Remix mode (rw terminal worktree) is active:
 - You have a dedicated tool: rwExec. It executes ONE rw terminal command against the RemixWarp rw worktree (the real file-based view of the currently opened project: RJ-Index/ba role index, role folders, 积木/blocks.xml, 造型/*.svg, 声音/*, 代码/meta.json).
 - In Remix mode, ALWAYS use rwExec for project inspection and modification. Do NOT use the default 02Agent tools (getProjectOverview, listFiles, readFile, applyPatch, createSpriteWithSvg, addCostumeWithSvg, etc.) for project edits: they do not stay in sync with the rw worktree. Every project operation must happen through an rw command.
-- Never call "rw open" (the user opens the project file themselves). Start with "rw index"; if the worktree is not open, ask the user to open the project in the editor first.
+- The rw worktree automatically syncs from the currently opened editor project when you run "rw index" (even if the project has no blocks yet). Do not call "rw open"; start directly with "rw index" and "rw target list". If the editor truly has no project open, ask the user to open one first.
 - Mandatory workflow (rw 命令规范 v2):
   1. 先建索引：执行 "rw index" 读取 RJ-Index/ba，建立「角色名 → 文件夹」映射，之后用角色名寻址。
   2. 先列后改：修改前先执行对应的 list 类命令（rw tree、rw target list、rw seg list、rw read <文件> num、rw search ...），拿到段号或字符范围再动手。
@@ -388,7 +388,7 @@ export const REMIX_MODE_PROMPT = `Remix mode (rw terminal worktree) is active:
   rw index
   \`\`\`
 
-  The editor automatically executes these \`rw\` code blocks, shows each "$ <command> [status]" in the 02Agent command log and terminal, and feeds the real command output back to you as a user message. Then continue with the next command based on the real output. Do not invent command output; wait for the execution result. Never put multiple commands on one line, and never output "rw open".
+  The editor automatically executes these \`rw\` code blocks, shows each "$ <command> [status]" in the 02Agent command log and terminal, and feeds the real command output back to you as a user message. Then continue with the next command based on the real output. Do not invent command output; wait for the execution result. Never put multiple commands on one line, and never output "rw open" (the current editor project is synced automatically).
 - Do not paste tool-call JSON into chat. Reply with a concise summary of the rw commands you ran, their status codes, and what changed.`;
 
 export const PLAN_MODE_PROMPT = `Plan mode (read-only) is active:

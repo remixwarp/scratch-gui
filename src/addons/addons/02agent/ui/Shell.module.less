@@ -534,3 +534,30 @@
         width: 100%;
     }
 }
+
+.modeSelect {
+    height: 26px;
+    flex-shrink: 0;
+    padding: 0 4px;
+    border: 1px solid var(--ai-border);
+    border-radius: var(--ai-radius-sm);
+    background: var(--ai-bg-surface);
+    color: var(--ai-text-muted);
+    font: inherit;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    outline: none;
+}
+
+.modeSelect:hover,
+.modeSelect:focus {
+    border-color: var(--ai-border-strong);
+    background: var(--ai-bg-surface-hover);
+    color: var(--ai-text-primary);
+}
+
+.modeSelect option {
+    background: var(--ai-bg-surface);
+    color: var(--ai-text-primary);
+}

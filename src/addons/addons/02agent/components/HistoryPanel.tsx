@@ -2,6 +2,29 @@ import * as React from "react";
 import shell from "../ui/Shell.module.less";
 import { BridgeStatus, ChatSession } from "../types";
 
+const EDITOR_MODE_OPTIONS = [
+    {value: "02", label: "02模式"},
+    {value: "remix", label: "remix模式"},
+];
+
+const getEditorMode = (): string => {
+    try {
+        const mode = localStorage.getItem("rw:editorMode") || "02";
+        return mode === "remix" ? "remix" : "02";
+    } catch (e) {
+        return "02";
+    }
+};
+
+const setEditorMode = (mode: string) => {
+    try {
+        localStorage.setItem("rw:editorMode", mode);
+    } catch (e) {
+        // ignore storage errors
+    }
+    window.dispatchEvent(new CustomEvent("rw-editor-mode-change", {detail: mode}));
+};
+
 interface HistoryPanelProps {
     sessions: ChatSession[];
     currentSessionId: string;
@@ -28,6 +51,13 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
     onToggleBridge,
 }) => {
     const [showSkillHelp, setShowSkillHelp] = React.useState(false);
+    const [editorMode, setEditorModeState] = React.useState<string>(getEditorMode);
+
+    React.useEffect(() => {
+        const syncMode = () => setEditorModeState(getEditorMode());
+        window.addEventListener("rw-editor-mode-change", syncMode);
+        return () => window.removeEventListener("rw-editor-mode-change", syncMode);
+    }, []);
     const bridgeTitle = bridgeEnabled
         ? bridgeStatus === "connected"
             ? `02Agent bridge 已连接到 127.0.0.1:${bridgePort}。外部 OpenCode/Codex/Claude skill 可以动态读取 tools/prompt 并代理调用当前项目。`
@@ -49,6 +79,17 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
                     >
                         连接Skill
                     </button>
+                    <select
+                        className={shell.modeSelect}
+                        value={editorMode}
+                        onChange={(e) => setEditorMode(e.target.value)}
+                        title="切换编辑器模式（02 模式 / remix 模式）"
+                        aria-label="切换编辑器模式"
+                    >
+                        {EDITOR_MODE_OPTIONS.map(option => (
+                            <option key={option.value} value={option.value}>{option.label}</option>
+                        ))}
+                    </select>
                     <button
                         type="button"
                         className={shell.skillHelpButton}
