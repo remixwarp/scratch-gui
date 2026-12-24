@@ -1,3 +1,4 @@
+import {t} from "../l10n";
 import * as React from "react";
 import styles from "../styles.less";
 import { Attachment } from "../types";
@@ -20,7 +21,7 @@ export const AttachmentPreviewModal: React.FC<AttachmentPreviewModalProps> = ({ 
         </div>
         <pre className={styles.previewContent}>{attachment.preview || attachment.content}</pre>
         <button className={styles.closeBtn} onClick={onClose}>
-          关闭
+          {t("close", "关闭")}
         </button>
       </div>
     </div>

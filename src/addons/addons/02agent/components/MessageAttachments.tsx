@@ -1,3 +1,4 @@
+import {t} from "../l10n";
 import * as React from "react";
 import styles from "../styles.less";
 import { Attachment } from "../types";
@@ -33,10 +34,10 @@ export const MessageAttachments: React.FC<MessageAttachmentsProps> = ({ attachme
           >
             <span className={styles.attachmentBadge}>
               {attachment.kind === "workspace-ucf-range"
-                ? "片段"
+                ? t("kindSegment", "片段")
                 : attachment.kind === "workspace-ucf"
-                  ? "积木"
-                  : "文件"}
+                  ? t("kindBlock", "积木")
+                  : t("kindFile", "文件")}
             </span>
             <span className={styles.attachmentName}>{getAttachmentDisplayName(attachment, vm)}</span>
           </button>
@@ -46,7 +47,7 @@ export const MessageAttachments: React.FC<MessageAttachmentsProps> = ({ attachme
                 className={styles.attachmentExpandButton}
                 onClick={() => setExpandedId((prev) => (prev === attachment.id ? null : attachment.id))}
               >
-                {expandedId === attachment.id ? "收起" : "展开"}
+                {expandedId === attachment.id ? t("collapse", "收起") : t("expand", "展开")}
               </button>
               {expandedId === attachment.id ? (
                 <pre className={styles.attachmentPreviewBlock}>{attachment.preview}</pre>

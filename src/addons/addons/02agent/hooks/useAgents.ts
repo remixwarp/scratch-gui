@@ -1,3 +1,4 @@
+import {t} from "../l10n";
 import { useEffect, useState, useMemo } from "react";
 import useStorageInfo from "../shims/hooks/useStorageInfo";
 import { Agent, AgentModel, FlattenedAgent } from "../types";
@@ -152,7 +153,7 @@ export function useAgents() {
     >;
 
     if (!importedAgent || typeof importedAgent.provider !== "string" || typeof importedAgent.baseUrl !== "string" || typeof importedAgent.apiKey !== "string") {
-      throw new Error("导入失败：文件内容不是有效的 Agent 配置");
+      throw new Error(t("invalidAgentConfig", "导入失败：文件内容不是有效的 Agent 配置"));
     }
 
     // Handle legacy import

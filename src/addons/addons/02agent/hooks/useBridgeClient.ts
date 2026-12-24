@@ -1,3 +1,4 @@
+import {t} from "../l10n";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AITools } from "../tools";
 import { callAITool } from "../toolRuntime";
@@ -217,7 +218,7 @@ export const useBridgeClient = (vm: any) => {
     });
 
     socket.addEventListener("error", () => {
-      setLastError(`等待 AI/Skill 启动 127.0.0.1:${config.port} 桥接服务。启动后会自动连接。`);
+      setLastError(t("bridgeWaiting", "等待 AI/Skill 启动 127.0.0.1:{port} 桥接服务。启动后会自动连接。", {port: config.port}));
       setStatus("error");
     });
   }, [buildManifest, config.enabled, config.port, config.token, handleRequest, send, vm]);

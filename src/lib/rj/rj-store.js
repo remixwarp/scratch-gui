@@ -61,14 +61,22 @@ export const getCurrentRJZip = () => {
 };
 
 /**
- * 嗅探当前 RJ 容器的格式（'rj2' / 'rj'）。用于「超级重构」等面板
- * 在下载时选择正确后缀（.rj2 的积木是 XML 分片，不能存成 .rj）。
- * @returns {Promise<string>} 'rj2' 或 'rj'（默认）
+ * 嗅探当前 RJ 容器的格式（'rj3' / 'rj2' / 'rj'）。用于「超级重构」等面板
+ * 在下载时选择正确后缀（.rj3 按角色分文件夹、.rj2 的积木是 XML 分片，不能存成 .rj）。
+ * @returns {Promise<string>} 'rj3'、'rj2' 或 'rj'（默认）
  */
 export const getCurrentRJFormat = async () => {
     try {
         const zip = await getCurrentRJZip();
         if (!zip) return 'rj';
+        // .rj3 的清单位于 RJ-Index/manifest.json
+        const rj3Entry = zip.file('RJ-Index/manifest.json');
+        if (rj3Entry) {
+            const rj3Manifest = JSON.parse(await rj3Entry.async('string'));
+            if (rj3Manifest && (rj3Manifest.format === 'rj3' || rj3Manifest.magic === 'RemixWarp-RJ3-Project')) {
+                return 'rj3';
+            }
+        }
         const entry = zip.file('manifest.json');
         if (!entry) return 'rj';
         const manifest = JSON.parse(await entry.async('string'));

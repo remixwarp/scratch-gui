@@ -1,3 +1,4 @@
+import {t} from "../l10n";
 import * as React from "react";
 import toolStyles from "../ui/ToolCalls.module.less";
 import { ChatMessage, ToolCall } from "../types";
@@ -80,9 +81,9 @@ const getToolCallStatus = (result?: ChatMessage): ToolCallStatus => {
 const asArray = (value: any) => (Array.isArray(value) ? value : []);
 
 const getToolSummary = (name: string, args: any, result: any, status: ToolCallStatus) => {
-  if (status === "running") return "正在执行";
+  if (status === "running") return t("executing", "正在执行");
   if (status === "error") {
-    return result?.error || result?.message || "执行失败";
+    return result?.error || result?.message || t("execFailed", "执行失败");
   }
 
   switch (name) {
@@ -90,34 +91,34 @@ const getToolSummary = (name: string, args: any, result: any, status: ToolCallSt
       const files = asArray(result?.changedFiles);
       const operationCount = Number(result?.scriptOperationCount || 0);
       if (files.length > 0) {
-        return `已同步 ${files.length} 个文件，${operationCount} 个脚本操作`;
+        return t("syncedFiles", "已同步 {files} 个文件，{ops} 个脚本操作", {files: files.length, ops: operationCount});
       }
-      return "补丁已应用";
+      return t("patchApplied", "补丁已应用");
     }
     case "getDiagnostics":
-      return result?.valid ? "诊断通过" : "发现诊断问题";
+      return result?.valid ? t("diagnosticsPassed", "诊断通过") : t("diagnosticsIssues", "发现诊断问题");
     case "readFile":
-      return `${result?.path || args?.path || "文件"} · ${result?.startLine || 1}-${result?.endLine || result?.totalLines || "?"} 行`;
+      return `${result?.path || args?.path || t("kindFile", "文件")} · ${result?.startLine || 1}-${result?.endLine || result?.totalLines || "?"} 行`;
     case "searchFiles":
     case "searchBlocks":
-      return `找到 ${result?.matchCount ?? asArray(result?.matches).length ?? 0} 条结果`;
+      return t("matchCount", "找到 {n} 条结果", {n: result?.matchCount ?? asArray(result?.matches).length ?? 0});
     case "getBlockHelp":
-      return result?.success ? `${result?.dslCall || args?.opcode || "积木"} 用法已读取` : "积木帮助读取失败";
+      return result?.success ? `${result?.dslCall || args?.opcode || t("kindBlock", "积木")} 用法已读取` : t("blockHelpFailed", "积木帮助读取失败");
     case "getScratchGuide":
-      return `${result?.title || result?.topic || args?.topic || "指南"} 已读取`;
+      return `${result?.title || result?.topic || args?.topic || t("guide", "指南")} 已读取`;
     case "runJavaScript":
-      return `JS 执行完成${result?.durationMs ? ` · ${Math.round(result.durationMs)}ms` : ""}`;
+      return t("jsDone", "JS 执行完成{duration}", {duration: result?.durationMs ? ` · ${Math.round(result.durationMs)}ms` : ""});
     case "rwExec": {
       const command = args?.command || result?.command || "";
       const code = result?.status ?? status;
       return `$ ${command}  [${code}]`;
     }
     case "getProjectOverview":
-      return `项目概览 · ${asArray(result?.files).length} 个文件`;
+      return t("projectOverview", "项目概览 · {n} 个文件", {n: asArray(result?.files).length});
     case "listFiles":
-      return `列出 ${Array.isArray(result) ? result.length : asArray(result?.files).length} 个文件`;
+      return t("listedFiles", "列出 {n} 个文件", {n: Array.isArray(result) ? result.length : asArray(result?.files).length});
     default:
-      return "执行完成";
+      return t("done", "执行完成");
   }
 };
 
@@ -142,23 +143,23 @@ const buildEntries = (toolCalls: ToolCall[], toolResults: ChatMessage[]): ToolEn
   });
 
 const STATUS_LABELS: Record<ToolCallStatus, string> = {
-  running: "执行中",
-  success: "完成",
-  error: "失败",
+  running: t("running", "执行中"),
+  success: t("completed", "完成"),
+  error: t("failed", "失败"),
 };
 
 const TOOL_LABELS: Record<string, string> = {
-  applyPatch: "修改文件",
-  getDiagnostics: "运行诊断",
-  readFile: "读取文件",
-  searchFiles: "搜索文件",
-  searchBlocks: "搜索积木",
-  getBlockHelp: "查看积木",
-  getScratchGuide: "读取指南",
-  getProjectOverview: "项目概览",
-  listFiles: "列出文件",
-  runJavaScript: "运行 JS",
-  rwExec: "rw 终端命令",
+  applyPatch: t("toolModifyFile", "修改文件"),
+  getDiagnostics: t("toolRunDiagnostics", "运行诊断"),
+  readFile: t("toolReadFile", "读取文件"),
+  searchFiles: t("toolSearchFiles", "搜索文件"),
+  searchBlocks: t("toolSearchBlocks", "搜索积木"),
+  getBlockHelp: t("toolGetBlockHelp", "查看积木"),
+  getScratchGuide: t("toolGetGuide", "读取指南"),
+  getProjectOverview: t("toolProjectOverview", "项目概览"),
+  listFiles: t("toolListFiles", "列出文件"),
+  runJavaScript: t("toolRunJS", "运行 JS"),
+  rwExec: t("toolRwExec", "rw 终端命令"),
 };
 
 const parsePatchDiff = (patch: string): DiffFile[] => {
@@ -303,7 +304,7 @@ const renderDiff = (entry: ToolEntry) => {
                 <code>{line.text || " "}</code>
               </div>
             ))}
-            {file.truncated ? <div className={toolStyles.diffTruncated}>已截断较长 diff</div> : null}
+            {file.truncated ? <div className={toolStyles.diffTruncated}>{t("diffTruncated", "已截断较长 diff")}</div> : null}
           </div>
         </details>
       ))}
@@ -313,19 +314,19 @@ const renderDiff = (entry: ToolEntry) => {
 
 const renderResultPreview = (entry: ToolEntry) => {
   if (entry.status === "running") {
-    return <div className={toolStyles.toolCallMuted}>工具仍在运行...</div>;
+    return <div className={toolStyles.toolCallMuted}>{t("toolStillRunning", "工具仍在运行...")}</div>;
   }
 
   if (entry.status === "error") {
-    return <div className={toolStyles.toolErrorBox}>{entry.result?.error || entry.rawResult || "工具调用失败"}</div>;
+    return <div className={toolStyles.toolErrorBox}>{entry.result?.error || entry.rawResult || t("toolFailed", "工具调用失败")}</div>;
   }
 
   if (entry.name === "applyPatch") {
     return (
       <div className={toolStyles.toolResultGrid}>
-        <span>文件</span>
+        <span>{t("kindFile", "文件")}</span>
         <strong>{asArray(entry.result?.changedFiles).length || parsePatchDiff(entry.args?.patch || "").length}</strong>
-        <span>脚本操作</span>
+        <span>{t("scriptOps", "脚本操作")}</span>
         <strong>{entry.result?.scriptOperationCount ?? 0}</strong>
       </div>
     );
@@ -335,11 +336,11 @@ const renderResultPreview = (entry: ToolEntry) => {
     const diagnostics = countDiagnostics([entry]);
     return (
       <div className={toolStyles.toolResultGrid}>
-        <span>状态</span>
-        <strong>{entry.result?.valid ? "通过" : "需修复"}</strong>
-        <span>错误</span>
+        <span>{t("status", "状态")}</span>
+        <strong>{entry.result?.valid ? t("passed", "通过") : t("needsFix", "需修复")}</strong>
+        <span>{t("error", "错误")}</span>
         <strong>{diagnostics.errors}</strong>
-        <span>警告</span>
+        <span>{t("warning", "警告")}</span>
         <strong>{diagnostics.warnings}</strong>
       </div>
     );
@@ -348,15 +349,15 @@ const renderResultPreview = (entry: ToolEntry) => {
   if (entry.name === "readFile") {
     return (
       <div className={toolStyles.toolResultGrid}>
-        <span>路径</span>
+        <span>{t("path", "路径")}</span>
         <strong>{entry.result?.path || entry.args?.path}</strong>
-        <span>行数</span>
+        <span>{t("lineCount", "行数")}</span>
         <strong>{entry.result?.totalLines ?? "?"}</strong>
       </div>
     );
   }
 
-  return <pre className={toolStyles.toolCompactJson}>{entry.formattedResult || "无返回内容"}</pre>;
+  return <pre className={toolStyles.toolCompactJson}>{entry.formattedResult || t("noResult", "无返回内容")}</pre>;
 };
 
 const ToolCallViewerImpl: React.FC<ToolCallViewerProps> = ({
@@ -393,17 +394,17 @@ const ToolCallViewerImpl: React.FC<ToolCallViewerProps> = ({
   };
 
   const latestEntry = entries[entries.length - 1];
-  const latestToolLabel = latestEntry ? TOOL_LABELS[latestEntry.name] || latestEntry.name : "工具";
+  const latestToolLabel = latestEntry ? TOOL_LABELS[latestEntry.name] || latestEntry.name : t("tool", "工具");
   const headerTitle = hasRunning
-    ? `正在执行 ${latestToolLabel}`
+    ? t("runningTool", "正在执行 {label}", {label: latestToolLabel})
     : errorCount > 0
-      ? `工具调用 · ${errorCount} 项失败`
+      ? t("toolCallsFailed", "工具调用 · {n} 项失败", {n: errorCount})
       : entries.length === 1
         ? latestToolLabel
-        : `工具调用 · ${entries.length} 项`;
+        : t("toolCallsCountHeader", "工具调用 · {n} 项", {n: entries.length});
   const headerMeta = hasRunning
-    ? `${entries.length} 个工具`
-    : latestEntry?.summary || `${successCount} 成功`;
+    ? t("toolsCount", "{n} 个工具", {n: entries.length})
+    : latestEntry?.summary || t("successCount", "{n} 成功", {n: successCount});
 
   return (
     <div className={`${toolStyles.toolCallSummary} ${hasRunning ? toolStyles.toolCallSummaryRunning : ""}`}>
@@ -421,7 +422,7 @@ const ToolCallViewerImpl: React.FC<ToolCallViewerProps> = ({
               {changedFiles.length > 0 ? (
                 <div className={toolStyles.changedFilesPanel}>
                   <div className={toolStyles.changedFilesHeader}>
-                    <strong>{changedFiles.length} 个文件已更改</strong>
+                    <strong>{t("filesChanged", "{n} 个文件已更改", {n: changedFiles.length})}</strong>
                     <span>
                       +{changedFiles.reduce((sum, file) => sum + file.added, 0)} -
                       {changedFiles.reduce((sum, file) => sum + file.deleted, 0)}
@@ -443,10 +444,10 @@ const ToolCallViewerImpl: React.FC<ToolCallViewerProps> = ({
               {diagnostics.errors > 0 || diagnostics.warnings > 0 ? (
                 <div className={toolStyles.diagnosticPills}>
                   <span className={diagnostics.errors > 0 ? toolStyles.diagnosticPillError : toolStyles.diagnosticPillOk}>
-                    {diagnostics.errors} 个错误
+                    {t("errorsCount", "{n} 个错误", {n: diagnostics.errors})}
                   </span>
                   <span className={diagnostics.warnings > 0 ? toolStyles.diagnosticPillWarn : toolStyles.diagnosticPillOk}>
-                    {diagnostics.warnings} 个警告
+                    {t("warningsCount", "{n} 个警告", {n: diagnostics.warnings})}
                   </span>
                 </div>
               ) : null}
@@ -473,19 +474,19 @@ const ToolCallViewerImpl: React.FC<ToolCallViewerProps> = ({
                   <div className={toolStyles.toolCallDetail}>
                     {renderDiff(entry)}
                     <div className={toolStyles.toolCallSection}>
-                      <div className={toolStyles.toolCallSectionTitle}>结果</div>
+                      <div className={toolStyles.toolCallSectionTitle}>{t("result", "结果")}</div>
                       {renderResultPreview(entry)}
                     </div>
                     <details className={toolStyles.rawToolDetails}>
-                      <summary>原始参数 / 返回</summary>
+                      <summary>{t("rawArgsReturn", "原始参数 / 返回")}</summary>
                       <div className={toolStyles.toolCallRawGrid}>
                         <div className={toolStyles.toolCallSection}>
-                          <div className={toolStyles.toolCallSectionTitle}>参数</div>
+                          <div className={toolStyles.toolCallSectionTitle}>{t("param", "参数")}</div>
                           <pre>{entry.formattedArguments || "{}"}</pre>
                         </div>
                         <div className={toolStyles.toolCallSection}>
-                          <div className={toolStyles.toolCallSectionTitle}>返回</div>
-                          <pre>{entry.formattedResult || stringifyCompact(entry.rawResult) || "无返回内容"}</pre>
+                          <div className={toolStyles.toolCallSectionTitle}>{t("return", "返回")}</div>
+                          <pre>{entry.formattedResult || stringifyCompact(entry.rawResult) || t("noResult", "无返回内容")}</pre>
                         </div>
                       </div>
                     </details>

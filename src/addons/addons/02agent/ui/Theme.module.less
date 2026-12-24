@@ -141,51 +141,462 @@
     --ai-syntax-punctuation: #24292f;
 }
 
-/* MistwarpUI：贴合 MistWarp / RemixWarp 编辑器外观（蓝色主色、方正控件、编辑器色板） */
+/* ==========================================================================
+ * MistwarpUI —— 按 MistWarp/scratch-gui 的 CSS 令牌与控件规范完整配置
+ * 参考：src/css/{colors,units,typography}.css、src/components/button/button.css、
+ *       forms/input.css、menu/menu.css、tw-fancy-checkbox/checkbox.css、
+ *       filter/filter.css、tw-settings-modal/{settings-modal,custom-themes}.css、
+ *       addons/settings/settings.css、mw-chat/chat-pane.css。
+ * 所有颜色与编辑器共用 CSS 变量，切换 MistWarp 主题/深色主题时自动同步。
+ * ========================================================================== */
 .mistwarpUI {
+    /* ---- MistWarp 设计令牌（对齐 src/css/colors.css + units.css） ---- */
+    --mw-ui-primary: var(--ui-primary, #e5f0ff);
+    --mw-ui-secondary: var(--ui-secondary, #f9fbff);
+    --mw-ui-tertiary: var(--ui-tertiary, #d9e8ff);
+    --mw-ui-modal-overlay: var(--ui-modal-overlay, rgba(0, 0, 0, 0.35));
+    --mw-ui-modal-background: var(--ui-modal-background, #ffffff);
+    --mw-ui-modal-foreground: var(--ui-modal-foreground, #575e75);
+    --mw-ui-modal-inset: color-mix(in srgb, var(--text-primary, #575e75) 6%, var(--ui-modal-background, #ffffff));
+    --mw-ui-white: var(--ui-white, #ffffff);
+    --mw-ui-black-transparent: var(--ui-black-transparent, rgba(0, 0, 0, 0.15));
+    --mw-text-primary: var(--text-primary, #575e75);
+    --mw-input-background: var(--input-background, #ffffff);
+    --mw-popover-background: var(--popover-background, #ffffff);
+    --mw-looks-secondary: var(--looks-secondary, #855cd6);
+    --mw-looks-transparent: var(--looks-transparent, rgba(133, 92, 214, 0.15));
+    --mw-looks-light-transparent: var(--looks-light-transparent, rgba(133, 92, 214, 0.15));
+    --mw-accent-foreground: var(--accent-foreground, #ffffff);
+    --mw-accent-text: var(--accent-text, var(--looks-secondary, #855cd6));
+    --mw-status-danger: var(--status-danger, #e43942);
+    --mw-status-success: var(--status-success, #0fbd7a);
+    --mw-status-warning: var(--status-warning, #ffbf00);
+    --mw-link-color: var(--link-color, #4c97ff);
+    --mw-shadow: var(--shadow, 0 2px 5px rgba(0, 0, 0, 0.15));
+    --mw-form-radius: 0.25rem; /* $form-radius = calc($space / 2) */
+    --mw-control-height: 2rem; /* 32px */
+    --mw-chat-radius: 0.75rem; /* chat-pane.css --chat-radius */
+
+    /* ---- 映射到 02Agent 皮肤变量 ---- */
     --ai-font-sans: "Helvetica Neue", Helvetica, Arial, "PingFang SC", "Microsoft YaHei", sans-serif;
-    --ai-radius-xs: 0px;
-    --ai-radius-sm: 2px;
-    --ai-radius-md: 3px;
-    --ai-radius-lg: 4px;
-    --ai-radius-xl: 5px;
-    --ai-accent: #4d97ff;
-    --ai-accent-strong: #3373dc;
-    --ai-accent-bg: rgba(77, 151, 255, 0.14);
-    --ai-send-bg: #4d97ff;
-    --ai-send-fg: #ffffff;
-    --ai-bg-surface-active: #4d97ff;
-}
+    --ai-radius-xs: 0.25rem;
+    --ai-radius-sm: 0.375rem;
+    --ai-radius-md: 0.5rem;
+    --ai-radius-lg: 0.75rem;
+    --ai-radius-xl: 0.75rem;
+    --ai-radius-pill: 999px;
+    --ai-shadow-menu: 0 8px 24px rgba(0, 0, 0, 0.15);
+    --ai-shadow-floating: 0 8px 24px rgba(0, 0, 0, 0.15);
+    --ai-shadow-medium: rgba(0, 0, 0, 0.15);
+    --ai-shadow-strong: rgba(0, 0, 0, 0.2);
+    --ai-overlay: var(--mw-ui-modal-overlay);
 
-.mistwarpUI.themeDark {
-    --ai-bg-app: var(--editor-background, #1e1e1e);
-    --ai-bg-sidebar: var(--editor-background, #191919);
-    --ai-bg-surface: var(--editor-background-primary, #252525);
-    --ai-bg-surface-hover: var(--editor-background-hover, #2e2e2e);
-    --ai-bg-elevated: var(--editor-background-primary, #292929);
-    --ai-bg-input: var(--editor-background, #1f1f1f);
-    --ai-bg-code: var(--editor-background, #171717);
-    --ai-border-subtle: var(--editor-border, #333333);
-    --ai-border: var(--editor-border, #424242);
-    --ai-border-strong: var(--editor-border, #555555);
-    --ai-text-primary: var(--editor-foreground, #e6e6e6);
-    --ai-text-secondary: var(--editor-foreground, #c2c2c2);
-}
+    --ai-bg-app: var(--mw-ui-primary);
+    --ai-bg-sidebar: var(--mw-ui-secondary);
+    --ai-bg-surface: var(--mw-ui-modal-background);
+    --ai-bg-surface-hover: var(--mw-ui-modal-inset);
+    --ai-bg-surface-active: var(--mw-looks-light-transparent);
+    --ai-bg-elevated: var(--mw-popover-background);
+    --ai-bg-input: var(--mw-input-background);
+    --ai-bg-code: var(--mw-ui-modal-inset);
 
-.mistwarpUI.themeLight {
-    --ai-bg-app: var(--editor-background, #f5f7fa);
-    --ai-bg-sidebar: var(--editor-background, #eef1f5);
-    --ai-bg-surface: var(--editor-background-primary, #ffffff);
-    --ai-bg-surface-hover: var(--editor-background-hover, #e8edf5);
-    --ai-bg-elevated: var(--editor-background-primary, #ffffff);
-    --ai-bg-input: var(--editor-background-primary, #ffffff);
-    --ai-bg-code: var(--editor-background, #f0f2f5);
-    --ai-border-subtle: var(--editor-border, #d9dee6);
-    --ai-border: var(--editor-border, #c6ceda);
-    --ai-border-strong: var(--editor-border, #aab5c6);
-    --ai-text-primary: var(--editor-foreground, #222831);
-    --ai-text-secondary: var(--editor-foreground, #4a5568);
-    --ai-accent: #4d97ff;
-    --ai-accent-strong: #2f6fd6;
-    --ai-send-bg: #4d97ff;
+    --ai-bg-danger: color-mix(in srgb, var(--mw-status-danger) 12%, transparent);
+    --ai-bg-success: color-mix(in srgb, var(--mw-status-success) 12%, transparent);
+    --ai-bg-warning: color-mix(in srgb, var(--mw-status-warning) 12%, transparent);
+
+    --ai-border-subtle: color-mix(in srgb, var(--mw-text-primary) 8%, transparent);
+    --ai-border: var(--mw-ui-black-transparent);
+    --ai-border-strong: color-mix(in srgb, var(--mw-looks-secondary) 45%, transparent);
+
+    --ai-text-primary: var(--mw-text-primary);
+    --ai-text-secondary: color-mix(in srgb, var(--mw-text-primary) 82%, transparent);
+    --ai-text-muted: color-mix(in srgb, var(--mw-text-primary) 62%, transparent);
+    --ai-text-faint: color-mix(in srgb, var(--mw-text-primary) 45%, transparent);
+
+    --ai-accent: var(--mw-looks-secondary);
+    --ai-accent-strong: color-mix(in srgb, var(--mw-looks-secondary) 88%, black);
+    --ai-accent-bg: var(--mw-looks-light-transparent);
+
+    --ai-success: var(--mw-status-success);
+    --ai-success-strong: color-mix(in srgb, var(--mw-status-success) 88%, black);
+    --ai-warning: var(--mw-status-warning);
+    --ai-warning-bg: color-mix(in srgb, var(--mw-status-warning) 18%, var(--mw-ui-modal-background));
+    --ai-warning-border: color-mix(in srgb, var(--mw-status-warning) 30%, transparent);
+    --ai-badge-bg: var(--mw-ui-modal-inset);
+    --ai-badge-text: var(--mw-text-primary);
+
+    --ai-danger: var(--mw-status-danger);
+    --ai-danger-strong: color-mix(in srgb, var(--mw-status-danger) 88%, black);
+
+    --ai-send-bg: var(--mw-looks-secondary);
+    --ai-send-fg: var(--mw-accent-foreground);
+
+    /* ---- 基础排版与焦点（MistWarp typography.css / button.css） ---- */
+    color: var(--mw-text-primary);
+    font-size: 0.875rem;
+    line-height: 1.4;
+
+    * {
+        scrollbar-width: thin;
+        scrollbar-color: color-mix(in srgb, var(--mw-text-primary) 22%, transparent) transparent;
+    }
+
+    *::-webkit-scrollbar {
+        width: 8px;
+        height: 8px;
+    }
+
+    *::-webkit-scrollbar-track {
+        background: transparent;
+    }
+
+    *::-webkit-scrollbar-thumb {
+        background-color: color-mix(in srgb, var(--mw-text-primary) 22%, transparent);
+        border-radius: 8px;
+        border: 2px solid transparent;
+        background-clip: content-box;
+    }
+
+    :focus-visible {
+        outline: 2px solid var(--mw-looks-secondary);
+        outline-offset: 2px;
+    }
+
+    /* ---- 按钮：MistWarp primary / secondary / ghost / danger / icon ---- */
+    [class*="primaryButton"],
+    [class*="modeApproveButton"],
+    [class*="expandedComposerSendButton"] {
+        height: var(--mw-control-height);
+        padding: 0 0.9rem;
+        border: 1px solid transparent;
+        border-radius: var(--ai-radius-md);
+        background: var(--mw-looks-secondary);
+        color: var(--mw-accent-foreground);
+        font-size: 0.875rem;
+        font-weight: 700;
+        line-height: 1;
+        white-space: nowrap;
+        transition: background 0.12s ease, border-color 0.12s ease, box-shadow 0.15s ease;
+    }
+
+    [class*="primaryButton"]:hover:not(:disabled),
+    [class*="modeApproveButton"]:hover:not(:disabled),
+    [class*="expandedComposerSendButton"]:hover:not(:disabled) {
+        background: color-mix(in srgb, var(--mw-looks-secondary) 88%, black);
+    }
+
+    [class*="primaryButton"]:disabled,
+    [class*="modeApproveButton"]:disabled {
+        opacity: 0.45;
+        cursor: default;
+    }
+
+    [class*="secondaryButton"],
+    [class*="bridgeButton"],
+    [class*="modelSelectorTrigger"],
+    [class*="sidebarNewChat"] {
+        height: var(--mw-control-height);
+        padding: 0 0.875rem;
+        border: 1px solid var(--mw-ui-black-transparent);
+        border-radius: var(--ai-radius-md);
+        background: transparent;
+        color: var(--mw-text-primary);
+        font-size: 0.875rem;
+        font-weight: 700;
+        transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    [class*="secondaryButton"]:hover:not(:disabled),
+    [class*="bridgeButton"]:hover:not(:disabled),
+    [class*="modelSelectorTrigger"]:hover,
+    [class*="sidebarNewChat"]:hover {
+        background: color-mix(in srgb, var(--mw-text-primary) 8%, transparent);
+    }
+
+    [class*="ghostButton"],
+    [class*="iconButton"],
+    [class*="inlineTextButton"],
+    [class*="messageActionButton"],
+    [class*="deleteSessionButton"],
+    [class*="attachmentRemoveButton"],
+    [class*="attachmentExpandButton"],
+    [class*="composerExpandButton"],
+    [class*="skillHelpButton"],
+    [class*="toggleExpandButton"] {
+        border: 0;
+        border-radius: var(--ai-radius-md);
+        background: transparent;
+        color: color-mix(in srgb, var(--mw-text-primary) 82%, transparent);
+        font-weight: 600;
+        transition: background-color 0.15s ease, color 0.15s ease;
+    }
+
+    [class*="ghostButton"]:hover:not(:disabled),
+    [class*="iconButton"]:hover:not(:disabled),
+    [class*="inlineTextButton"]:hover,
+    [class*="messageActionButton"]:hover,
+    [class*="deleteSessionButton"]:hover,
+    [class*="attachmentRemoveButton"]:hover,
+    [class*="attachmentExpandButton"]:hover,
+    [class*="composerExpandButton"]:hover,
+    [class*="skillHelpButton"]:hover,
+    [class*="toggleExpandButton"]:hover {
+        background: color-mix(in srgb, var(--mw-text-primary) 8%, transparent);
+        color: var(--mw-text-primary);
+    }
+
+    [class*="dangerButton"],
+    [class*="stopButton"] {
+        border: 0;
+        border-radius: var(--ai-radius-md);
+        background: var(--mw-status-danger);
+        color: #ffffff;
+        font-weight: 700;
+    }
+
+    [class*="dangerButton"]:hover:not(:disabled),
+    [class*="stopButton"]:hover:not(:disabled) {
+        background: color-mix(in srgb, var(--mw-status-danger) 88%, black);
+    }
+
+    /* ---- 表单控件：MistWarp forms/input.css + settings-modal.css ---- */
+    input[type="text"],
+    input[type="number"],
+    input[type="search"],
+    input[type="password"],
+    textarea,
+    select {
+        font-family: inherit;
+        font-size: 0.875rem;
+        color: var(--mw-text-primary);
+        background: var(--mw-input-background);
+        border: 1px solid var(--mw-ui-black-transparent);
+        border-radius: 0.375rem;
+        padding: 0.4rem 0.6rem;
+        transition: border-color 0.15s ease, box-shadow 0.15s ease;
+        box-shadow: none;
+        outline: none;
+    }
+
+    input[type="text"]:hover,
+    input[type="number"]:hover,
+    input[type="search"]:hover,
+    textarea:hover,
+    select:hover {
+        border-color: var(--mw-looks-secondary);
+    }
+
+    input[type="text"]:focus,
+    input[type="number"]:focus,
+    input[type="search"]:focus,
+    input[type="password"]:focus,
+    textarea:focus,
+    select:focus {
+        border-color: var(--mw-looks-secondary);
+        box-shadow: 0 0 0 2px var(--mw-looks-transparent);
+    }
+
+    input::placeholder,
+    textarea::placeholder {
+        color: var(--ai-text-faint);
+        opacity: 1;
+    }
+
+    [class*="modeSelect"] {
+        min-width: 6.5rem;
+        height: 2rem;
+        cursor: pointer;
+        font-weight: 600;
+    }
+
+    [class*="composerTextarea"] {
+        border: 0;
+        background: transparent;
+        padding: 0.5rem 0.875rem;
+        box-shadow: none;
+        resize: none;
+        line-height: 1.4;
+    }
+
+    [class*="composerTextarea"]:focus {
+        border: 0;
+        box-shadow: none;
+    }
+
+    [class*="inputBox"] {
+        border: 1px solid var(--mw-ui-black-transparent);
+        border-radius: var(--mw-chat-radius);
+        background: var(--mw-input-background);
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+        transition: box-shadow 120ms ease;
+    }
+
+    [class*="inputBox"]:focus-within {
+        box-shadow: 0 0 0 2px var(--mw-looks-secondary), 0 1px 2px rgba(0, 0, 0, 0.06);
+    }
+
+    /* ---- 卡片 / 消息 / 面板：MistWarp chat-pane.css + settings.css ---- */
+    [class*="sidebar"],
+    [class*="historyDrawer"] {
+        background: var(--mw-ui-secondary);
+        border-color: var(--mw-ui-black-transparent);
+    }
+
+    [class*="appShell"],
+    [class*="mainPanel"] {
+        background: var(--mw-ui-primary);
+        color: var(--mw-text-primary);
+    }
+
+    [class*="messageBubble"],
+    [class*="card"]:not([class*="cardHeader"]):not([class*="cardBody"]):not([class*="cardTitle"]),
+    [class*="toolCallItem"]:not([class*="Header"]),
+    [class*="toolCallSummary"]:not([class*="Header"]):not([class*="Meta"]):not([class*="Line"]),
+    [class*="agentItem"]:not([class*="Header"]),
+    [class*="modelItem"]:not([class*="Header"]),
+    [class*="skillHelpCard"],
+    [class*="modelFetchPanel"],
+    [class*="attachmentPreviewBlock"] {
+        border: 1px solid var(--mw-ui-black-transparent);
+        border-radius: var(--mw-chat-radius);
+        background: var(--mw-ui-modal-background);
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+    }
+
+    [class*="historyItem"] {
+        border-radius: var(--ai-radius-md);
+        transition: background-color 0.15s ease;
+    }
+
+    [class*="historyItem"]:hover,
+    [class*="historyItemActive"] {
+        background: color-mix(in srgb, var(--mw-text-primary) 8%, transparent);
+    }
+
+    [class*="historyItemActive"] {
+        box-shadow: inset 2px 0 0 var(--mw-looks-secondary);
+    }
+
+    [class*="themeChoice"],
+    [class*="modelItem"],
+    [class*="agentItem"] {
+        transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    [class*="themeChoice"]:hover,
+    [class*="agentItem"]:hover {
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+    }
+
+    [class*="themeChoiceActive"] {
+        box-shadow: 0 0 0 2px var(--mw-looks-secondary);
+    }
+
+    /* ---- 菜单 / 弹窗 / 抽屉：MistWarp menu.css + addons/modal.css ---- */
+    [class*="modelMenu"],
+    [class*="modal"],
+    [class*="drawerOverlay"] {
+        border: 1px solid var(--mw-ui-black-transparent);
+        border-radius: 0.625rem;
+        background: var(--mw-popover-background);
+        color: var(--mw-text-primary);
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
+    }
+
+    [class*="modelMenuItem"] {
+        line-height: 34px;
+        padding: 0 0.625rem;
+        font-size: 0.75rem;
+        font-weight: 700;
+        transition: background-color 0.15s ease;
+    }
+
+    [class*="modelMenuItem"]:hover {
+        background: var(--mw-ui-black-transparent);
+    }
+
+    [class*="overlay"] {
+        background: var(--mw-ui-modal-overlay);
+    }
+
+    /* ---- Chip / 标签 / 状态徽章：MistWarp chat-pane.css chip + custom-themes.css ---- */
+    [class*="attachmentKind"],
+    [class*="diagnosticPill"],
+    [class*="toolCallStatus"],
+    [class*="toolCallGlyph"],
+    [class*="statItem"] {
+        border-radius: var(--ai-radius-pill);
+        background: color-mix(in srgb, var(--mw-text-primary) 7%, transparent);
+        font-size: 0.6875rem;
+        font-weight: 600;
+    }
+
+    [class*="diagnosticPillOk"],
+    [class*="toolCallStatussuccess"] {
+        background: color-mix(in srgb, var(--mw-status-success) 12%, transparent);
+        color: var(--mw-status-success);
+    }
+
+    [class*="diagnosticPillWarn"] {
+        background: color-mix(in srgb, var(--mw-status-warning) 16%, transparent);
+        color: var(--mw-status-warning);
+    }
+
+    [class*="diagnosticPillError"],
+    [class*="toolCallStatuserror"],
+    [class*="toolErrorBox"] {
+        background: color-mix(in srgb, var(--mw-status-danger) 12%, transparent);
+        color: var(--mw-status-danger);
+    }
+
+    /* ---- 代码块 / 行内代码：MistWarp chat-pane.css .code / .code-block ---- */
+    [class*="markdownInlineCode"] {
+        padding: 0.05rem 0.3rem;
+        border-radius: 0.25rem;
+        background: color-mix(in srgb, var(--mw-text-primary) 7%, transparent);
+        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+        font-size: 0.9em;
+    }
+
+    [class*="markdownCode"],
+    [class*="toolCallSection"] pre,
+    [class*="toolCompactJson"] {
+        max-width: 100%;
+        margin: 0.25rem 0;
+        padding: 0.5rem 0.625rem;
+        border: 0;
+        border-radius: 0.5rem;
+        background: color-mix(in srgb, var(--mw-text-primary) 7%, transparent);
+        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+        font-size: 0.75rem;
+        line-height: 1.45;
+        overflow-x: auto;
+        white-space: pre;
+    }
+
+    [class*="diffAdded"] {
+        background: color-mix(in srgb, var(--mw-status-success) 14%, transparent);
+    }
+
+    [class*="diffDeleted"] {
+        background: color-mix(in srgb, var(--mw-status-danger) 14%, transparent);
+    }
+
+    /* ---- 分隔线 / 辅助文字 / 链接 ---- */
+    [class*="sidebarSectionLabel"],
+    [class*="inputHint"] {
+        color: var(--ai-text-muted);
+        font-size: 0.75rem;
+    }
+
+    [class*="messageMarkdown"] a,
+    [class*="skillHelpText"] a {
+        color: var(--mw-link-color);
+        text-decoration: underline;
+    }
+
+    [class*="messageMarkdown"] hr {
+        border: 0;
+        border-top: 1px dashed var(--mw-ui-tertiary);
+    }
 }

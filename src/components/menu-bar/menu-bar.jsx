@@ -2510,7 +2510,7 @@ class MenuBar extends React.Component {
         this.props.onRequestCloseFile();
     }
 
-    handleClickNew () {
+    handleClickNew (format = 'sb3') {
         // if the project is dirty, and user owns the project, we will autosave.
         // but if they are not logged in and can't save, user should consider
         // downloading or logging in first.
@@ -2521,7 +2521,7 @@ class MenuBar extends React.Component {
         );
         this.props.onRequestCloseFile();
         if (readyToReplaceProject) {
-            this.props.onClickNew(this.props.canSave && this.props.canCreateNew);
+            this.props.onClickNew(this.props.canSave && this.props.canCreateNew, format);
         }
         this.props.onRequestCloseFile();
     }
@@ -3699,12 +3699,35 @@ class MenuBar extends React.Component {
                                     open={this.props.fileMenuOpen}
                                     place={this.props.isRtl ? 'left' : 'right'}
                                 >
-                                    <MenuItem
-                                        isRtl={this.props.isRtl}
-                                        onClick={this.handleClickNew}
-                                    >
-                                        <FilePlusCorner />
-                                        {newProjectMessage}
+                                    {/* 新建：向右二级菜单，选择首次打开空作品的格式（.sb3 / .rj3） */}
+                                    <MenuItem expanded={false}>
+                                        <div className={styles.menuItemContent}>
+                                            <FilePlusCorner />
+                                            {newProjectMessage}
+                                            <ChevronDown size={8} />
+                                        </div>
+                                        <Submenu place={this.props.isRtl ? 'left' : 'right'}>
+                                            <MenuItem
+                                                isRtl={this.props.isRtl}
+                                                onClick={() => this.handleClickNew('sb3')}
+                                            >
+                                                <FormattedMessage
+                                                    defaultMessage="New .sb3 (Scratch project)"
+                                                    description="Menu bar item to create a new sb3 project"
+                                                    id="tw.menuBar.newFmt.sb3"
+                                                />
+                                            </MenuItem>
+                                            <MenuItem
+                                                isRtl={this.props.isRtl}
+                                                onClick={() => this.handleClickNew('rj3')}
+                                            >
+                                                <FormattedMessage
+                                                    defaultMessage="New .rj3 (AI-friendly project)"
+                                                    description="Menu bar item to create a new rj3 project"
+                                                    id="tw.menuBar.newFmt.rj3"
+                                                />
+                                            </MenuItem>
+                                        </Submenu>
                                     </MenuItem>
                                     {this.props.onClickNewWindow && (
                                         <MenuItem
@@ -5125,7 +5148,10 @@ const mapDispatchToProps = dispatch => ({
     },
     onOpenSettingsModal: () => dispatch(openSettingsModal()),
     onRequestCloseSettings: () => dispatch(closeSettingsMenu()),
-    onClickNew: needSave => {
+    onClickNew: (needSave, format = 'sb3') => {
+        try {
+            localStorage.setItem('rw:newProjectFormat', format === 'rj3' ? 'rj3' : 'sb3');
+        } catch (e) { /* ignore */ }
         dispatch(setPlayer(false));
         dispatch(requestNewProject(needSave));
         dispatch(setFileHandle(null));

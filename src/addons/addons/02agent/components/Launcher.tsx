@@ -1,3 +1,4 @@
+import {t} from "../l10n";
 import * as React from "react";
 import Draggable from "react-draggable";
 import styles from "../styles.less";
@@ -88,7 +89,7 @@ const Launcher: React.FC<LauncherProps> = ({ themeMode, onToggle, isGenerating =
             onClick={() => {
               if (!launcherDraggedRef.current) onToggle();
             }}
-            tipText={isGenerating ? "02Agent 正在工作..." : "02Agent"}
+            tipText={isGenerating ? t("working", "02Agent 正在工作...") : "02Agent"}
           />
         </section>
       </Draggable>

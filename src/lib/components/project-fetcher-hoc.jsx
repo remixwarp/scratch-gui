@@ -399,7 +399,39 @@ const ProjectFetcherHOC = function (WrappedComponent) {
                     .then(buffer => ({data: buffer}));
             } else if (projectId === '0') {
                 // Default project is bundled; no network request needed.
-                assetPromise = storage.load(storage.AssetType.Project, projectId, storage.DataFormat.JSON);
+                // 「文件 → 新建」支持选择初始作品格式：新建 .sb3 或新建 .rj3。
+                // 新建 .rj3 时把默认空 sb3 直接转成 rj3 分片结构并记录原始字节，
+                // 让超级重构 / rw 工作树 / 文件写入从第一个空作品起就按 rj3 运作。
+                assetPromise = storage.load(storage.AssetType.Project, projectId, storage.DataFormat.JSON)
+                    .then(async data => {
+                        let newFormat = 'sb3';
+                        try {
+                            newFormat = localStorage.getItem('rw:newProjectFormat') || 'sb3';
+                            localStorage.removeItem('rw:newProjectFormat');
+                            localStorage.setItem('rw:projectFormat', newFormat);
+                        } catch (e) { /* ignore */ }
+                        const [deserialize3, serialize3, rjStore] = await Promise.all([
+                            import('../rj/deserialize3.js'),
+                            import('../rj/serialize3.js'),
+                            import('../rj/rj-store.js')
+                        ]);
+                        if (newFormat !== 'rj3') {
+                            rjStore.clearCurrentRJ();
+                            return data;
+                        }
+                        try {
+                            const sb3Buffer = await normalizeProjectBuffer(data);
+                            const rj3Bytes = await serialize3.buildRJ3ZipFromSB3Buffer(sb3Buffer, 'Untitled');
+                            rjStore.setCurrentRJ(rj3Bytes);
+                            const loaded = await deserialize3.loadRJ3Project(rj3Bytes);
+                            return await loaded.getArrayBuffer();
+                        } catch (e) {
+                            log.warn('[rj3] 新建 rj3 空作品失败，回退为 sb3：', e);
+                            rjStore.clearCurrentRJ();
+                            try { localStorage.setItem('rw:projectFormat', 'sb3'); } catch (e2) { /* ignore */ }
+                            return data;
+                        }
+                    });
             } else {
                 // Public Scratch projects do NOT require a token to download.
                 // The previous code waited for a cross-origin metadata round-trip

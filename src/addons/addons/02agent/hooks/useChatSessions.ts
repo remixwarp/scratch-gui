@@ -1,3 +1,4 @@
+import {t} from "../l10n";
 import { useState, useMemo, useEffect, useRef, useCallback, type MouseEvent } from "react";
 import { Attachment, ChatMessage, ChatSession, SessionSnapshot } from "../types";
 import { useStoredState } from "./useStoredState";
@@ -7,7 +8,7 @@ const getSessionTitle = (messages: ChatMessage[]) => {
   const rawTitle =
     firstUserMessage?.content ||
     firstUserMessage?.attachments?.map((attachment) => attachment.name).join(", ") ||
-    "新对话";
+    t("newChat", "新对话");
   return rawTitle.length > 20 ? `${rawTitle.substring(0, 20)}...` : rawTitle;
 };
 

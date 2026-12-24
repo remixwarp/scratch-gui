@@ -1,3 +1,4 @@
+import {t} from "../l10n";
 import * as React from "react";
 import { ChatArea } from "./ChatArea";
 import { ChatMessage } from "../types";
@@ -161,19 +162,19 @@ export const DebugPanel: React.FC<DebugPanelProps> = ({ vm, themeMode, onClose }
 
     const reportRows: Array<[string, string]> = report
         ? [
-            ["总耗时", formatDuration(report.durationMs)],
-            ["采样帧数", String(report.frames)],
-            ["平均 FPS", report.fps.toFixed(1)],
-            ["掉帧数（帧间隔 > 50ms）", String(report.droppedFrames)],
-            ["掉帧率", `${(report.droppedRatio * 100).toFixed(1)}%`],
-            ["最长帧", `${report.longestFrameMs.toFixed(1)} ms`],
-            ["P95 帧间隔", `${report.p95FrameMs.toFixed(1)} ms`],
-            ["长任务次数", String(report.longTasks)],
-            ["长任务总耗时", `${report.longTaskTotalMs.toFixed(1)} ms`],
-            ["最长长任务", `${report.worstLongTaskMs.toFixed(1)} ms`],
-            ["输出字符数", report.chars.toLocaleString()],
-            ["输出吞吐", `${report.charsPerSecond.toFixed(0)} 字符/秒`],
-            ["是否中止", report.aborted ? "是（手动停止）" : "否（自然完成）"],
+            [t("totalDuration", "总耗时"), formatDuration(report.durationMs)],
+            [t("sampledFrames", "采样帧数"), String(report.frames)],
+            [t("avgFps", "平均 FPS"), report.fps.toFixed(1)],
+            [t("droppedFrames", "掉帧数（帧间隔 > 50ms）"), String(report.droppedFrames)],
+            [t("droppedRate", "掉帧率"), `${(report.droppedRatio * 100).toFixed(1)}%`],
+            [t("longestFrame", "最长帧"), `${report.longestFrameMs.toFixed(1)} ms`],
+            [t("p95Frame", "P95 帧间隔"), `${report.p95FrameMs.toFixed(1)} ms`],
+            [t("longTasks", "长任务次数"), String(report.longTasks)],
+            [t("longTaskDuration", "长任务总耗时"), `${report.longTaskTotalMs.toFixed(1)} ms`],
+            [t("longestLongTask", "最长长任务"), `${report.worstLongTaskMs.toFixed(1)} ms`],
+            [t("outputChars", "输出字符数"), report.chars.toLocaleString()],
+            ["输出吞吐", t("charsPerSecond", "{n} 字符/秒", {n: report.charsPerSecond.toFixed(0)})],
+            [t("aborted", "是否中止"), report.aborted ? t("abortedYes", "是（手动停止）") : t("abortedNo", "否（自然完成）")],
         ]
         : [];
 
@@ -217,16 +218,16 @@ export const DebugPanel: React.FC<DebugPanelProps> = ({ vm, themeMode, onClose }
                     }}
                 >
                     <div>
-                        <strong style={{ fontSize: 16 }}>性能基准</strong>
+                        <strong style={{ fontSize: 16 }}>{t("perfBenchmark", "性能基准")}</strong>
                         <div style={{ marginTop: 4, color: palette.muted, fontSize: 12 }}>
-                            在真实聊天渲染管线中模拟流式输出，测量帧率与卡顿；不会写入真实会话历史。
+                            {t("benchmarkIntro", "在真实聊天渲染管线中模拟流式输出，测量帧率与卡顿；不会写入真实会话历史。")}
                         </div>
                     </div>
                     <button
                         type="button"
                         onClick={onClose}
-                        title="关闭"
-                        aria-label="关闭"
+                        title={t("close", "关闭")}
+                        aria-label={t("close", "关闭")}
                         style={{
                             minWidth: 32,
                             minHeight: 32,
@@ -258,7 +259,7 @@ export const DebugPanel: React.FC<DebugPanelProps> = ({ vm, themeMode, onClose }
                         }}
                     >
                         <div>
-                            <div style={{ marginBottom: 8, fontSize: 13, fontWeight: 750 }}>参数</div>
+                            <div style={{ marginBottom: 8, fontSize: 13, fontWeight: 750 }}>{t("param", "参数")}</div>
                             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                                 {BENCHMARK_PRESETS.map((preset) => {
                                     const active = params.label === preset.label;
@@ -291,7 +292,7 @@ export const DebugPanel: React.FC<DebugPanelProps> = ({ vm, themeMode, onClose }
 
                         <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 10 }}>
                             <label>
-                                <span style={labelStyle}>文本字符数</span>
+                                <span style={labelStyle}>{t("textChars", "文本字符数")}</span>
                                 <input
                                     type="number"
                                     min={1}
@@ -303,7 +304,7 @@ export const DebugPanel: React.FC<DebugPanelProps> = ({ vm, themeMode, onClose }
                                 />
                             </label>
                             <label>
-                                <span style={labelStyle}>每档字符数</span>
+                                <span style={labelStyle}>{t("charsPerTier", "每档字符数")}</span>
                                 <input
                                     type="number"
                                     min={1}
@@ -315,7 +316,7 @@ export const DebugPanel: React.FC<DebugPanelProps> = ({ vm, themeMode, onClose }
                                 />
                             </label>
                             <label>
-                                <span style={labelStyle}>间隔（毫秒）</span>
+                                <span style={labelStyle}>{t("intervalMs", "间隔（毫秒）")}</span>
                                 <input
                                     type="number"
                                     min={0}
@@ -335,7 +336,7 @@ export const DebugPanel: React.FC<DebugPanelProps> = ({ vm, themeMode, onClose }
                                 disabled={running}
                                 onChange={(event) => updateFlagField("withReasoning", event.target.checked)}
                             />
-                            <span>同时流式输出思考过程（reasoning）</span>
+                            <span>{t("streamReasoningHint", "同时流式输出思考过程（reasoning）")}</span>
                         </label>
                         <label style={checkboxRowStyle}>
                             <input
@@ -344,7 +345,7 @@ export const DebugPanel: React.FC<DebugPanelProps> = ({ vm, themeMode, onClose }
                                 disabled={running}
                                 onChange={(event) => updateFlagField("withToolCallChurn", event.target.checked)}
                             />
-                            <span>周期性产生流式工具调用（增加渲染压力）</span>
+                            <span>{t("streamToolHint", "周期性产生流式工具调用（增加渲染压力）")}</span>
                         </label>
 
                         <div style={{ display: "flex", gap: 8 }}>
@@ -366,7 +367,7 @@ export const DebugPanel: React.FC<DebugPanelProps> = ({ vm, themeMode, onClose }
                                     opacity: running ? 0.6 : 1,
                                 }}
                             >
-                                开始基准
+                                {t("startBenchmark", "开始基准")}
                             </button>
                             <button
                                 type="button"
@@ -386,7 +387,7 @@ export const DebugPanel: React.FC<DebugPanelProps> = ({ vm, themeMode, onClose }
                                     opacity: running ? 1 : 0.55,
                                 }}
                             >
-                                停止
+                                {t("stop", "停止")}
                             </button>
                         </div>
 
@@ -402,15 +403,15 @@ export const DebugPanel: React.FC<DebugPanelProps> = ({ vm, themeMode, onClose }
                             }}
                         >
                             <div>
-                                <div style={labelStyle}>当前 FPS</div>
+                                <div style={labelStyle}>{t("currentFps", "当前 FPS")}</div>
                                 <div style={{ fontSize: 18, fontWeight: 750 }}>{live.fps.toFixed(1)}</div>
                             </div>
                             <div>
-                                <div style={labelStyle}>已用时间</div>
+                                <div style={labelStyle}>{t("elapsed", "已用时间")}</div>
                                 <div style={{ fontSize: 18, fontWeight: 750 }}>{formatDuration(live.elapsedMs)}</div>
                             </div>
                             <div>
-                                <div style={labelStyle}>已输出字符</div>
+                                <div style={labelStyle}>{t("outputCharsSoFar", "已输出字符")}</div>
                                 <div style={{ fontSize: 18, fontWeight: 750 }}>{streamedChars.toLocaleString()}</div>
                             </div>
                         </div>
@@ -424,7 +425,7 @@ export const DebugPanel: React.FC<DebugPanelProps> = ({ vm, themeMode, onClose }
                                     background: palette.card,
                                 }}
                             >
-                                <div style={{ marginBottom: 8, fontSize: 13, fontWeight: 750 }}>基准报告</div>
+                                <div style={{ marginBottom: 8, fontSize: 13, fontWeight: 750 }}>{t("benchmarkReport", "基准报告")}</div>
                                 <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                                     {reportRows.map(([label, value]) => (
                                         <div
@@ -452,16 +453,16 @@ export const DebugPanel: React.FC<DebugPanelProps> = ({ vm, themeMode, onClose }
                                         lineHeight: 1.6,
                                     }}
                                 >
-                                    平均 FPS {report.fps.toFixed(1)} · 掉帧率{" "}
-                                    {(report.droppedRatio * 100).toFixed(1)}% · 最长帧 {report.longestFrameMs.toFixed(1)} ms ·
-                                    长任务 {report.longTasks} 次
+                                    {t("avgFpsInline", "平均 FPS {fps}", {fps: report.fps.toFixed(1)})} · {t("droppedRate", "掉帧率")}{" "}
+                                    {(report.droppedRatio * 100).toFixed(1)}% · {t("longestFrameInline", "最长帧 {ms} ms", {ms: report.longestFrameMs.toFixed(1)})} ·
+                                    {t("longTasksInline", "长任务 {n} 次", {n: report.longTasks})}
                                     <br />
-                                    掉帧率越低、最长帧越小、长任务越少，说明流式输出越流畅。
+                                    {t("benchmarkTip", "掉帧率越低、最长帧越小、长任务越少，说明流式输出越流畅。")}
                                 </div>
                             </div>
                         ) : (
                             <div style={{ color: palette.muted, fontSize: 12, lineHeight: 1.6 }}>
-                                点击「开始基准」后，这里会显示运行状态与结束后的流畅度报告。
+                                {t("benchmarkIdle", "点击「开始基准」后，这里会显示运行状态与结束后的流畅度报告。")}
                             </div>
                         )}
                     </section>
@@ -475,7 +476,7 @@ export const DebugPanel: React.FC<DebugPanelProps> = ({ vm, themeMode, onClose }
                             gap: 8,
                         }}
                     >
-                        <div style={{ fontSize: 13, fontWeight: 750 }}>实时预览（真实 ChatArea）</div>
+                        <div style={{ fontSize: 13, fontWeight: 750 }}>{t("livePreview", "实时预览（真实 ChatArea）")}</div>
                         <div
                             style={{
                                 height: 420,

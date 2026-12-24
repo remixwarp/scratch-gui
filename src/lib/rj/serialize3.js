@@ -215,6 +215,35 @@ export const buildRJ3Zip = (projectJSON, assets, blockXmls, title) => {
 };
 
 /**
+ * 把任意 sb3 字节流（例如首次打开/新建的默认空作品）直接转换为 .rj3 分片包。
+ * 用于「文件 → 新建 → 新建 .rj3」：让空作品一开始就是 rj3 结构，
+ * 超级重构与 rw 工作树从第一步起就按 rj3 分片读写，而不是 sb3 视图。
+ * @param {ArrayBuffer|Uint8Array} sb3Buffer sb3 项目字节
+ * @param {string} title 作品标题
+ * @returns {Promise<Uint8Array>} .rj3 字节内容
+ */
+export const buildRJ3ZipFromSB3Buffer = async (sb3Buffer, title) => {
+    const zip = await JSZip.loadAsync(sb3Buffer);
+    const projectEntry = zip.file('project.json');
+    if (!projectEntry) throw new Error('buildRJ3ZipFromSB3Buffer: sb3 中缺少 project.json');
+    const projectJSON = JSON.parse(await projectEntry.async('string'));
+    const assets = {};
+    for (const name of Object.keys(zip.files)) {
+        if (zip.files[name].dir || name === 'project.json') continue;
+        assets[name] = await zip.files[name].async('uint8array');
+    }
+    const blockXmls = (projectJSON.targets || []).map(() =>
+        '<xml xmlns="http://www.w3.org/1999/xhtml"></xml>');
+    const rj3Zip = buildRJ3Zip(projectJSON, assets, blockXmls, title);
+    return rj3Zip.generateAsync({
+        type: 'uint8array',
+        mimeType: 'application/octet-stream',
+        compression: 'DEFLATE',
+        compressionOptions: {level: 6}
+    });
+};
+
+/**
  * 保存当前作品为 .rj3 字节内容。
  * @param {object} vm scratch-vm 实例
  * @param {string} title 作品标题

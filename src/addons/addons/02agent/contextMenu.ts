@@ -1,3 +1,4 @@
+import {t} from "./l10n";
 import { scratchToUCF } from "./ucf";
 
 export const registerContextMenu = (vm: any) => {
@@ -5,7 +6,7 @@ export const registerContextMenu = (vm: any) => {
     (items: any[], target: any) => {
       items.push({
         id: "02agent-add-context",
-        text: "加入对话",
+        text: t("addToChat", "加入对话"),
         enabled: true,
         callback: () => {
           if (!target || !target.id || !vm.editingTarget) return;
@@ -35,7 +36,7 @@ export const registerContextMenu = (vm: any) => {
                   content: ucfText,
                   targetId: vm.editingTarget.id,
                   blockId: targetId,
-                  name: "选中积木",
+                  name: t("selectedBlocks", "选中积木"),
                 },
               }),
             );
