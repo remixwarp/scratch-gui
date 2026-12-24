@@ -1,4 +1,3 @@
-import {t} from "./l10n";
 import * as React from "react";
 import ReactDOM from "react-dom";
 import themeStyles from "./ui/Theme.module.less";
@@ -137,7 +136,7 @@ const Agent: React.FC<AgentProps> = ({ vm, workspace, editorThemeMode = "light" 
 
     const handleApprovePlan = () => {
         setPlanMode(false);
-        void handleSend({ text: t("planConfirmed", "计划已确认，请按上面的计划开始执行。"), planMode: false });
+        void handleSend({ text: "计划已确认，请按上面的计划开始执行。", planMode: false });
     };
 
     const { previewAttachment, setPreviewAttachment, handleOpenAttachment } = useAttachmentInteraction(vm, workspace);
@@ -202,7 +201,7 @@ const Agent: React.FC<AgentProps> = ({ vm, workspace, editorThemeMode = "light" 
 
     const handleExportConversation = React.useCallback(async () => {
         if (messages.length === 0) {
-            window.alert(t("emptySession", "当前会话为空，没有可导出的内容。"));
+            window.alert("当前会话为空，没有可导出的内容。");
             return;
         }
 
@@ -210,7 +209,7 @@ const Agent: React.FC<AgentProps> = ({ vm, workspace, editorThemeMode = "light" 
 
         try {
             await navigator.clipboard.writeText(exportText);
-            window.alert(t("copiedSession", "会话文本已复制，共 {n} 字符。", {n: exportText.length.toLocaleString()}));
+            window.alert(`会话文本已复制，共 ${exportText.length.toLocaleString()} 字符。`);
             return;
         } catch (error) {
             console.warn("[02Agent] Failed to copy conversation export, falling back to download", error);
@@ -228,7 +227,7 @@ const Agent: React.FC<AgentProps> = ({ vm, workspace, editorThemeMode = "light" 
         link.click();
         link.remove();
         window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-        window.alert(t("exportedFile", "剪贴板不可用，已导出为文本文件，共 {n} 字符。", {n: exportText.length.toLocaleString()}));
+        window.alert(`剪贴板不可用，已导出为文本文件，共 ${exportText.length.toLocaleString()} 字符。`);
     }, [currentSession, messages]);
 
     const handleSizeChange = React.useCallback(
@@ -354,7 +353,7 @@ const Agent: React.FC<AgentProps> = ({ vm, workspace, editorThemeMode = "light" 
                                             <div
                                                 className={shell.toggleExpandButton}
                                                 onClick={() => setIsLeftPanelOpen((previous) => !previous)}
-                                                title={isLeftPanelOpen ? t("collapseHistory", "收起历史记录") : t("expandHistory", "展开历史记录")}
+                                                title={isLeftPanelOpen ? "收起历史记录" : "展开历史记录"}
                                             >
                                                 {useDrawerHistory ? <IconMenu /> : isLeftPanelOpen ? <IconArrowLeft /> : <IconMenu />}
                                             </div>
@@ -371,13 +370,13 @@ const Agent: React.FC<AgentProps> = ({ vm, workspace, editorThemeMode = "light" 
                                                     onClick={() => setIsAgentMenuOpen((open) => !open)}
                                                     aria-haspopup="listbox"
                                                     aria-expanded={isAgentMenuOpen}
-                                                    title={currentAgent?.displayName || t("selectModel", "选择模型")}
+                                                    title={currentAgent?.displayName || "选择模型"}
                                                 >
-                                                    <span className={shell.modelSelectorText}>{currentAgent?.displayName || t("noModelSelected", "未选择模型")}</span>
+                                                    <span className={shell.modelSelectorText}>{currentAgent?.displayName || "未选择模型"}</span>
                                                     <span className={shell.modelSelectorChevron}>{isAgentMenuOpen ? "▴" : "▾"}</span>
                                                 </button>
                                                 {isAgentMenuOpen ? (
-                                                    <div className={shell.modelMenu} role="listbox" aria-label={t("selectModel", "选择模型")}>
+                                                    <div className={shell.modelMenu} role="listbox" aria-label="选择模型">
                                                         {flattenedModels.map((model) => (
                                                             <button
                                                                 key={model.id}
@@ -405,12 +404,12 @@ const Agent: React.FC<AgentProps> = ({ vm, workspace, editorThemeMode = "light" 
                                             type="button"
                                             className={shell.secondaryButton}
                                             onClick={() => void handleExportConversation()}
-                                            title={t("copyCompactSession", "复制精简会话文本，包含工具调用参数和返回结果")}
+                                            title="复制精简会话文本，包含工具调用参数和返回结果"
                                         >
-                                            {t("export", "导出")}
+                                            导出
                                         </button>
                                         <button type="button" className={shell.secondaryButton} onClick={() => setShowSettings(true)}>
-                                            {t("settings", "设置")}
+                                            设置
                                         </button>
                                     </div>
                                 </div>

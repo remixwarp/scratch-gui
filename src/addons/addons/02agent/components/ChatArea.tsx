@@ -1,4 +1,3 @@
-import {t} from "../l10n";
 import * as React from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -229,10 +228,10 @@ const ReasoningChevron = ({ expanded }: { expanded: boolean }) => (
 
 const formatReasoningDuration = (startedAt?: number, endedAt?: number) => {
     if (!startedAt || !endedAt || endedAt < startedAt) {
-        return t("thoughtLabel", "已思考");
+        return "已思考";
     }
 
-    return `${t("thoughtLabel", "已思考")} ${((endedAt - startedAt) / 1000).toFixed(2)}s`;
+    return `已思考 ${((endedAt - startedAt) / 1000).toFixed(2)}s`;
 };
 
 const collectAssistantBubbles = (messages: ChatMessage[], isGenerating: boolean) => {
@@ -451,7 +450,7 @@ const summarizeAssistantMessageForCopy = (item: AssistantBubble) =>
             }
 
             if (segment.type === "tools") {
-                return t("toolCallsCount", "{n}次工具调用", {n: segment.toolCalls.length});
+                return `${segment.toolCalls.length}次工具调用`;
             }
 
             return "";
@@ -641,9 +640,9 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
             <div className={chat.conversationRail} ref={railRef}>
                 {displayItems.length === 0 ? (
                     <div className={chat.emptyState}>
-                        <h4 className={chat.emptyStateTitle}>{t("chatEmptyHint", "把问题、需求或代码片段直接发进来")}</h4>
+                        <h4 className={chat.emptyStateTitle}>把问题、需求或代码片段直接发进来</h4>
                         <p className={chat.emptyStateText}>
-                            {t("emptyHintDesc", "可以让它解释积木逻辑、整理上下文、分析附件，或者直接帮助你修改当前工作区内容。")}
+                            可以让它解释积木逻辑、整理上下文、分析附件，或者直接帮助你修改当前工作区内容。
                         </p>
                     </div>
                 ) : (
@@ -656,8 +655,8 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                                         <button
                                             type="button"
                                             className={chat.messageActionButton}
-                                            title={t("copyMessage", "复制消息")}
-                                            aria-label={t("copyMessage", "复制消息")}
+                                            title="复制消息"
+                                            aria-label="复制消息"
                                             onClick={() => void handleCopy(item.content)}
                                         >
                                             <img src={CopyIcon} aria-hidden="true" alt="" />
@@ -666,8 +665,8 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                                             <button
                                                 type="button"
                                                 className={chat.messageActionButton}
-                                                title={t("revertHere", "撤回到这里")}
-                                                aria-label={t("revertHere", "撤回到这里")}
+                                                title="撤回到这里"
+                                                aria-label="撤回到这里"
                                                 onClick={() => onRestoreToUserMessage(item.id, item)}
                                             >
                                                 <img src={UndoIcon} aria-hidden="true" alt="" />
@@ -737,7 +736,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                                                             <span className={chat.reasoningInlineLabel}>
                                                                 {segment.isComplete
                                                                     ? formatReasoningDuration(segment.startedAt, segment.endedAt)
-                                                                    : t("thinking", "思考中...")}
+                                                                    : "思考中..."}
                                                             </span>
                                                             <span className={chat.reasoningInlineArrow}>
                                                                 <ReasoningChevron expanded={!reasoningPanels[segment.id]?.collapsed} />
@@ -746,7 +745,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                                                         {!reasoningPanels[segment.id]?.collapsed ? (
                                                             <div className={chat.reasoningInlineBody}>
                                                                 <StreamingText
-                                                                    content={segment.content || t("organizingThoughts", "模型正在整理思路...")}
+                                                                    content={segment.content || "模型正在整理思路..."}
                                                                     containerClassName={chat.reasoningText}
                                                                 />
                                                             </div>
@@ -767,8 +766,8 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                                     <button
                                         type="button"
                                         className={chat.messageActionButton}
-                                        title={t("copyMessage", "复制消息")}
-                                        aria-label={t("copyMessage", "复制消息")}
+                                        title="复制消息"
+                                        aria-label="复制消息"
                                         onClick={() => void handleCopy(summarizeAssistantMessageForCopy(item))}
                                     >
                                         <img src={CopyIcon} aria-hidden="true" alt="" />
@@ -781,7 +780,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                 {latestChangeSummary ? (
                     <div className={chat.finalChangeSummary}>
                         <div className={chat.finalChangeSummaryHeader}>
-                            <strong>{t("filesChanged", "{n} 个文件已更改", {n: latestChangeSummary.files.length})}</strong>
+                            <strong>{latestChangeSummary.files.length} 个文件已更改</strong>
                             <span>
                                 <b className={chat.diffAdded}>+{latestChangeSummary.added}</b>{" "}
                                 <b className={chat.diffDeleted}>-{latestChangeSummary.deleted}</b>
@@ -794,7 +793,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                                     <span>
                                         <b className={chat.diffAdded}>+{file.added}</b>{" "}
                                         <b className={chat.diffDeleted}>-{file.deleted}</b>
-                                        {file.operations ? <em>{t("scriptOpsInline", "{n} 个脚本操作", {n: file.operations})}</em> : null}
+                                        {file.operations ? <em>{file.operations} 个脚本操作</em> : null}
                                     </span>
                                 </div>
                             ))}
@@ -804,7 +803,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                 <div ref={bottomRef} className={chat.bottomAnchor} aria-hidden="true" />
             </div>
             {!isStickyToBottom ? (
-                <button className={chat.scrollToBottomButton} onClick={() => scrollToBottom()} title={t("scrollToBottom", "回到底部")}>
+                <button className={chat.scrollToBottomButton} onClick={() => scrollToBottom()} title="回到底部">
                     ↓
                 </button>
             ) : null}

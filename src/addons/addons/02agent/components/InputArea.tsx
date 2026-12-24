@@ -1,4 +1,3 @@
-import {t} from "../l10n";
 import * as React from "react";
 import composer from "../ui/Composer.module.less";
 import { parseLocalAttachment } from "../attachments";
@@ -124,14 +123,14 @@ export const InputArea: React.FC<InputAreaProps> = ({
                 try {
                     return await parseLocalAttachment(file);
                 } catch (error: unknown) {
-                    const message = error instanceof Error ? error.message : t("unknownError", "未知错误");
+                    const message = error instanceof Error ? error.message : "未知错误";
                     return {
                         id: `${Date.now()}-${file.name}`,
                         name: file.name,
                         kind: "text-file" as const,
                         mimeType: file.type || "application/octet-stream",
-                        content: t("importFailed", "导入失败：{message}", {message}),
-                        preview: t("importFailed", "导入失败：{message}", {message}),
+                        content: `导入失败：${message}`,
+                        preview: `导入失败：${message}`,
                         meta: {
                             source: "local-file",
                         },
@@ -152,10 +151,10 @@ export const InputArea: React.FC<InputAreaProps> = ({
                         <div key={attachment.id} className={composer.attachmentItem}>
                             <span className={composer.attachmentKind}>
                                 {attachment.kind === "workspace-ucf-range"
-                                    ? t("kindSegment", "片段")
+                                    ? "片段"
                                     : attachment.kind === "workspace-ucf"
-                                        ? t("kindBlock", "积木")
-                                        : t("kindFile", "文件")}
+                                        ? "积木"
+                                        : "文件"}
                             </span>
                             <button
                                 className={composer.inlineTextButton}
@@ -176,13 +175,13 @@ export const InputArea: React.FC<InputAreaProps> = ({
                                     className={composer.attachmentExpandButton}
                                     onClick={() => setExpandedId((prev) => (prev === attachment.id ? null : attachment.id))}
                                 >
-                                    {expandedId === attachment.id ? t("collapse", "收起") : t("expand", "展开")}
+                                    {expandedId === attachment.id ? "收起" : "展开"}
                                 </button>
                             ) : null}
                             <button
                                 className={composer.attachmentRemoveButton}
                                 onClick={() => setAttachments((prev) => prev.filter((item) => item.id !== attachment.id))}
-                                title={t("removeAttachment", "移除附件")}
+                                title="移除附件"
                             >
                                 x
                             </button>
@@ -199,7 +198,7 @@ export const InputArea: React.FC<InputAreaProps> = ({
                         type="button"
                         className={`${composer.modeToggleButton} ${planMode ? composer.modeToggleButtonActive : ""}`}
                         onClick={onTogglePlanMode}
-                        title={t("planHint", "Plan 模式：让 AI 制定完整的规划")}
+                        title="Plan 模式：让 AI 制定完整的规划"
                         aria-pressed={planMode}
                     >
                         Plan
@@ -207,22 +206,22 @@ export const InputArea: React.FC<InputAreaProps> = ({
                     {planMode ? (
                         <span className={composer.modeHint}>
                             {isGenerating
-                                ? t("planning", "正在调研并制定计划...")
+                                ? "正在调研并制定计划..."
                                 : isPlanReady
-                                    ? t("planReady", "计划已就绪，确认后开始执行")
-                                    : t("planPlaceholder", "规划你的项目")}
+                                    ? "计划已就绪，确认后开始执行"
+                                    : "规划你的项目"}
                         </span>
                     ) : null}
                     {planMode && isPlanReady && !isGenerating ? (
                         <button type="button" className={composer.modeApproveButton} onClick={onApprovePlan}>
-                            {t("executePlan", "执行计划")}
+                            执行计划
                         </button>
                     ) : null}
                 </div>
                 <div className={composer.composerTextareaWrap}>
                     <textarea
                         className={`${composer.composerTextarea} ${isExpanded ? composer.composerTextareaExpanded : ""}`}
-                        placeholder={planMode ? "描述目标，制定详尽的规划..." : t("inputPlaceholder", "输入消息、修改需求或粘贴上下文...")}
+                        placeholder={planMode ? "描述目标，制定详尽的规划..." : "输入消息、修改需求或粘贴上下文..."}
                         value={inputText}
                         onChange={(event) => setInputText(event.target.value)}
                         onKeyDown={(event) => {
@@ -244,8 +243,8 @@ export const InputArea: React.FC<InputAreaProps> = ({
                         type="button"
                         className={composer.composerExpandButton}
                         onClick={onToggleExpanded}
-                        title={isExpanded ? t("exitFullscreen", "退出全屏输入") : t("expandInput", "展开输入框")}
-                        aria-label={isExpanded ? t("exitFullscreen", "退出全屏输入") : t("expandInput", "展开输入框")}
+                        title={isExpanded ? "退出全屏输入" : "展开输入框"}
+                        aria-label={isExpanded ? "退出全屏输入" : "展开输入框"}
                     >
                         <IconComposeExpand />
                     </button>
@@ -257,31 +256,31 @@ export const InputArea: React.FC<InputAreaProps> = ({
                                 type="button"
                                 className={enableReasoning ? composer.toolButtonActive : ""}
                                 onClick={onToggleReasoning}
-                                title={t("toggleReasoning", "开启或关闭思考")}
+                                title="开启或关闭思考"
                             >
-                                {t("thinkingLabel", "思考")}
+                                思考
                             </button>
                             <button
                                 type="button"
                                 className={composer.toolButton}
                                 onClick={isSelectingBlocks ? onCancelBlockSelection : onStartBlockSelection}
-                                title={t("selectBlockRange", "选择积木片段")}
+                                title="选择积木片段"
                             >
-                                {isSelectingBlocks ? t("cancelBlockRange", "取消框选") : t("selectBlock", "选择积木")}
+                                {isSelectingBlocks ? "取消框选" : "选择积木"}
                             </button>
                             <button
                                 type="button"
                                 className={composer.toolButton}
                                 onClick={() => fileInputRef.current?.click()}
-                                title={t("importAttachment", "导入本地附件")}
+                                title="导入本地附件"
                             >
-                                {t("addFile", "添加文件")}
+                                添加文件
                             </button>
                         </div>
                     </div>
                     <div className={composer.inputComposerActions}>
                         {/* <div className={composer.inputHint}>
-                            <span>{isExpanded ? t("hintCtrlEnter", "Ctrl+Enter 发送，Enter 换行") : t("hintEnter", "Enter 发送，Shift + Enter 换行")}</span>
+                            <span>{isExpanded ? "Ctrl+Enter 发送，Enter 换行" : "Enter 发送，Shift + Enter 换行"}</span>
                             <span className={composer.inputHintChevron}>
                                 <img src={ChevronRightIcon} aria-hidden="true" alt="" />
                             </span>
@@ -291,8 +290,8 @@ export const InputArea: React.FC<InputAreaProps> = ({
                                 type="button"
                                 onClick={onStopGenerating}
                                 className={`${composer.primaryButton} ${isExpanded ? composer.expandedComposerSendButton : composer.iconButton} ${composer.stopButton}`}
-                                title={t("stopGenerating", "停止生成")}
-                                aria-label={t("stopGenerating", "停止生成")}
+                                title="停止生成"
+                                aria-label="停止生成"
                             >
                                 <img src={StopIcon} aria-hidden="true" alt="" />
                             </button>
@@ -301,8 +300,8 @@ export const InputArea: React.FC<InputAreaProps> = ({
                                 type="button"
                                 onClick={onSend}
                                 className={`${composer.primaryButton} ${isExpanded ? composer.expandedComposerSendButton : composer.iconButton}`}
-                                title={planMode ? t("makePlan", "制定计划") : t("send", "发送")}
-                                aria-label={planMode ? t("makePlan", "制定计划") : t("send", "发送")}
+                                title={planMode ? "制定计划" : "发送"}
+                                aria-label={planMode ? "制定计划" : "发送"}
                             >
                                 <IconSend />
                             </div>
@@ -311,14 +310,14 @@ export const InputArea: React.FC<InputAreaProps> = ({
                 </div>
             </div>
             {stats ? (
-                <div className={composer.statsBar} title={t("requestStats", "最近一次请求统计")}>
+                <div className={composer.statsBar} title="最近一次请求统计">
                     {stats.tokensPerSecond !== undefined ? (
                         <span className={`${composer.statItem} ${composer.statPrimary}`}>
                             {stats.tokensPerSecond.toFixed(1)} tok/s
                         </span>
                     ) : stats.ttftMs !== undefined ? (
                         <span className={`${composer.statItem} ${composer.statPrimary}`}>
-                            {t("firstToken", "首 token {value}", {value: formatLatency(stats.ttftMs)})}
+                            首 token {formatLatency(stats.ttftMs)}
                         </span>
                     ) : null}
                     {stats.contextUsedTokens !== undefined ? (
@@ -328,7 +327,7 @@ export const InputArea: React.FC<InputAreaProps> = ({
                                     percent={(stats.contextUsedTokens / Math.max(1, stats.contextWindow)) * 100}
                                 />
                             ) : null}
-                            {t("contextUsed", "上下文 {value}", {value: formatCompactTokens(stats.contextUsedTokens)})}
+                            上下文 {formatCompactTokens(stats.contextUsedTokens)}
                             {stats.contextWindow ? ` / ${formatCompactTokens(stats.contextWindow)}` : ""}
                             {stats.contextWindow
                                 ? ` (${Math.min(
@@ -339,12 +338,12 @@ export const InputArea: React.FC<InputAreaProps> = ({
                         </span>
                     ) : null}
                     {stats.cacheHitPercent !== undefined ? (
-                        <span className={composer.statItem}>{t("cacheHit", "缓存命中 {n}%", {n: Math.round(stats.cacheHitPercent)})}</span>
+                        <span className={composer.statItem}>缓存命中 {Math.round(stats.cacheHitPercent)}%</span>
                     ) : null}
                     {stats.outputTokens !== undefined ? (
-                        <span className={composer.statItem}>{t("outputTokens", "输出 {value} tok", {value: formatCompactTokens(stats.outputTokens)})}</span>
+                        <span className={composer.statItem}>输出 {formatCompactTokens(stats.outputTokens)} tok</span>
                     ) : null}
-                    {stats.estimated ? <span className={composer.statEstimated}>{t("estimated", "估算")}</span> : null}
+                    {stats.estimated ? <span className={composer.statEstimated}>估算</span> : null}
                 </div>
             ) : null}
             <input

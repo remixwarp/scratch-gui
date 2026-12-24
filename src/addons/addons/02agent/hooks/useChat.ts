@@ -1,4 +1,3 @@
-import {t} from "../l10n";
 import { useEffect, useRef, useState } from "react";
 import { FlattenedAgent, Attachment, ChatMessage, ChatStats, TokenUsage } from "../types";
 import { AITools, measureAsync, measureSync } from "../tools";
@@ -547,7 +546,7 @@ export function useChat({
                 {
                     id: createMessageId(),
                     role: "assistant",
-                    content: t("noAgent", "Error: 当前没有可用的 AI Agent，请先在设置中添加或恢复一个 Agent。"),
+                    content: "Error: 当前没有可用的 AI Agent，请先在设置中添加或恢复一个 Agent。",
                 },
             ]);
             return;
@@ -559,7 +558,7 @@ export function useChat({
                 {
                     id: createMessageId(),
                     role: "assistant",
-                    content: t("providerNotImplemented", "Error: 当前 Provider '{provider}' 暂未接入。请改用 OpenAI、智谱、DeepSeek 或 Custom(OpenAI-compatible)。", {provider: currentAgent.provider}),
+                    content: `Error: 当前 Provider '${currentAgent.provider}' 暂未接入。请改用 OpenAI、智谱、DeepSeek 或 Custom(OpenAI-compatible)。`,
                 },
             ]);
             return;
@@ -935,14 +934,14 @@ export function useChat({
                     if (mdCommands.length > 0 && markdownRounds < maxMarkdownRounds) {
                         markdownRounds += 1;
                         const feedbackLines: string[] = [
-                            t("terminalExecuted", "RemixWarp 终端已自动执行你刚才输出的 rw 命令，结果如下："),
+                            "RemixWarp 终端已自动执行你刚才输出的 rw 命令，结果如下：",
                         ];
                         for (const command of mdCommands) {
                             try {
                                 const result = await measureAsync("tool:rwExec", () =>
                                     callTool("rwExec", { command }, activePlanMode),
                                 );
-                                const output = String(result?.output || t("noOutput", "(无输出)"));
+                                const output = String(result?.output || "(无输出)");
                                 feedbackLines.push(
                                     `$ ${command}\n[${result?.status ?? 200}]\n` +
                                     (activeSmallModelMode && output.length > MAX_SMALL_MODEL_OUTPUT_CHARS

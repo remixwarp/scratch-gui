@@ -1,4 +1,3 @@
-import {t} from "../l10n";
 import * as React from "react";
 import settings from "../ui/Settings.module.less";
 import { Agent, AgentModel } from "../types";
@@ -42,13 +41,13 @@ const isPresetContextWindow = (value?: number) =>
 
 const PROVIDER_LABELS: Record<Agent["provider"], string> = {
     openai: "OpenAI",
-    zhipu: t("providerZhipu", "智谱清言"),
+    zhipu: "智谱清言",
     deepseek: "DeepSeek",
     anthropic: "Anthropic",
     google: "Google",
     azure: "Azure",
-    custom: t("providerCustomOpenAI", "自定义 OpenAI"),
-    custom_anthropic: t("providerCustomAnthropic", "自定义 Anthropic"),
+    custom: "自定义 OpenAI",
+    custom_anthropic: "自定义 Anthropic",
 };
 
 const createDefaultModel = (): AgentModel => ({
@@ -120,8 +119,8 @@ const parseModelResponse = (payload: unknown): FetchedModel[] => {
 
 const fetchProviderModels = async (provider: Agent["provider"], baseUrl: string, apiKey: string, signal?: AbortSignal) => {
     const url = normalizeModelsUrl(baseUrl || PROVIDER_DEFAULT_URLS[provider] || "");
-    if (!url) throw new Error(t("needBaseUrl", "请先填写 Base URL"));
-    if (!apiKey.trim()) throw new Error(t("needApiKey", "请先填写 API Key"));
+    if (!url) throw new Error("请先填写 Base URL");
+    if (!apiKey.trim()) throw new Error("请先填写 API Key");
 
     const headers: Record<string, string> = {};
     if (provider === "anthropic" || provider === "custom_anthropic") {
@@ -135,11 +134,11 @@ const fetchProviderModels = async (provider: Agent["provider"], baseUrl: string,
     const response = await fetch(url, { headers, signal });
     if (!response.ok) {
         const errorText = await response.text().catch(() => "");
-        throw new Error(t("fetchModelsFailed", "获取模型列表失败：{status} {statusText}{detail}", {status: response.status, statusText: response.statusText, detail: errorText ? ` - ${errorText}` : ""}));
+        throw new Error(`获取模型列表失败：${response.status} ${response.statusText}${errorText ? ` - ${errorText}` : ""}`);
     }
 
     const models = parseModelResponse(await response.json());
-    if (models.length === 0) throw new Error(t("noModelsReturned", "接口没有返回可用模型"));
+    if (models.length === 0) throw new Error("接口没有返回可用模型");
     return models;
 };
 
@@ -204,23 +203,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             const apiKey = formData.apiKey || "";
 
             if (!apiKey.trim()) {
-                if (!options?.silent) setModelFetchMessage(t("modelKeyHint", "填写 API Key 后会自动获取模型列表，也可以继续手动输入模型 ID。"));
+                if (!options?.silent) setModelFetchMessage("填写 API Key 后会自动获取模型列表，也可以继续手动输入模型 ID。");
                 return;
             }
 
             setIsFetchingModels(true);
-            if (!options?.silent) setModelFetchMessage(t("fetchingModels", "正在获取模型列表..."));
+            if (!options?.silent) setModelFetchMessage("正在获取模型列表...");
 
             try {
                 const nextModels = await fetchProviderModels(provider, baseUrl, apiKey, options?.signal);
                 setFetchedModels(nextModels);
                 setSelectedFetchedModelId((previous) => previous || nextModels[0]?.id || "");
-                setModelFetchMessage(t("fetchedModels", "已获取 {n} 个模型，可从下拉选择或继续自定义输入。", {n: nextModels.length}));
+                setModelFetchMessage(`已获取 ${nextModels.length} 个模型，可从下拉选择或继续自定义输入。`);
             } catch (error) {
                 if (options?.signal?.aborted) return;
                 setFetchedModels([]);
                 setSelectedFetchedModelId("");
-                setModelFetchMessage(error instanceof Error ? error.message : t("fetchModelsError", "获取模型列表失败"));
+                setModelFetchMessage(error instanceof Error ? error.message : "获取模型列表失败");
             } finally {
                 if (!options?.signal?.aborted) setIsFetchingModels(false);
             }
@@ -293,7 +292,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         const validModels = models.filter((model) => model.name.trim() && model.modelId.trim());
 
         if (validModels.length === 0) {
-            window.alert(t("needOneModel", "请至少添加一个有效模型"));
+            window.alert("请至少添加一个有效模型");
             return;
         }
 
@@ -315,7 +314,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             await onImportAgent(file);
             setActiveSection("agents");
         } catch (error) {
-            window.alert(error instanceof Error ? error.message : t("importError", "导入失败"));
+            window.alert(error instanceof Error ? error.message : "导入失败");
         } finally {
             event.target.value = "";
         }
@@ -323,17 +322,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
     const sectionTitle =
         activeSection === "agents"
-            ? t("tabModels", "模型")
+            ? "模型"
             : activeSection === "appearance"
-                ? t("tabAppearance", "外观")
+                ? "外观"
                 : activeSection === "debug"
-                    ? t("tabDebug", "调试")
-                    : t("tabAbout", "关于");
+                    ? "调试"
+                    : "关于";
     const sectionDescription = {
-        "agents": t("manageAgents", "管理 Agents"),
+        "agents": "管理 Agents",
         'appearance': "",
-        "debug": t("benchmarkTitle", "性能基准与开发者工具"),
-        "about": t("aboutProject", "关于本项目")
+        "debug": "性能基准与开发者工具",
+        "about": "关于本项目"
     }[activeSection] || ""
 
     return (
@@ -344,14 +343,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             >
                 <aside className={settings.settingsNav}>
                     <div className={settings.settingsTitle}>
-                        <h3>{t("settings", "设置")}</h3>
+                        <h3>设置</h3>
                     </div>
-                    <nav className={settings.navList} aria-label={t("settingsCategories", "设置分类")}>
+                    <nav className={settings.navList} aria-label="设置分类">
                         {[
-                            ["agents", t("tabModels", "模型")],
-                            ["appearance", t("tabAppearance", "外观")],
-                            ["debug", t("tabDebug", "调试")],
-                            ["about", t("tabAbout", "关于")],
+                            ["agents", "模型"],
+                            ["appearance", "外观"],
+                            ["debug", "调试"],
+                            ["about", "关于"],
                         ].map(([id, label]) => (
                             <button
                                 key={id}
@@ -365,10 +364,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     </nav>
                     <div className={settings.navFooter}>
                         <button type="button" className={settings.button} onClick={() => fileInputRef.current?.click()}>
-                            {t("importAgent", "导入 Agent")}
+                            导入 Agent
                         </button>
                         <button type="button" className={settings.ghostButton} onClick={onClose}>
-                            {t("close", "关闭")}
+                            关闭
                         </button>
                     </div>
                     <input
@@ -394,35 +393,35 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                 <section className={settings.card}>
                                     <div className={settings.cardHeader}>
                                         <div>
-                                            <h5>{editingAgent ? t("editAgent", "编辑 Agent") : t("addAgent", "添加 Agent")}</h5>
-                                            <p>{t("agentsDesc", "一个 Agent 可以包含多个模型，顶部模型选择栏会展开显示这些模型。")}</p>
+                                            <h5>{editingAgent ? "编辑 Agent" : "添加 Agent"}</h5>
+                                            <p>一个 Agent 可以包含多个模型，顶部模型选择栏会展开显示这些模型。</p>
                                         </div>
                                     </div>
                                     <form className={settings.cardBody} onSubmit={handleSave}>
                                         <div className={settings.formGrid}>
                                             <label className={settings.field}>
-                                                <span className={settings.label}>{t("name", "名称")}</span>
+                                                <span className={settings.label}>名称</span>
                                                 <input
                                                     className={settings.input}
                                                     value={formData.name || ""}
                                                     onChange={(event) => setFormData({ ...formData, name: event.target.value })}
-                                                    placeholder={t("agentNameExample", "例如：我的 OpenAI")}
+                                                    placeholder="例如：我的 OpenAI"
                                                     required
                                                 />
                                             </label>
                                             <label className={settings.field}>
-                                                <span className={settings.label}>{t("provider", "供应商")}</span>
+                                                <span className={settings.label}>供应商</span>
                                                 <select
                                                     className={settings.select}
                                                     value={formData.provider || "openai"}
                                                     onChange={handleProviderChange}
                                                 >
                                                     <option value="openai">OpenAI</option>
-                                                    <option value="zhipu">{t("providerZhipu", "智谱清言")}</option>
+                                                    <option value="zhipu">智谱清言</option>
                                                     <option value="anthropic">Anthropic</option>
                                                     <option value="deepseek">DeepSeek</option>
-                                                    <option value="custom">{t("providerCustomOpenAICompat", "自定义 OpenAI 兼容接口")}</option>
-                                                    <option value="custom_anthropic">{t("providerCustomAnthropicCompat", "自定义 Anthropic 兼容接口")}</option>
+                                                    <option value="custom">自定义 OpenAI 兼容接口</option>
+                                                    <option value="custom_anthropic">自定义 Anthropic 兼容接口</option>
                                                 </select>
                                             </label>
                                             <label className={`${settings.field} ${settings.fieldFull}`}>
@@ -431,7 +430,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                                     className={settings.input}
                                                     value={formData.baseUrl || ""}
                                                     onChange={(event) => setFormData({ ...formData, baseUrl: event.target.value })}
-                                                    placeholder={t("defaultBaseUrlHint", "留空使用供应商默认地址")}
+                                                    placeholder="留空使用供应商默认地址"
                                                 />
                                             </label>
                                             <label className={`${settings.field} ${settings.fieldFull}`}>
@@ -448,11 +447,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                                         <div className={settings.cardHeader}>
                                             <div>
-                                                <h5>{t("modelList", "模型列表")}</h5>
-                                                <p>{t("modelListDesc", "配置 API Key 后会自动通过 API 获取模型列表；也可以继续手动输入自定义模型 ID。")}</p>
+                                                <h5>模型列表</h5>
+                                                <p>配置 API Key 后会自动通过 API 获取模型列表；也可以继续手动输入自定义模型 ID。</p>
                                             </div>
                                             <button type="button" className={settings.button} onClick={addModel}>
-                                                {t("addModel", "添加模型")}
+                                                添加模型
                                             </button>
                                         </div>
                                         <div className={settings.modelFetchPanel}>
@@ -463,7 +462,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                                     onChange={(event) => setSelectedFetchedModelId(event.target.value)}
                                                     disabled={fetchedModels.length === 0}
                                                 >
-                                                    {fetchedModels.length === 0 ? <option value="">{t("noModelsAvailable", "暂无可选模型")}</option> : null}
+                                                    {fetchedModels.length === 0 ? <option value="">暂无可选模型</option> : null}
                                                     {fetchedModels.map((model) => (
                                                         <option key={model.id} value={model.id}>
                                                             {model.name === model.id ? model.id : `${model.name} (${model.id})`}
@@ -476,7 +475,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                                     onClick={() => void handleFetchModels()}
                                                     disabled={isFetchingModels}
                                                 >
-                                                    {isFetchingModels ? t("fetching", "获取中...") : t("refreshModels", "刷新模型")}
+                                                    {isFetchingModels ? "获取中..." : "刷新模型"}
                                                 </button>
                                                 <button
                                                     type="button"
@@ -484,11 +483,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                                     onClick={addFetchedModel}
                                                     disabled={!selectedFetchedModelId}
                                                 >
-                                                    {t("addSelectedModels", "添加选中模型")}
+                                                    添加选中模型
                                                 </button>
                                             </div>
                                             <div className={settings.hint}>
-                                                {modelFetchMessage || t("modelIdHint", "模型 ID 输入框支持从已获取列表选择，也支持直接输入自定义模型。")}
+                                                {modelFetchMessage || "模型 ID 输入框支持从已获取列表选择，也支持直接输入自定义模型。"}
                                             </div>
                                             <datalist id="02agent-fetched-models">
                                                 {fetchedModels.map((model) => (
@@ -503,7 +502,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                                         className={settings.input}
                                                         value={model.name}
                                                         onChange={(event) => updateModel(model.id, "name", event.target.value)}
-                                                        placeholder={t("displayName", "显示名称")}
+                                                        placeholder="显示名称"
                                                         required
                                                     />
                                                     <input
@@ -511,7 +510,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                                         list="02agent-fetched-models"
                                                         value={model.modelId}
                                                         onChange={(event) => updateModel(model.id, "modelId", event.target.value)}
-                                                        placeholder={t("modelId", "模型 ID")}
+                                                        placeholder="模型 ID"
                                                         required
                                                     />
                                                     <input
@@ -551,15 +550,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                                                 }
                                                                 updateModel(model.id, "contextWindow", Number(nextValue));
                                                             }}
-                                                            title={t("contextWindow", "上下文窗口")}
+                                                            title="上下文窗口"
                                                         >
-                                                            <option value="">{t("followDefault", "跟随默认")}</option>
+                                                            <option value="">跟随默认</option>
                                                             {CONTEXT_WINDOW_OPTIONS.map((option) => (
                                                                 <option key={option.value} value={option.value}>
                                                                     {option.label}
                                                                 </option>
                                                             ))}
-                                                            <option value="custom">{t("custom", "自定义")}</option>
+                                                            <option value="custom">自定义</option>
                                                         </select>
                                                         {model.contextWindow !== undefined &&
                                                             !isPresetContextWindow(model.contextWindow) ? (
@@ -588,7 +587,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                                         onClick={() => removeModel(model.id)}
                                                         disabled={models.length <= 1}
                                                     >
-                                                        {t("remove", "删除")}
+                                                        删除
                                                     </button>
                                                 </div>
                                             ))}
@@ -598,11 +597,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                             <div className={settings.actions}>
                                                 {editingAgent ? (
                                                     <button type="button" className={settings.button} onClick={() => onEditAgent(null)}>
-                                                        {t("cancelEdit", "取消编辑")}
+                                                        取消编辑
                                                     </button>
                                                 ) : null}
                                                 <button type="submit" className={settings.primaryButton}>
-                                                    {editingAgent ? t("saveChanges", "保存修改") : t("addAgent", "添加 Agent")}
+                                                    {editingAgent ? "保存修改" : "添加 Agent"}
                                                 </button>
                                             </div>
                                         </div>
@@ -612,7 +611,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                 <section className={settings.card}>
                                     <div className={settings.cardHeader}>
                                         <div>
-                                            <h5>{t("configuredAgents", "已配置 Agent")}</h5>
+                                            <h5>已配置 Agent</h5>
                                         </div>
                                     </div>
                                     <div className={`${settings.cardBody} ${settings.agentList}`}>
@@ -627,17 +626,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                                     </div>
                                                     <div className={settings.actions}>
                                                         <button type="button" className={settings.button} onClick={() => onEditAgent(agent)}>
-                                                            {t("edit", "编辑")}
+                                                            编辑
                                                         </button>
                                                         <button type="button" className={settings.button} onClick={() => onExportAgent(agent.id)}>
-                                                            {t("export", "导出")}
+                                                            导出
                                                         </button>
                                                         <button
                                                             type="button"
                                                             className={settings.dangerButton}
                                                             onClick={() => onDeleteAgent(agent.id)}
                                                         >
-                                                            {t("remove", "删除")}
+                                                            删除
                                                         </button>
                                                     </div>
                                                 </div>
@@ -664,7 +663,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             <section className={settings.card}>
                                 <div className={settings.cardHeader}>
                                     <div>
-                                        <h5>{t("switchTheme", "切换主题")}</h5>
+                                        <h5>切换主题</h5>
                                     </div>
                                 </div>
                                 <div className={settings.cardBody}>
@@ -674,16 +673,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                             className={`${settings.themeChoice} ${themeMode === "dark" ? settings.themeChoiceActive : ""}`}
                                             onClick={() => onThemeModeChange("dark")}
                                         >
-                                            <strong>{t("themeChoiceDark", "深色")}</strong>
-                                            <span>{t("darkDesc", "接近 Codex 工作台的低亮度界面。")}</span>
+                                            <strong>深色</strong>
+                                            <span>接近 Codex 工作台的低亮度界面。</span>
                                         </button>
                                         <button
                                             type="button"
                                             className={`${settings.themeChoice} ${themeMode === "light" ? settings.themeChoiceActive : ""}`}
                                             onClick={() => onThemeModeChange("light")}
                                         >
-                                            <strong>{t("themeChoiceLight", "浅色")}</strong>
-                                            <span>{t("lightDesc", "适合明亮环境，保留同一套布局密度。")}</span>
+                                            <strong>浅色</strong>
+                                            <span>适合明亮环境，保留同一套布局密度。</span>
                                         </button>
                                     </div>
                                 </div>
@@ -691,7 +690,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             <section className={settings.card}>
                                 <div className={settings.cardHeader}>
                                     <div>
-                                        <h5>{t("uiSkin", "界面风格")}</h5>
+                                        <h5>界面风格</h5>
                                     </div>
                                 </div>
                                 <div className={settings.cardBody}>
@@ -702,7 +701,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                             onClick={() => onUiSkinChange?.("mistwarp")}
                                         >
                                             <strong>MistwarpUI</strong>
-                                            <span>{t("mistwarpSkinDesc", "与 MistWarp 编辑器一致的界面风格与配色。")}</span>
+                                            <span>与 MistWarp 编辑器一致的界面风格与配色。</span>
                                         </button>
                                         <button
                                             type="button"
@@ -710,7 +709,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                             onClick={() => onUiSkinChange?.("02")}
                                         >
                                             <strong>02 UI</strong>
-                                            <span>{t("ui02SkinDesc", "当前 02Agent 自带的工作台界面。")}</span>
+                                            <span>当前 02Agent 自带的工作台界面。</span>
                                         </button>
                                     </div>
                                 </div>
@@ -723,8 +722,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                 <section className={settings.card}>
                                     <div className={settings.cardHeader}>
                                         <div>
-                                            <h5>{t("debugMode", "调试模式")}</h5>
-                                            <p>{t("debugModeDesc", "开启后可从调试入口打开性能基准面板。")}</p>
+                                            <h5>调试模式</h5>
+                                            <p>开启后可从调试入口打开性能基准面板。</p>
                                         </div>
                                     </div>
                                     <div className={settings.cardBody}>
@@ -733,16 +732,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                             className={`${settings.themeChoice} ${debugMode ? settings.themeChoiceActive : ""}`}
                                             onClick={() => onToggleDebugMode(!debugMode)}
                                         >
-                                            <strong>{debugMode ? t("enabled", "已开启") : t("disabled", "已关闭")}</strong>
-                                            <span>{t("debugModeDesc", "开启后可从调试入口打开性能基准面板。")}</span>
+                                            <strong>{debugMode ? "已开启" : "已关闭"}</strong>
+                                            <span>开启后可从调试入口打开性能基准面板。</span>
                                         </button>
                                     </div>
                                 </section>
                                 <section className={settings.card}>
                                     <div className={settings.cardHeader}>
                                         <div>
-                                            <h5>{t("perfBenchmark", "性能基准")}</h5>
-                                            <p>{t("benchmarkDesc", "在真实聊天渲染管线中测量流式输出的 FPS、掉帧与长任务，不会写入真实会话历史。")}</p>
+                                            <h5>性能基准</h5>
+                                            <p>在真实聊天渲染管线中测量流式输出的 FPS、掉帧与长任务，不会写入真实会话历史。</p>
                                         </div>
                                         <button
                                             type="button"
@@ -750,7 +749,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                             onClick={onOpenBenchmark}
                                             disabled={!debugMode}
                                         >
-                                            {t("openBenchmark", "打开性能基准面板")}
+                                            打开性能基准面板
                                         </button>
                                     </div>
                                 </section>
@@ -762,11 +761,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                 <section className={settings.card}>
                                     <section className={settings.cardHeader}>
                                         <div>
-                                            <h5>{t("contributors", "贡献者（排名不分先后）")}</h5>
+                                            <h5>贡献者（排名不分先后）</h5>
                                             <ul className={settings.list}>
-                                                <li>{t("contributor1", "白猫")}</li>
-                                                <li>{t("contributor2", "酷可MC")}</li>
-                                                <li>{t("contributor3", "0.2Studio 所有成员")}</li>
+                                                <li>白猫</li>
+                                                <li>酷可MC</li>
+                                                <li>0.2Studio 所有成员</li>
                                             </ul>
                                         </div>
                                     </section>
@@ -774,14 +773,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                 {/* <section className={settings.card}>
                                     <div className={settings.cardHeader}>
                                         <div>
-                                            <h5>{t("uiArchitecture", "UI 架构")}</h5>
-                                            <p>{t("uiArchitectureDesc", "核心界面已经拆分为主题、Shell、Chat、Composer、ToolCalls、Settings 模块。")}</p>
+                                            <h5>UI 架构</h5>
+                                            <p>核心界面已经拆分为主题、Shell、Chat、Composer、ToolCalls、Settings 模块。</p>
                                         </div>
                                     </div>
                                     <div className={settings.cardBody}>
                                         <p className={settings.hint}>
-                                            {t("legacyStylesNote1", "旧的全局样式仍用于少量附件预览和历史兼容组件；新的核心界面使用 CSS Modules + CSS variables，")}
-                                            {t("legacyStylesNote2", "之后继续迭代时可以按模块替换旧样式，而不是继续堆进一个巨大的样式文件。")}
+                                            旧的全局样式仍用于少量附件预览和历史兼容组件；新的核心界面使用 CSS Modules + CSS variables，
+                                            之后继续迭代时可以按模块替换旧样式，而不是继续堆进一个巨大的样式文件。
                                         </p>
                                     </div>
                                 </section> */}
