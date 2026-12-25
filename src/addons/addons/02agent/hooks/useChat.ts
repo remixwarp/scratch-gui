@@ -488,14 +488,17 @@ const buildSystemPrompt = (planMode: boolean, remixMode: boolean, smallModelMode
         .join("\n\n");
 };
 
+const normalizeToolSchemas = (schemas: any[]) =>
+    schemas.map((tool) => ({...tool, type: "function"}));
+
 const getToolSchemasForMode = (planMode: boolean, remixMode: boolean, smallModelMode: boolean) => {
     // 小模型模式不发送 tools，只走 ```rw 代码块协议，避免工具选择错误与 tools[i].type 400。
-    if (smallModelMode) return [rwExecToolSchema];
+    if (smallModelMode) return normalizeToolSchemas([rwExecToolSchema]);
     const base = planMode
         ? scratchToolSchemas.filter((tool) => !MUTATING_TOOLS.has(tool.function.name))
         : scratchToolSchemas;
     // rwExec 始终暴露（Remix 提示词约束其使用）；非 remix 模式下模型不会主动使用。
-    return remixMode ? [...base, rwExecToolSchema] : base;
+    return normalizeToolSchemas(remixMode ? [...base, rwExecToolSchema] : base);
 };
 
 export function useChat({
@@ -826,13 +829,17 @@ export function useChat({
                     });
                 } catch (completionError: any) {
                     const errorText = String(completionError?.message || completionError);
-                    // 部分纯 chat / 兼容端点拒绝 tools 或要求不同 schema（如 tools[27].type invalid），
+                    // 部分纯 chat / 兼容端点拒绝 tools 或要求不同 schema
+                    // （如 tools[27].type invalid、unknown variant "", expected function），
                     // remix 模式下自动去掉 tools 重试，改走 ```rw 代码块协议，并记住该 Agent 不再发 tools。
+                    const isToolSchemaError =
+                        /\btools?\b/i.test(errorText) ||
+                        /unknown variant|expected function|deserialize|bad_response_status_code/i.test(errorText);
                     if (
                         activeRemixMode &&
                         sendTools &&
-                        /\btools?\b/i.test(errorText) &&
-                        /400|invalid|should be set|unsupported|does not support/i.test(errorText)
+                        isToolSchemaError &&
+                        /400|invalid|should be set|unsupported|does not support|expected function|unknown variant/i.test(errorText)
                     ) {
                         TOOLS_UNSUPPORTED_AGENTS.add(agentKey);
                         data = await providerAdapter.sendChatCompletion({

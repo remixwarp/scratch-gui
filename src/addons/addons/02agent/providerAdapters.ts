@@ -22,6 +22,36 @@ export interface ProviderAdapter {
   sendChatCompletion: (request: ChatCompletionRequest) => Promise<any>;
 }
 
+/**
+ * OpenAI 兼容端点普遍按严格枚举校验 tools[i].type（只允许 "function"）。
+ * 历史工具表、自定义工具或桥接注入工具可能缺该字段或带空字符串，
+ * 统一规范化后再发送，避免 400 unknown variant "", expected function。
+ */
+const normalizeOpenAITools = (tools: unknown[] | undefined): unknown[] | undefined => {
+  if (!Array.isArray(tools)) return undefined;
+  const normalized: Array<Record<string, any>> = [];
+  for (const raw of tools) {
+    const tool: any = raw;
+    const fn = tool?.function;
+    if (!fn || typeof fn.name !== "string" || !fn.name.trim()) continue;
+    normalized.push({
+      ...tool,
+      type: "function",
+      function: {
+        ...fn,
+        name: fn.name.trim(),
+      },
+    });
+  }
+  return normalized.length ? normalized : undefined;
+};
+
+const normalizeToolChoice = (toolChoice: string | undefined, hasTools: boolean): string | undefined => {
+  if (!hasTools) return undefined;
+  if (toolChoice === "none" || toolChoice === "auto" || toolChoice === "required") return toolChoice;
+  return "auto";
+};
+
 const asFiniteNumber = (value: unknown): number | undefined => {
   const numeric =
     typeof value === "number" ? value : typeof value === "string" && value.trim() ? Number(value) : Number.NaN;
@@ -242,14 +272,17 @@ class OpenAICompatibleAdapter implements ProviderAdapter {
       headers["Authorization"] = `Bearer ${agent.apiKey}`;
     }
 
+    const normalizedTools = normalizeOpenAITools(tools);
+    const normalizedToolChoice = normalizeToolChoice(toolChoice, Boolean(normalizedTools));
+
     const response = await fetch(url, {
       method: "POST",
       headers,
       body: JSON.stringify({
         model: agent.modelName,
         messages,
-        tools,
-        tool_choice: toolChoice,
+        tools: normalizedTools,
+        tool_choice: normalizedToolChoice,
         stream: true,
         // OpenAI only returns stream usage when explicitly requested. Other
         // OpenAI-compatible providers may omit or reject this option.
@@ -416,6 +449,7 @@ class AnthropicAdapter implements ProviderAdapter {
     onReasoningDelta,
     onToolCallsDelta,
   }: ChatCompletionRequest) {
+    const normalizedTools = normalizeOpenAITools(tools);
     const systemMessages = messages
       .filter((message) => message.role === "system")
       .map((message) => message.content);
@@ -544,18 +578,15 @@ class AnthropicAdapter implements ProviderAdapter {
                 },
               }
             : {}),
-        tools: Array.isArray(tools)
-          ? tools.map((tool: any) => {
-              const mapped: Record<string, any> = {
+        tools: Array.isArray(normalizedTools)
+          ? normalizedTools.map((tool: any) => {
+              // 自定义 Anthropic 兼容端点常按 OpenAI 规范校验 tools[i].type，始终补齐该字段。
+              return {
+                type: "function",
                 name: tool.function.name,
                 description: tool.function.description,
                 input_schema: tool.function.parameters,
               };
-              // 自定义 Anthropic 兼容端点常按 OpenAI 规范校验 tools[i].type，需补齐该字段。
-              if (agent.provider === "custom_anthropic" || !agent.baseUrl.includes("api.anthropic.com")) {
-                mapped.type = "function";
-              }
-              return mapped;
             })
           : undefined,
       }),
