@@ -599,4 +599,42 @@
         border: 0;
         border-top: 1px dashed var(--mw-ui-tertiary);
     }
+
+    /* ---- 发送按钮：primaryButton + iconButton 组合必须保留主色背景，
+           否则 [class*="iconButton"] 的透明背景会覆盖主色导致按钮不可见 ---- */
+    [class*="primaryButton"][class*="iconButton"]:not([class*="stopButton"]),
+    [class*="primaryButton"][class*="expandedComposerSendButton"]:not([class*="stopButton"]) {
+        width: 2rem;
+        min-width: 2rem;
+        height: 2rem;
+        padding: 0;
+        border: 0;
+        border-radius: var(--ai-radius-md);
+        background: var(--mw-looks-secondary);
+        color: var(--mw-accent-foreground);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    /* ---- 左侧栏上方紧凑容器：避免两种 UI 下超出 284px 侧栏 ---- */
+    [class*="sidebarBrand"] [class*="bridgeButton"],
+    [class*="sidebarBrand"] [class*="skillHelpButton"],
+    [class*="sidebarBrand"] [class*="modeSelect"] {
+        height: 1.5rem;
+        min-width: 0;
+        padding: 0 0.375rem;
+        font-size: 0.6875rem;
+    }
+
+    [class*="sidebarBrand"] [class*="modeSelect"] {
+        max-width: 6.75rem;
+        padding: 0 0.125rem;
+    }
+
+    [class*="sidebarBrand"] [class*="skillHelpButton"] {
+        width: 1.375rem;
+        min-width: 1.375rem;
+        padding: 0;
+    }
 }

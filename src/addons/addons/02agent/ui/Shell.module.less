@@ -21,15 +21,17 @@
 }
 
 .sidebarHeader {
-    padding: 10px;
+    padding: 6px 4px;
 }
 
 .sidebarBrand {
     display: flex;
     justify-content: flex-end;
     align-items: center;
-    gap: 10px;
+    gap: 5px;
     min-width: 0;
+    width: 100%;
+    overflow: hidden;
 }
 
 .sidebarBrandText {
@@ -38,8 +40,8 @@
 }
 
 .sidebarBrandMark {
-    width: 26px;
-    height: 26px;
+    width: 22px;
+    height: 22px;
     flex-shrink: 0;
     display: inline-flex;
     align-items: center;
@@ -408,13 +410,13 @@
 }
 
 .bridgeButton {
-    min-width: 64px;
-    height: 26px;
-    flex-shrink: 0;
+    min-width: 0;
+    height: 24px;
+    flex: 0 1 auto;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    padding: 0 8px;
+    padding: 0 6px;
     border: 1px solid var(--ai-border);
     border-radius: var(--ai-radius-sm);
     background: var(--ai-bg-surface);
@@ -441,8 +443,8 @@
 }
 
 .skillHelpButton {
-    width: 26px;
-    height: 26px;
+    width: 22px;
+    height: 22px;
     flex-shrink: 0;
     display: inline-flex;
     align-items: center;
@@ -468,8 +470,11 @@
 }
 
 .skillHelpCard {
-    margin-top: 10px;
-    padding: 10px;
+    margin-top: 6px;
+    padding: 8px;
+    max-width: 100%;
+    box-sizing: border-box;
+    overflow-wrap: anywhere;
     border: 1px solid var(--ai-border);
     border-radius: var(--ai-radius-md);
     background: var(--ai-bg-surface);
@@ -536,9 +541,11 @@
 }
 
 .modeSelect {
-    height: 26px;
-    flex-shrink: 0;
-    padding: 0 4px;
+    height: 24px;
+    min-width: 0;
+    max-width: 108px;
+    flex: 0 1 auto;
+    padding: 0 2px;
     border: 1px solid var(--ai-border);
     border-radius: var(--ai-radius-sm);
     background: var(--ai-bg-surface);

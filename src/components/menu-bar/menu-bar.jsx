@@ -3711,21 +3711,13 @@ class MenuBar extends React.Component {
                                                 isRtl={this.props.isRtl}
                                                 onClick={() => this.handleClickNew('sb3')}
                                             >
-                                                <FormattedMessage
-                                                    defaultMessage="New .sb3 (Scratch project)"
-                                                    description="Menu bar item to create a new sb3 project"
-                                                    id="tw.menuBar.newFmt.sb3"
-                                                />
+                                                新建 .sb3（Scratch 作品）
                                             </MenuItem>
                                             <MenuItem
                                                 isRtl={this.props.isRtl}
                                                 onClick={() => this.handleClickNew('rj3')}
                                             >
-                                                <FormattedMessage
-                                                    defaultMessage="New .rj3 (AI-friendly project)"
-                                                    description="Menu bar item to create a new rj3 project"
-                                                    id="tw.menuBar.newFmt.rj3"
-                                                />
+                                                新建 .rj3（AI 友好作品）
                                             </MenuItem>
                                         </Submenu>
                                     </MenuItem>
