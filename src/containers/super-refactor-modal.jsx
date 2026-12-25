@@ -1643,10 +1643,17 @@ let newProjectToken = createNewProjectToken();
 const isUnsavedProjectId = id => id === null || typeof id === 'undefined' ||
     String(id) === '' || String(id) === '0';
 
-// .rj 包内属于格式本身的路径，其余条目视为用户新建的文件
+// .rj / .rj2 包内属于格式本身的路径，其余条目视为用户新建的文件
 const RJ_STANDARD_PREFIXES = ['tables/', 'targets/', 'blocks/', 'assets/'];
-const isStandardRJPath = path => path === 'manifest.json' ||
-    RJ_STANDARD_PREFIXES.some(prefix => path.startsWith(prefix));
+// .rj3：索引表在 RJ-Index/，角色按目录分 积木/ 代码/ 造型/ 声音/
+const isStandardRJ3Path = path => path.indexOf('RJ-Index/') === 0 ||
+    path.indexOf('/积木/') !== -1 ||
+    path.indexOf('/代码/') !== -1 ||
+    path.indexOf('/造型/') !== -1 ||
+    path.indexOf('/声音/') !== -1;
+const isStandardRJPath = (path, format) => format === 'rj3' ?
+    isStandardRJ3Path(path) :
+    (path === 'manifest.json' || RJ_STANDARD_PREFIXES.some(prefix => path.startsWith(prefix)));
 
 // 「默认可操作后缀」：新建空白文件或导入文件时，取文件名最后一个点后面的
 // 后缀来匹配。命中即用对应类型渲染，其中支持预览的类型会自动出现预览按钮。
@@ -1989,14 +1996,19 @@ const rjExtOf = path => {
     return idx === -1 ? '' : path.substring(idx + 1).toLowerCase();
 };
 
-// 展示顺序：清单 → 名称表 → 角色数据 → 积木 → 二次加载缓存 → 资源 → 其它
+// 展示顺序：清单 → 名称表/索引表 → 角色数据/代码 → 积木 → 二次加载缓存 → 资源 → 其它
+// 兼容 .rj / .rj2（tables/、targets/、blocks/、assets/）与 .rj3（RJ-Index/、<角色>/积木|代码|造型|声音/）
 const rjPathRank = path => {
-    if (path === 'manifest.json') return 0;
+    if (path === 'manifest.json' || path === 'RJ-Index/manifest.json') return 0;
+    if (path.indexOf('RJ-Index/') === 0) return 1;
     if (path.indexOf('tables/') === 0) return 1;
+    if (path.indexOf('/代码/') !== -1) return 2;
     if (path.indexOf('targets/') === 0) return 2;
     if (path.indexOf('blocks/prebuilt/') === 0) return 4;
     if (path.indexOf('blocks/') === 0) return 3;
+    if (path.indexOf('/积木/') !== -1) return 3;
     if (path.indexOf('assets/') === 0) return 5;
+    if (path.indexOf('/造型/') !== -1 || path.indexOf('/声音/') !== -1) return 5;
     return 6;
 };
 
@@ -2568,14 +2580,16 @@ class SuperRefactorModalContainer extends React.Component {
     }
 
     /**
-     * 列出当前 .rj 内部的真实分片文件（只读预览）：
-     *   manifest.json、tables/*.json、targets/*.json、
-     *   blocks/*.json、blocks/prebuilt/*.json、assets/*
+     * 列出当前 .rj / .rj2 / .rj3 内部的真实分片文件（只读预览）：
+     *   .rj/.rj2：manifest.json、tables/*.json、targets/*.json、blocks/*、assets/*
+     *   .rj3：RJ-Index/*.json、<角色>/积木/blocks.xml、<角色>/代码/meta.json、
+     *         <角色>/造型/*、<角色>/声音/*
      */
     async loadRJFiles () {
         const zip = await getCurrentRJZip();
         if (!zip) throw new Error('.rj 数据不可用');
 
+        const format = await getCurrentRJFormat();
         const paths = Object.keys(zip.files).filter(p => !zip.files[p].dir);
         paths.sort(rjPathCompare);
 
@@ -2583,9 +2597,9 @@ class SuperRefactorModalContainer extends React.Component {
             const entry = zip.file(path);
             if (!entry) return null;
             const ext = rjExtOf(path);
-            // 包内不属于 .rj 格式结构的条目 = 之前新建并写到作品里的文件，
+            // 包内不属于 .rj / .rj2 / .rj3 格式结构的条目 = 之前新建并写到作品里的文件，
             // 读出来后按可编辑的新建文件复用
-            const custom = !isStandardRJPath(path);
+            const custom = !isStandardRJPath(path, format);
             const flags = custom ? {readOnly: false, custom: true} : {readOnly: true};
             try {
                 if (ext === 'json') {
@@ -4223,9 +4237,10 @@ class SuperRefactorModalContainer extends React.Component {
         // .rj / .rj2 模式：有新建文件时从 zip 重新生成，保证新文件一并打包
         if (hasCurrentRJ()) {
             try {
-                // .rj2 的积木是 XML 分片，必须用 .rj2 后缀（不能用 .rj 误导加载器）
+                // .rj2 / .rj3 的积木是 XML 分片且目录结构不同，必须用对应后缀
                 const rjFormat = await getCurrentRJFormat();
-                const rjFilename = rjFormat === 'rj2' ? 'project.rj2' : 'project.rj';
+                const rjFilename = rjFormat === 'rj3' ? 'project.rj3' :
+                    (rjFormat === 'rj2' ? 'project.rj2' : 'project.rj');
                 if (customFiles.length > 0) {
                     const zip = await getCurrentRJZip();
                     if (zip) {

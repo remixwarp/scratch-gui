@@ -261,6 +261,57 @@ const normalizeProjectBuffer = async buffer => {
     }
 };
 
+/**
+ * 新建默认空作品时，storage.load(..., DataFormat.JSON) 返回的是纯 project.json，
+ * 其中引用的默认造型 / 声音在 storage 的内置资源库里。把它们补进 sb3 zip，
+ * 让随后生成的 .rj3 成为自包含的分片作品（下载后也能独立打开）。
+ * 任一资源读取失败都不致命：VM 仍可从 builtinHelper 取回内置默认资源。
+ * @param {ArrayBuffer} buffer 已规范化的默认项目数据
+ * @returns {Promise<ArrayBuffer>} 含默认资源的 sb3 zip；已是 zip 时原样返回
+ */
+const wrapDefaultProjectAsSb3 = async buffer => {
+    if (!buffer || typeof buffer.byteLength !== 'number' || isZipBuffer(buffer)) return buffer;
+    let project;
+    try {
+        project = JSON.parse(new TextDecoder().decode(buffer));
+    } catch (e) {
+        return buffer;
+    }
+    const sb3Zip = new JSZip();
+    sb3Zip.file('project.json', JSON.stringify(project));
+    const assetNames = new Set();
+    (project.targets || []).forEach(target => {
+        (target.costumes || []).forEach(c => {
+            const name = c.md5ext || `${c.assetId}.${(c.dataFormat || 'png').toLowerCase()}`;
+            if (name) assetNames.add(name);
+        });
+        (target.sounds || []).forEach(s => {
+            const name = s.md5ext || `${s.assetId}.${(s.dataFormat || 'wav').toLowerCase()}`;
+            if (name) assetNames.add(name);
+        });
+    });
+    await Promise.all(Array.from(assetNames).map(async name => {
+        const dot = name.lastIndexOf('.');
+        const assetId = dot > 0 ? name.slice(0, dot) : name;
+        const format = (dot > 0 ? name.slice(dot + 1) : 'svg').toUpperCase();
+        const dataFormat = storage.DataFormat[format];
+        if (!dataFormat) return;
+        const assetType = format === 'SVG' ? storage.AssetType.ImageVector :
+            (format === 'WAV' || format === 'MP3' ? storage.AssetType.Sound : storage.AssetType.ImageBitmap);
+        try {
+            const asset = await storage.load(assetType, assetId, dataFormat);
+            if (asset && asset.data) sb3Zip.file(name, asset.data);
+        } catch (e) {
+            // 内置资源不可用时由 VM 的 builtinHelper 兜底
+        }
+    }));
+    return sb3Zip.generateAsync({
+        type: 'arraybuffer',
+        compression: 'DEFLATE',
+        compressionOptions: {level: 1}
+    });
+};
+
 /* Higher Order Component to provide behavior for loading projects by id. If
  * there's no id, the default project is loaded.
  * @param {React.Component} WrappedComponent component to receive projectData prop
@@ -421,7 +472,9 @@ const ProjectFetcherHOC = function (WrappedComponent) {
                         }
                         try {
                             const sb3Buffer = await normalizeProjectBuffer(data);
-                            const rj3Bytes = await serialize3.buildRJ3ZipFromSB3Buffer(sb3Buffer, 'Untitled');
+                            // 默认空作品是纯 project.json，补上内置默认资源后再转 rj3
+                            const sb3ZipBuffer = await wrapDefaultProjectAsSb3(sb3Buffer);
+                            const rj3Bytes = await serialize3.buildRJ3ZipFromSB3Buffer(sb3ZipBuffer, 'Untitled');
                             rjStore.setCurrentRJ(rj3Bytes);
                             const loaded = await deserialize3.loadRJ3Project(rj3Bytes);
                             return await loaded.getArrayBuffer();

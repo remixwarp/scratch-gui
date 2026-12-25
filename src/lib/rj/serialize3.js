@@ -223,14 +223,39 @@ export const buildRJ3Zip = (projectJSON, assets, blockXmls, title) => {
  * @returns {Promise<Uint8Array>} .rj3 字节内容
  */
 export const buildRJ3ZipFromSB3Buffer = async (sb3Buffer, title) => {
-    const zip = await JSZip.loadAsync(sb3Buffer);
-    const projectEntry = zip.file('project.json');
-    if (!projectEntry) throw new Error('buildRJ3ZipFromSB3Buffer: sb3 中缺少 project.json');
-    const projectJSON = JSON.parse(await projectEntry.async('string'));
+    // 新建默认作品来自 storage.load(..., DataFormat.JSON)，它是纯 project.json，
+    // 不是 zip 容器；两种输入都要能构建出真正的 .rj3 分片结构。
+    if (typeof Blob !== 'undefined' && sb3Buffer instanceof Blob) {
+        sb3Buffer = await sb3Buffer.arrayBuffer();
+    }
+    const head = sb3Buffer && typeof sb3Buffer.slice === 'function' ?
+        new Uint8Array(sb3Buffer.slice(0, 4)) : null;
+    const isZip = head && head[0] === 0x50 && head[1] === 0x4b &&
+        (head[2] === 0x03 || head[2] === 0x05 || head[2] === 0x07) &&
+        (head[3] === 0x04 || head[3] === 0x06 || head[3] === 0x08);
+    let projectJSON;
     const assets = {};
-    for (const name of Object.keys(zip.files)) {
-        if (zip.files[name].dir || name === 'project.json') continue;
-        assets[name] = await zip.files[name].async('uint8array');
+    if (isZip) {
+        const zip = await JSZip.loadAsync(sb3Buffer);
+        const projectEntry = zip.file('project.json');
+        if (!projectEntry) throw new Error('buildRJ3ZipFromSB3Buffer: sb3 中缺少 project.json');
+        projectJSON = JSON.parse(await projectEntry.async('string'));
+        for (const name of Object.keys(zip.files)) {
+            if (zip.files[name].dir || name === 'project.json') continue;
+            assets[name] = await zip.files[name].async('uint8array');
+        }
+    } else {
+        let text;
+        if (typeof sb3Buffer === 'string') text = sb3Buffer;
+        else if (sb3Buffer instanceof Uint8Array || sb3Buffer instanceof ArrayBuffer) {
+            text = new TextDecoder().decode(sb3Buffer);
+        } else {
+            text = decodeText(sb3Buffer);
+        }
+        projectJSON = JSON.parse(text);
+    }
+    if (!projectJSON || !Array.isArray(projectJSON.targets)) {
+        throw new Error('buildRJ3ZipFromSB3Buffer: 无效的 project.json');
     }
     const blockXmls = (projectJSON.targets || []).map(() =>
         '<xml xmlns="http://www.w3.org/1999/xhtml"></xml>');
