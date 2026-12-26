@@ -652,6 +652,60 @@ export const createRWEngine = (options = {}) => {
             vm.loadProject(state.project));
     };
 
+    // 把 rw 工作树保存的改动同步回「当前作品原始分片」(rjStore)，
+    // 让超级重构代码区 / 详情立即看到 AI 通过 rw 保存的代码，而不是打开时的旧快照。
+    // rw 工作树的角色目录是 背景/角色N，而 .rj3 按角色名建目录，按 target index 映射。
+    const syncToRJStore = async savedPaths => {
+        try {
+            const {hasCurrentRJ, getCurrentRJZip, getCurrentRJFormat, setCurrentRJ} =
+                await import('../rj/rj-store.js');
+            if (!hasCurrentRJ()) return;
+            const zip = await getCurrentRJZip();
+            if (!zip) return;
+            const format = await getCurrentRJFormat();
+            let dirMap = null;
+            if (format === 'rj3') {
+                const entry = zip.file('RJ-Index/manifest.json');
+                const mf = entry ? JSON.parse(await entry.async('string')) : null;
+                if (mf && Array.isArray(mf.directories)) {
+                    dirMap = {};
+                    (state.targetTable || []).forEach(info => {
+                        const dirInfo = mf.directories[info.index];
+                        if (dirInfo && dirInfo.dir) dirMap[info.dir] = dirInfo.dir;
+                    });
+                }
+            }
+            const mapPath = p => {
+                if (!dirMap) return p;
+                const slash = p.indexOf('/');
+                const head = slash === -1 ? p : p.slice(0, slash);
+                return dirMap[head] ? dirMap[head] + (slash === -1 ? '' : p.slice(slash)) : p;
+            };
+            let changed = false;
+            savedPaths.forEach(p => {
+                // 索引表由 rw 工作树单独维护，不直接覆盖 rj3 清单
+                if (p.indexOf('RJ-Index/') === 0) return;
+                const content = state.files[p];
+                if (typeof content !== 'string') return;
+                // openFromVM 把造型/声音内容置空占位，不能用空串覆盖真实资源
+                if ((p.indexOf('/造型/') !== -1 || p.indexOf('/声音/') !== -1) && !content) return;
+                zip.file(mapPath(p), content);
+                changed = true;
+            });
+            if (!changed) return;
+            const bytes = await zip.generateAsync({
+                type: 'uint8array',
+                mimeType: 'application/octet-stream',
+                compression: 'DEFLATE',
+                compressionOptions: {level: 6}
+            });
+            setCurrentRJ(bytes);
+        } catch (e) {
+            // eslint-disable-next-line no-console
+            console.warn('[rw] 同步保存到原始分片失败：', e);
+        }
+    };
+
     const cmdSave = async args => {
         const err = ensureOpen();
         if (err) return err;
@@ -672,7 +726,13 @@ export const createRWEngine = (options = {}) => {
         });
         try {
             await applyToVM();
+            await syncToRJStore(paths);
             paths.forEach(p => state.dirty.delete(p));
+            try {
+                if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+                    window.dispatchEvent(new CustomEvent('rw-worktree-saved', {detail: {saved: paths}}));
+                }
+            } catch (e) { /* UI 事件监听器可选 */ }
             return reply(200, [line(`已保存 ${paths.length} 个文件的更改（已生成 .bak 备份）`, 'ok')], {saved: paths});
         } catch (e) {
             return reply(400, [line(`保存失败：${e.message}`, 'error')]);

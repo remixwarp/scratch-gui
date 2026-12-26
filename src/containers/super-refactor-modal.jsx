@@ -2041,6 +2041,7 @@ class SuperRefactorModalContainer extends React.Component {
             'handleFileChange',
             'selectFile',
             'handleRefresh',
+            'handleRWWorktreeSaved',
             'applyChanges',
             'refreshStage',
             'downloadProject',
@@ -2289,6 +2290,22 @@ class SuperRefactorModalContainer extends React.Component {
         window.addEventListener('storage', this.handleConfigStorage);
         // 第二十五轮：超级重构插件广场 iframe 的 postMessage 通信
         window.addEventListener('message', this.handlePluginPlazaMessage);
+        // remix 模式 AI / rw 终端执行 rw save 后，刷新代码区以显示刚保存的代码
+        window.addEventListener('rw-worktree-saved', this.handleRWWorktreeSaved);
+    }
+
+    // rw 工作树保存后重新读取当前作品文件；若正在查看刚保存的文件则保持定位
+    handleRWWorktreeSaved (e) {
+        if (this._cancelled) return;
+        const current = this.state.files[this.state.currentFile];
+        const currentName = current && (current.originalName || current.name);
+        const saved = (e && e.detail && Array.isArray(e.detail.saved)) ? e.detail.saved : [];
+        Promise.resolve(this.loadProjectFiles()).then(() => {
+            const targetName = saved.find(p => p === currentName) || saved[0] || currentName;
+            if (!targetName) return;
+            const idx = this.state.filteredFiles.findIndex(f => (f.originalName || f.name) === targetName);
+            if (idx >= 0) this.selectFile(idx);
+        }).catch(() => {});
     }
 
     // 另一窗口实例写入 super-refactor 配置时，同步本实例的 srConfig / srUiState。
@@ -2353,6 +2370,7 @@ class SuperRefactorModalContainer extends React.Component {
         window.removeEventListener('message', this.handleMonacoMessage);
         window.removeEventListener('storage', this.handleConfigStorage);
         window.removeEventListener('message', this.handlePluginPlazaMessage);
+        window.removeEventListener('rw-worktree-saved', this.handleRWWorktreeSaved);
         clearTimeout(this._codeFlashTimer);
         clearTimeout(this._resetArmTimer);
     }
