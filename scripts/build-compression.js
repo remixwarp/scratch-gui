@@ -24,7 +24,10 @@ const BUILD_DIR = process.argv[2] || path.resolve(__dirname, '..', 'build');
 const EXTENSIONS = new Set(['.js', '.css', '.html', '.json', '.svg', '.map', '.ejs', '.txt']);
 
 // Skip files that are already small or are precompressed variants.
-const MIN_SIZE = 1024; // 1 KB
+// Only large text bundles benefit from shipping precompressed variants;
+// compressing every >1KB file produced ~900 extra .gz/.br assets per deploy
+// and could trigger Cloudflare Pages asset-upload throttling (error 971).
+const MIN_SIZE = 64 * 1024; // 64 KB
 
 function walk(dir, files = []) {
     for (const entry of fs.readdirSync(dir, {withFileTypes: true})) {

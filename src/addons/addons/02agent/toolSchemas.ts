@@ -499,28 +499,29 @@ export const scratchToolSchemas = [
       },
     },
   },
-  {
-    type: "function",
-    function: {
-      name: "rwExec",
-      description:
-        "Execute ONE rw terminal command against the RemixWarp rw worktree (Remix mode only). " +
-        "The rw worktree is the real file-based view of the currently opened project (RJ-Index/ba role index, role folders, 积木/blocks.xml, 造型/*.svg, 声音/*, 代码/meta.json). " +
-        "Use this tool for EVERY project inspection and mutation in Remix mode so every AI action is visible as an rw command. " +
-        "Do NOT call rw open (the user opens the project file). Run 'rw help' for full command syntax.",
-      parameters: {
-        type: "object",
-        properties: {
-          command: {
-            type: "string",
-            description:
-              "A single rw command including the rw prefix, e.g. 'rw index', 'rw target list', 'rw target use 角色2', " +
-              "'rw seg list', 'rw val 3 NUM -> 50', 'rw read <文件> num', 'rw edit <文件> replace \"旧串\" -> \"新串\"', 'rw save --all'. " +
-              "One command per call; no newlines or chained commands.",
-          },
+];
+
+export const rwExecToolSchema = {
+  type: "function",
+  function: {
+    name: "rwExec",
+    description:
+      "Execute ONE rw terminal command against the RemixWarp rw worktree (Remix mode only). " +
+      "The rw worktree is the real file-based view of the currently opened project (RJ-Index/ba role index, role folders, 积木/blocks.xml, 造型/*.svg, 声音/*, 代码/meta.json). " +
+      "Use this tool for EVERY project inspection and mutation in Remix mode so every AI action is visible as an rw command. " +
+      "Do NOT call rw open (the user opens the project file). Run 'rw help' for full command syntax.",
+    parameters: {
+      type: "object",
+      properties: {
+        command: {
+          type: "string",
+          description:
+            "A single rw command including the rw prefix, e.g. 'rw index', 'rw target list', 'rw target use 角色2', " +
+            "'rw seg list', 'rw val 3 NUM -> 50', 'rw read <文件> num', 'rw edit <文件> replace \"旧串\" -> \"新串\"', 'rw save --all'. " +
+            "One command per call; no newlines or chained commands.",
         },
-        required: ["command"],
       },
+      required: ["command"],
     },
   },
-];
+};

@@ -493,12 +493,12 @@ const normalizeToolSchemas = (schemas: any[]) =>
 
 const getToolSchemasForMode = (planMode: boolean, remixMode: boolean, smallModelMode: boolean) => {
     // 小模型模式不发送 tools，只走 ```rw 代码块协议，避免工具选择错误与 tools[i].type 400。
-    if (smallModelMode) return normalizeToolSchemas([rwExecToolSchema]);
+    if (smallModelMode) return [];
     const base = planMode
         ? scratchToolSchemas.filter((tool) => !MUTATING_TOOLS.has(tool.function.name))
         : scratchToolSchemas;
     // rwExec 始终暴露（Remix 提示词约束其使用）；非 remix 模式下模型不会主动使用。
-    return normalizeToolSchemas(remixMode ? [...base, rwExecToolSchema] : base);
+    return normalizeToolSchemas([...base, rwExecToolSchema]);
 };
 
 export function useChat({
