@@ -43,7 +43,7 @@ import {LoadingState} from '../reducers/project-state';
 import Modal from './windowed-modal.jsx';
 import Button from '../components/button/button.jsx';
 import VM from 'scratch-vm';
-import {hasCurrentRJ, getCurrentRJZip, getCurrentRJRaw, getCurrentRJFormat} from '../lib/rj/rj-store.js';
+import {hasCurrentRJ, getCurrentRJZip, getCurrentRJRaw, getCurrentRJFormat, setCurrentRJ} from '../lib/rj/rj-store.js';
 import {mapLimit} from '../lib/rj/rj-shared.js';
 import {
     RFD_DEFAULT_TEXT,
@@ -4066,7 +4066,11 @@ class SuperRefactorModalContainer extends React.Component {
         // .rj 分片文件：把修改写回 .rj 压缩包后重新载入 VM。
         // 分片不是 sb3 形态，无法像 project.json 那样直接 loadProject。
         if (file.readOnly) {
-            if (hasCurrentRJ() && (file.type === 'json' || file.type === 'svg')) {
+            // .rj3 的角色积木是 <角色>/积木/blocks.xml（text 分片），
+            // 之前「应用」按钮只放行 json/svg，导致 AI 改完 blocks.xml 点应用毫无效果。
+            const isRJ3BlockXml = hasCurrentRJ() &&
+                /(^|\/)积木\/blocks\.xml$/i.test(file.originalName || file.name || '');
+            if (hasCurrentRJ() && (file.type === 'json' || file.type === 'svg' || isRJ3BlockXml)) {
                 this.applyRJShard(file);
                 return;
             }
@@ -4191,21 +4195,36 @@ class SuperRefactorModalContainer extends React.Component {
     async applyRJShard (file) {
         if (!this.props.vm) return;
         try {
-            // JSON 先校验，避免把损坏的分片写回后整个作品无法载入
+            const shardPath = file.originalName || file.name;
+            // JSON / 积木 XML 先校验，避免把损坏的分片写回后整个作品无法载入
             if (file.type === 'json') JSON.parse(file.content);
+            if (/(^|\/)积木\/blocks\.xml$/i.test(shardPath || '')) {
+                const text = String(file.content || '');
+                if (!/^\s*<xml[\s>]/i.test(text)) throw new Error('blocks.xml 缺少 <xml> 根节点');
+                if (typeof DOMParser !== 'undefined' &&
+                    new DOMParser().parseFromString(text, 'application/xml').getElementsByTagName('parsererror').length) {
+                    throw new Error('blocks.xml 不是合法的 XML');
+                }
+            }
 
             const zip = await getCurrentRJZip();
             if (!zip) throw new Error('.rj 数据不可用');
 
-            zip.file(file.originalName || file.name, file.content);
+            zip.file(shardPath, file.content);
             const buffer = await zip.generateAsync({
                 type: 'arraybuffer',
                 compression: 'DEFLATE'
             });
+            // 同步更新 rjStore 原始字节，否则下载 / 详情仍读到旧分片
+            setCurrentRJ(buffer);
 
             const {loadRJIntoVMProgressive} = await import('../lib/rj/rj-lazy-loader.js');
             await loadRJIntoVMProgressive(this.props.vm, buffer, {});
             this.refreshStage();
+            // 通知 rw 工作树：编辑器已从最新 rj3 分片重建，避免下次命令读到旧快照
+            try {
+                window.dispatchEvent(new CustomEvent('rw-worktree-saved', {detail: {saved: [shardPath]}}));
+            } catch (e) { /* UI 事件监听器可选 */ }
 
             this.setState({message: this.t(messages.shardApplied)});
             setTimeout(() => this.setState({message: ''}), 3000);

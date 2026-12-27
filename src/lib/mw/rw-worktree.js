@@ -179,7 +179,8 @@ export const createRWEngine = (options = {}) => {
         backups: {},
         undoStack: [],
         originalProject: null,
-        project: null
+        project: null,
+        vmFingerprint: ''
     };
     const getVm = options.getVm || (() => {
         try {
@@ -201,17 +202,60 @@ export const createRWEngine = (options = {}) => {
     });
     const line = (text, cls = 'info') => ({text: String(text), cls});
 
+    /** 计算当前 VM 作品指纹：检测用户在编辑器里的拖动/修改，驱动工作树双向同步 */
+    const vmFingerprintOf = vm => {
+        try {
+            const json = vm.toJSON();
+            const str = typeof json === 'string' ? json : JSON.stringify(json);
+            let h = 2166136261;
+            for (let i = 0; i < str.length; i++) {
+                h ^= str.charCodeAt(i);
+                h = Math.imul(h, 16777619);
+            }
+            return `${str.length}:${(h >>> 0).toString(36)}`;
+        } catch (e) {
+            return '';
+        }
+    };
+
+    /**
+     * 编辑器 → rw 工作树的自动增量同步。
+     * 用户在编辑器里拖出积木后 VM 会变化，而 rw 工作树此前只在首次打开时
+     * 建一次快照，导致 AI 永远读到旧文件。这里在每条命令前核对指纹：
+     * 无未保存 AI 改动且指纹变化时立即重建工作树；dirty 非空时保护 AI 改动。
+     */
+    const refreshFromVM = (force = false) => {
+        const vm = getVm();
+        if (!vm || typeof vm.toJSON !== 'function') return null;
+        if (state.opened && !force) {
+            if (state.dirty.size > 0) return null;
+            if (vmFingerprintOf(vm) === state.vmFingerprint) return null;
+        }
+        const prev = state.targetIndex >= 0 ? state.targetTable[state.targetIndex] : null;
+        const prevCwd = state.cwd;
+        const err = openFromVM();
+        if (err) return err;
+        if (prev) {
+            const idx = state.targetTable.findIndex(it => it.name === prev.name || it.dir === prev.dir);
+            if (idx >= 0) {
+                state.targetIndex = idx;
+                state.cwd = state.targetTable[idx].dir;
+            }
+        } else if (prevCwd && state.dirs.has(prevCwd)) {
+            state.cwd = prevCwd;
+        }
+        return null;
+    };
+
     // 编辑器中已有作品（即使没有任何积木）时，自动从当前 VM 同步文件树，
     // 避免 AI 被要求先 rw open 却又无法获取作品上下文的死锁。
     const ensureOpen = () => {
+        const err = refreshFromVM(false);
+        if (err) return err;
         if (state.opened) return null;
-        const err = openFromVM();
-        if (err) {
-            return out(STATUSES.NO_CONTEXT, [
-                line('422 未打开作品。请先在编辑器中打开一个作品', 'error')
-            ]);
-        }
-        return null;
+        return out(STATUSES.NO_CONTEXT, [
+            line('422 未打开作品。请先在编辑器中打开一个作品', 'error')
+        ]);
     };
     const ensureIndex = () => {
         const err = ensureOpen();
@@ -305,6 +349,7 @@ export const createRWEngine = (options = {}) => {
             });
         });
         state.title = (project.meta && project.meta.name) || '';
+        state.vmFingerprint = vmFingerprintOf(vm);
         return null;
     };
 
@@ -369,11 +414,11 @@ export const createRWEngine = (options = {}) => {
     };
 
     const cmdIndex = () => {
-        if (!state.opened) {
-            const syncErr = openFromVM();
-            if (syncErr) return syncErr;
+        // rw index 按规范总是重新同步当前编辑器作品，建立「角色名 → 文件夹」映射
+        if (state.dirty.size > 0) {
+            return reply(409, [line('409 工作区有未保存改动，请先 rw save --all 或 rw undo 后再 rw index', 'error')]);
         }
-        const err = ensureOpen();
+        const err = openFromVM();
         if (err) return err;
         state.targetTable.forEach((it, i) => {
             state.targetIndex = i;
@@ -633,23 +678,44 @@ export const createRWEngine = (options = {}) => {
         return reply(200, [line(`已将 #${num} 的 ${field} 改为 ${value}。请重新 rw seg list。`, 'ok')]);
     };
 
-    const applyToVM = () => {
+    const applyToVM = async () => {
         const vm = getVm();
-        if (!vm || !state.project) return Promise.reject(new Error('422 无法获取 VM'));
-        // 把当前 blocks.xml 还原回 project.targets[].blocks
+        if (!vm || typeof vm.toJSON !== 'function') throw new Error('422 无法获取 VM');
+        // 以当前 VM 的最新作品为基底合并 AI 改动，避免旧快照覆盖用户在编辑器里
+        // 刚拖出的积木，也避免 AI 的应用结果被旧快照吞掉。
+        let base;
+        try {
+            base = JSON.parse(vm.toJSON());
+        } catch (e) {
+            throw new Error('422 无法读取当前作品：' + e.message);
+        }
+        const targets = Array.isArray(base.targets) ? base.targets : [];
         state.targetTable.forEach(info => {
             const p = `${info.dir}/积木/blocks.xml`;
             if (!state.dirty.has(p)) return;
+            const xml = state.files[p] || '';
+            let blocks;
             try {
-                info.target.blocks = xmlToSb3Blocks(state.files[p]);
+                blocks = xmlToSb3Blocks(xml);
             } catch (e) {
-                // eslint-disable-next-line no-console
-                console.error('[rw] 积木 XML 还原失败：', p, e);
+                throw new Error(`积木 XML 还原失败（${p}）：${e.message}`);
             }
+            // 防止损坏/非法 XML 被还原成空积木，直接把编辑器里的积木清空
+            if (/<block\b/i.test(xml) && (!blocks || !Object.keys(blocks).length)) {
+                throw new Error(`积木 XML 还原结果为空（${p}），已阻止把空积木应用到编辑器`);
+            }
+            const atIndex = targets[info.index];
+            const t = (atIndex && (atIndex.name === info.name || !!atIndex.isStage === !!info.isStage)) ?
+                atIndex :
+                targets.find(x => x.name === info.name && !!x.isStage === !!info.isStage);
+            if (t) t.blocks = blocks;
         });
-        return (typeof options.applyProject === 'function' ?
-            options.applyProject(state.project) :
-            vm.loadProject(state.project));
+        const load = typeof options.applyProject === 'function' ?
+            options.applyProject(base) : vm.loadProject(base);
+        await load;
+        state.project = base;
+        state.vmFingerprint = vmFingerprintOf(vm);
+        return base;
     };
 
     // 把 rw 工作树保存的改动同步回「当前作品原始分片」(rjStore)，
