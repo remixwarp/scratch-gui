@@ -14,7 +14,7 @@
  * status 遵循 HTTP 语义：200/400/404/409/416/422。
  */
 
-import {xmlToSb3Blocks} from '../rj/xml2blocks.js';
+import {xmlToSb3Blocks, normalizeBlocksXmlText} from '../rj/xml2blocks.js';
 
 const MAX_OUTPUT = 12000;
 const STATUSES = {
@@ -325,7 +325,10 @@ export const createRWEngine = (options = {}) => {
 
         state.targetTable.forEach((info, i) => {
             const t = info.target;
-            const rt = runtimeTargets[i];
+            // 按角色名匹配 runtime target，避免过滤/顺序差异导致读到别的角色的积木
+            const rt = runtimeTargets.find(x => x && x.sprite &&
+                (!!x.isStage === !!info.isStage) &&
+                (info.isStage || x.sprite.name === t.name)) || runtimeTargets[i];
             const prefix = info.dir;
             setFile(`${prefix}/代码/meta.json`, JSON.stringify({
                 ext: 'sb3', targetIndex: i, name: t.name, isStage: info.isStage,
@@ -383,7 +386,10 @@ export const createRWEngine = (options = {}) => {
         if (!Object.prototype.hasOwnProperty.call(state.files, p)) return false;
         state.undoStack.push({path: p, content: state.files[p]});
         if (state.undoStack.length > 100) state.undoStack.shift();
-        state.files[p] = String(newContent);
+        // 所有对 blocks.xml 的写入统一规范化，保证单根 <xml> 且实体合法，
+        // 避免 AI 写入嵌套 <xml> 或未转义 & 后在 rw save 时报「XML 为空」。
+        state.files[p] = p.endsWith('/积木/blocks.xml') ?
+            normalizeBlocksXmlText(newContent) : String(newContent);
         state.dirty.add(p);
         state.segVersion += 1;
         state.listedVersion = -1;
@@ -693,16 +699,16 @@ export const createRWEngine = (options = {}) => {
         state.targetTable.forEach(info => {
             const p = `${info.dir}/积木/blocks.xml`;
             if (!state.dirty.has(p)) return;
-            const xml = state.files[p] || '';
+            const xml = normalizeBlocksXmlText(state.files[p] || '');
             let blocks;
             try {
                 blocks = xmlToSb3Blocks(xml);
             } catch (e) {
-                throw new Error(`积木 XML 还原失败（${p}）：${e.message}`);
+                throw new Error(`积木 XML 解析失败（${p}）：${e.message}`);
             }
             // 防止损坏/非法 XML 被还原成空积木，直接把编辑器里的积木清空
             if (/<block\b/i.test(xml) && (!blocks || !Object.keys(blocks).length)) {
-                throw new Error(`积木 XML 还原结果为空（${p}），已阻止把空积木应用到编辑器`);
+                throw new Error(`积木 XML 还原为空（${p}）：文件含 <block> 但无法解析出积木，已阻止清空编辑器`);
             }
             const atIndex = targets[info.index];
             const t = (atIndex && (atIndex.name === info.name || !!atIndex.isStage === !!info.isStage)) ?

@@ -45,15 +45,33 @@ const attr = (node, name) => {
     return v;
 };
 
-/** 解析一段 XML 文本为 DOM Document */
+const XML_NS = 'http://www.w3.org/1999/xhtml';
+
+/**
+ * 容错规范化积木 XML：AI 通过 rw edit / rw seg 写入时经常出现
+ * BOM、<?xml ...?> 声明、未转义的 &、以及嵌套 <xml> 外壳，
+ * 这些都会让 application/xml 解析失败并被还原成 {}（保存时报「XML 为空」）。
+ * 这里统一剥掉容器外壳、修复实体，保证始终是单一 <xml> 根。
+ */
+export const normalizeBlocksXmlText = raw => {
+    let s = String(raw == null ? '' : raw).replace(/^\uFEFF/, '').trim();
+    if (!s) return `<xml xmlns="${XML_NS}"></xml>`;
+    s = s.replace(/^<\?xml[\s\S]*?\?>\s*/i, '');
+    s = s.replace(/^<!DOCTYPE[\s\S]*?>\s*/i, '');
+    // 修复未转义的 &，保留已有实体与数字字符引用
+    s = s.replace(/&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/g, '&amp;');
+    // 剥掉所有 <xml ...> / </xml> 外壳（含 AI 误写入的嵌套根）
+    s = s.replace(/<\/?xml(?:\s[^>]*)?>/gi, '').trim();
+    return `<xml xmlns="${XML_NS}">${s}</xml>`;
+};
+
+/** 解析一段规范化后的 XML 文本为 DOM Document */
 const parseXml = xmlText => {
-    const text = /^\s*<xml[\s>]/i.test(xmlText) ? xmlText :
-        (`<xml xmlns="http://www.w3.org/1999/xhtml">${xmlText}</xml>`);
-    if (typeof DOMParser !== 'undefined') {
-        const doc = new DOMParser().parseFromString(text, 'application/xml');
-        return doc;
+    const text = normalizeBlocksXmlText(xmlText);
+    if (typeof DOMParser === 'undefined') {
+        throw new Error('xml2blocks: 当前环境缺少 DOMParser');
     }
-    throw new Error('xml2blocks: 当前环境缺少 DOMParser');
+    return new DOMParser().parseFromString(text, 'application/xml');
 };
 
 /** 直接子元素过滤 */

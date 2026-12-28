@@ -413,8 +413,9 @@ export const REMIX_MODE_PROMPT = `Remix mode (rw terminal worktree) is active:
   - 搜索：rw search all|code|file <关键词> [--limit N] [--page N]
   - 安全与帮助：rw status / rw diff / rw undo / rw help [命令]
 - 角色/背景 XML 与追加积木 XML：
-  - 修改某个角色或背景：先 "rw target use <名称>"，再 "rw seg list" 定位段号，用 "rw seg replace <段号> <完整积木XML>" 或 "rw val <段号> <字段名> -> <新值>"；整文件替换可用 "rw edit <角色目录>/积木/blocks.xml all <完整XML>"。
-  - 追加一段积木 XML：先 "rw seg list" 取得最后一个段号 N，再 "rw seg insert N after <新积木XML>"；或者 "rw edit <角色目录>/积木/blocks.xml replace </xml> -> <新积木XML></xml>"。
+  - 修改某个角色或背景：先 "rw target use <名称>"，再 "rw seg list" 定位段号，用 "rw seg replace <段号> <裸block片段>" 或 "rw val <段号> <字段名> -> <新值>"；整文件替换可用 "rw edit <角色目录>/积木/blocks.xml all <完整XML>"。
+  - 重要：rw seg replace / rw seg insert / rw edit ... replace 的 <新XML> 必须是裸 <block ...>...</block> 片段，不要带 <xml xmlns="..."> 外壳；只有 rw edit ... all 才写完整 <xml ...>...</xml>。文本字段中的 & 必须写成 &amp;，< 写成 &lt;，> 写成 &gt;。
+  - 追加一段积木 XML：先 "rw seg list" 取得最后一个段号 N，再 "rw seg insert N after <裸block片段>"；或者 "rw edit <角色目录>/积木/blocks.xml replace </xml> -> <裸block片段></xml>"。
 - Every rwExec call is shown in the terminal and the 02Agent command log as "$ <command> [status]". Keep commands atomic and meaningful; after each write command, re-list and verify before saving.
 - Markdown fallback for chat-only models (no tool calling):
   If your API/model does not support tool calls, or no rwExec tool is sent with the request, output every rw command as its own fenced code block tagged \`rw\`, with ONE single-line command per block, for example:
