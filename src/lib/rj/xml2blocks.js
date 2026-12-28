@@ -114,6 +114,9 @@ export const xmlToSb3Blocks = xmlText => {
             inputRefs: [],   // {name, blockId, shadowId}
             nextRef: null,
             commentId: null,
+            hasParent: false,
+            hasExplicitX: attr(node, 'x') !== null,
+            explicitPos: attr(node, 'x') !== null || attr(node, 'y') !== null,
             topLevel: attr(node, 'x') !== null || attr(node, 'y') !== null,
             x: parseFloat(attr(node, 'x') || '0') || 0,
             y: parseFloat(attr(node, 'y') || '0') || 0
@@ -143,6 +146,7 @@ export const xmlToSb3Blocks = xmlText => {
                 for (let j = 0; j < blocks.length; j++) {
                     const b = blocks[j];
                     const bid = ensureCollected(b);
+                    if (raw[bid]) raw[bid].hasParent = true;
                     if (nodeName(b) === 'shadow') ref.shadowId = bid;
                     else if (!ref.blockId) ref.blockId = bid;
                     else ref.shadowId = bid;
@@ -152,7 +156,11 @@ export const xmlToSb3Blocks = xmlText => {
                 desc.inputRefs.push(ref);
             } else if (cn === 'next') {
                 const inner = childElements(c).filter(k => /^(block|shadow)$/.test(nodeName(k)))[0];
-                if (inner) desc.nextRef = ensureCollected(inner);
+                if (inner) {
+                    const nid = ensureCollected(inner);
+                    desc.nextRef = nid;
+                    if (raw[nid]) raw[nid].hasParent = true;
+                }
             } else if (cn === 'comment') {
                 desc.commentId = attr(c, 'id');
             }
@@ -170,6 +178,30 @@ export const xmlToSb3Blocks = xmlText => {
     // 收集所有顶层块
     const topKids = childElements(root);
     for (let i = 0; i < topKids.length; i++) collect(topKids[i]);
+
+    // 自动布局：AI 通过 rw seg insert / rw edit ... replace 追加的顶层 <block>
+    // 通常不带 x/y；若仅凭 x/y 判定 topLevel，这些块会进入 VM 却不被
+    // scratch-vm 的 blocks.toXML() 输出，表现为「积木数量增加但积木区不渲染」。
+    // 这里按结构判定：没有父块（既非 next 目标，也非 input 子块）的块即顶层脚本，
+    // 并为缺坐标的顶层块自动分配不与现有脚本重叠的 (x, y)。
+    const allDescs = orderedIds.map(id => raw[id]).filter(Boolean);
+    const topDescs = allDescs.filter(d => !d.hasParent);
+    const positioned = topDescs.filter(d => d.explicitPos);
+    const withX = positioned.filter(d => d.hasExplicitX);
+    let baseX = withX.length ? Math.min(...withX.map(d => d.x)) : 40;
+    let nextY = positioned.length ? Math.max(...positioned.map(d => d.y)) + 160 : 40;
+    topDescs.forEach(d => {
+        if (!d.explicitPos) {
+            d.x = baseX;
+            d.y = nextY;
+            nextY += 160;
+            d.explicitPos = true;
+        }
+        d.topLevel = true;
+    });
+    allDescs.forEach(d => {
+        if (d.hasParent) d.topLevel = false;
+    });
 
     // 第二遍：自底向上生成 sb3 表示；原始值块压成数组
     const built = {}; // id -> object | array
