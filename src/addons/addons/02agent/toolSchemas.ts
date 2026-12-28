@@ -509,7 +509,8 @@ export const rwExecToolSchema = {
       "Execute ONE rw terminal command against the RemixWarp rw worktree (Remix mode only). " +
       "The rw worktree is the real file-based view of the currently opened project (RJ-Index/ba role index, role folders, 积木/blocks.xml, 造型/*.svg, 声音/*, 代码/meta.json). " +
       "Use this tool for EVERY project inspection and mutation in Remix mode so every AI action is visible as an rw command. " +
-      "Do NOT call rw open (the user opens the project file). Run 'rw help' for full command syntax.",
+      "Do NOT call rw open (the user opens the project file). Run 'rw help' for full command syntax. " +
+      "When writing blocks.xml, default values inside <value name=\"...\"> input slots MUST be <shadow type=\"math_number|text|colour_picker\">, NOT <block>; <statement> and <next> use <block>.",
     parameters: {
       type: "object",
       properties: {

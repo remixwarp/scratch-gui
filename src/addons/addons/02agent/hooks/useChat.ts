@@ -326,6 +326,31 @@ const buildRequestMessages = (
         return toProviderMessage(message, content, options);
     });
 
+// Scratch 3.0 积木 XML 数据类型规范：<value> 输入槽的默认占位值必须是影子块 <shadow>，
+// 而不是可拖出的真实报告块 <block>；三种模式（02 / remix / remix-lite）的提示词共享此规范。
+export const SCRATCH_XML_TYPE_RULES = `
+Scratch 积木 XML 数据类型规范（写 blocks.xml 时必须严格遵守，否则输入槽类型错误）：
+- <value name="输入槽"> 表示报告值输入（数字/文本/布尔/颜色）。槽内默认占位值必须用 <shadow type="..."> 影子块，绝对不能用 <block type="..."> 代替；<block> 只用于用户真正拖入的、可独立存在的报告块。
+  正确：<block type="motion_changexby"><value name="DX"><shadow type="math_number"><field name="NUM">5</field></shadow></value></block>
+  错误：<block type="motion_changexby"><value name="DX"><block type="math_number"><field name="NUM">5</field></block></value></block>
+- 若用户在输入槽中插入了真实报告块，<value> 内先写 <block ...>（真实块），后跟 <shadow ...>（被遮挡的默认影子块），例如 <value name="DX"><block type="data_variable"><field name="VARIABLE">score</field></block><shadow type="math_number"><field name="NUM">5</field></shadow></value>。
+- 常见输入类型与默认影子块：
+  * 数字槽（DX、DY、X、Y、SECS、TIMES、NUM1、NUM2、VALUE 等）：<shadow type="math_number"><field name="NUM">数字</field></shadow>；文本/特殊字符需实体转义（& -> &amp;、< -> &lt;、> -> &gt;）。
+  * 文本槽（MESSAGE、ITEM 等）：<shadow type="text"><field name="TEXT">文本</field></shadow>。
+  * 颜色槽（COLOR）：<shadow type="colour_picker"><field name="COLOUR">#ff0000</field></shadow>。
+  * 布尔槽（CONDITION、OPERAND 等）：只能放布尔报告 <block>（如 operator_equals / operator_gt / operator_lt / operator_not / sensing_keypressed / sensing_touchingobject），不能放 math_number、text 或普通变量块；未插块时可留空。
+  * 变量/列表下拉是 <field name="VARIABLE">名称</field> / <field name="LIST">名称</field>，不是 <value> 槽，不要为其创建 <block> 或 <shadow>。
+- <statement name="SUBSTACK"> / <statement name="SUBSTACK2"> 内放堆叠 <block>（可用 <next> 串联），不放 <shadow>；<next> 只能接 <block>。
+- <block> / <shadow> 的 type 必须是合法 Scratch opcode；seg / edit replace 只写裸片段，不要带 <xml> 外壳或 XML 声明。`;
+
+export const SCRATCH_XML_TYPE_RULES_COMPACT = `
+积木 XML 数据类型规范（必须遵守）：
+- <value name="槽名"> 内的默认数字/文本/颜色值必须用 <shadow>，不能用 <block>。
+  正确：<block type="motion_changexby"><value name="DX"><shadow type="math_number"><field name="NUM">5</field></shadow></value></block>
+  错误：<block type="motion_changexby"><value name="DX"><block type="math_number"><field name="NUM">5</field></block></value></block>
+- 数字槽用 math_number + <field name="NUM">，文本槽用 text + <field name="TEXT">，颜色槽用 colour_picker + <field name="COLOUR">；布尔槽（CONDITION）只能用布尔报告 <block>（如 operator_equals、sensing_keypressed）。
+- <statement name="SUBSTACK"> 和 <next> 里才用 <block>；变量/列表名是 <field name="VARIABLE|LIST">，不是 <value>。`;
+
 export const SYSTEM_PROMPT = `You are 02Agent, a senior Scratch/02engine coding assistant. Operate on the user's real project only through tools; never guess project contents, file paths, target ids, variables, blocks, or costume order.
 
 Language and behavior:
@@ -392,7 +417,7 @@ Short examples:
 - control.if_else({ CONDITION: sensing.keypressed({ $field_KEY_OPTION: "space" }), SUBSTACK: () => { ... }, SUBSTACK2: () => { ... } });
 - data.setvariableto({ $field_VARIABLE: "score", VALUE: 0 }); data.addtolist({ $field_LIST: "numbers", ITEM: operator.random({ FROM: 1, TO: 100 }) });
 - define({ proccode: "draw frame %n[left] %n[right]", info: ["warp"], $xy: { x: 80, y: 520 } }, () => { pen.clear(); /* use argument.reporter_string_number for left/right */ });
-- pen.setPenColorParamTo({ $field_COLOR_PARAM: "color", VALUE: 50 });`;
+- pen.setPenColorParamTo({ $field_COLOR_PARAM: "color", VALUE: 50 });${SCRATCH_XML_TYPE_RULES}`;
 
 export const REMIX_MODE_PROMPT = `Remix mode (rw terminal worktree) is active:
 - You have a dedicated tool: rwExec. It executes ONE rw terminal command against the RemixWarp rw worktree (the real file-based view of the currently opened project: RJ-Index/ba role index, role folders, 积木/blocks.xml, 造型/*.svg, 声音/*, 代码/meta.json).
@@ -415,7 +440,7 @@ export const REMIX_MODE_PROMPT = `Remix mode (rw terminal worktree) is active:
 - 角色/背景 XML 与追加积木 XML：
   - 修改某个角色或背景：先 "rw target use <名称>"，再 "rw seg list" 定位段号，用 "rw seg replace <段号> <裸block片段>" 或 "rw val <段号> <字段名> -> <新值>"；整文件替换可用 "rw edit <角色目录>/积木/blocks.xml all <完整XML>"。
   - 重要：rw seg replace / rw seg insert / rw edit ... replace 的 <新XML> 必须是裸 <block ...>...</block> 片段，不要带 <xml xmlns="..."> 外壳；只有 rw edit ... all 才写完整 <xml ...>...</xml>。文本字段中的 & 必须写成 &amp;，< 写成 &lt;，> 写成 &gt;。
-  - 追加一段积木 XML：先 "rw seg list" 取得最后一个段号 N，再 "rw seg insert N after <裸block片段>"；或者 "rw edit <角色目录>/积木/blocks.xml replace </xml> -> <裸block片段></xml>"。
+  - 追加一段积木 XML：先 "rw seg list" 取得最后一个段号 N，再 "rw seg insert N after <裸block片段>"；或者 "rw edit <角色目录>/积木/blocks.xml replace </xml> -> <裸block片段></xml>"。${SCRATCH_XML_TYPE_RULES}
 - Every rwExec call is shown in the terminal and the 02Agent command log as "$ <command> [status]". Keep commands atomic and meaningful; after each write command, re-list and verify before saving.
 - Markdown fallback for chat-only models (no tool calling):
   If your API/model does not support tool calls, or no rwExec tool is sent with the request, output every rw command as its own fenced code block tagged \`rw\`, with ONE single-line command per block, for example:
@@ -456,7 +481,7 @@ export const SMALL_MODEL_PROMPT = `你是 RemixWarp 作品编辑助手，只用 
 6. 每次写操作后必须重新 rw seg list 才能继续改；最后 rw status 核对，rw save --all 保存。
 
 出错处理：200 成功；400 参数错；404 文件/角色不存在；409 段号失效→先 rw seg list；416 范围越界；422 先 rw index 或 rw target use。
-不确定文件名时先 rw tree 或 rw search all <关键词>。`;
+不确定文件名时先 rw tree 或 rw search all <关键词>。${SCRATCH_XML_TYPE_RULES_COMPACT}`;
 
 const getSmallModelContextHint = (): string => {
     try {
