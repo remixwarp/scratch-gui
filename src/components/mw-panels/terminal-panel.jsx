@@ -4,7 +4,7 @@ import {createRWEngine} from '../../lib/mw/rw-worktree.js';
 
 // 纯 DOM 终端，无 CDN 依赖。
 // 命令集遵循《rw 编辑器命令规范 v2》：rw open / index / cd / tree / target /
-// read / edit / seg / val / save / search / status / diff / undo / help。
+// sprite create / costume add / read / edit / seg / val / save / search / status / diff / undo / help。
 // 同时把 engine.llmApi 暴露到 window.RW_TERMINAL_API，供 Remix 模式下 LLM 直接调用。
 
 const T = makeT({
@@ -15,10 +15,10 @@ const T = makeT({
         wenyan: '示：↑/↓ 览其史，录毕按回车行之。录 rw help 以观诸令。'},
     cmdNotFound: {en: 'Command not found: {cmd}', 'zh-cn': '命令未找到: {cmd}', geng: '没这命令: {cmd}', wenyan: '未得其令: {cmd}'},
     cmdHelpHint: {en: "Type 'rw help' to see available commands.", 'zh-cn': "输入 'rw help' 查看可用命令。", geng: "输个 'rw help' 看有啥命令。", wenyan: "录 'rw help' 以观可用之令。"},
-    ready: {en: "Terminal ready. Type 'rw index' then 'rw target list', 'rw help' for commands.",
-        'zh-cn': '终端就绪。输入 rw index 建立索引，rw target list 查看角色，rw help 查看命令。',
-        geng: '终端就绪嗷。输 rw index 建索引，rw help 看命令。',
-        wenyan: '终端备矣。录 rw index 以立索引，录 rw help 以观诸令。'},
+    ready: {en: "Terminal ready. Type 'rw index', 'rw target list', 'rw sprite create <name>' or 'rw costume add <sprite> <name>'; 'rw help' for commands.",
+        'zh-cn': '终端就绪。输入 rw index 建索引，rw target list 查看角色，rw sprite create <角色名> 创建角色，rw costume add <角色名> <造型名> 添加造型，rw help 查看命令。',
+        geng: '终端就绪嗷。输 rw index 建索引，rw sprite create <角色名> 造角色，rw costume add <角色名> <造型名> 加造型，rw help 看命令。',
+        wenyan: '终端备矣。录 rw index 以立索引，rw sprite create <名> 以造角色，rw costume add <角色> <造型名> 以加造型，录 rw help 以观诸令。'},
     openTerminalTitle: {en: ' - Open the terminal window', 'zh-cn': ' - 打开终端窗口', geng: ' - 开个终端嗷', wenyan: ' - 启终端之窗'}
 });
 

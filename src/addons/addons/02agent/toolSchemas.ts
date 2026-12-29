@@ -518,7 +518,8 @@ export const rwExecToolSchema = {
           type: "string",
           description:
             "A single rw command including the rw prefix, e.g. 'rw index', 'rw target list', 'rw target use 角色2', " +
-            "'rw seg list', 'rw val 3 NUM -> 50', 'rw read <文件> num', 'rw edit <文件> replace \"旧串\" -> \"新串\"', 'rw save --all'. " +
+            "'rw seg list', 'rw val 3 NUM -> 50', 'rw read <文件> num', 'rw edit <文件> replace \"旧串\" -> \"新串\"', " +
+            "'rw sprite create 新角色', 'rw costume add 新角色 造型1 [SVG文件|base64:<...>]', 'rw save --all'. " +
             "One command per call; no newlines or chained commands.",
         },
       },

@@ -3,7 +3,7 @@ import WindowManager from '../../window-system/window-manager.js';
 import {makeT} from '../../../lib/mw/mw-l10n.js';
 import {createRWEngine} from '../../../lib/mw/rw-worktree.js';
 
-// 与编辑器主终端、Remix 模式 LLM 共享同一个 rw 命令引擎
+// 与编辑器主终端、Remix 模式 LLM 共享同一个 rw 命令引擎（含 rw sprite create / rw costume add）
 const ensureRWEngine = () => {
     if (window.RW_TERMINAL_ENGINE) return window.RW_TERMINAL_ENGINE;
     const engine = createRWEngine({
@@ -155,6 +155,7 @@ export default async function ({ addon, msg, console }) {
     // 欢迎消息
     term.writeln('\x1b[1;34m=== RemixWarp Terminal (rw v2) ===\x1b[0m');
     term.writeln('\x1b[32mTerminal ready. Type "rw help" for commands.\x1b[0m');
+    term.writeln('\x1b[36mNew: rw sprite create <角色名> | rw costume add <角色名> <造型名> [SVG文件|base64:<...>]\x1b[0m');
     term.writeln('');
 
     const engine = ensureRWEngine();

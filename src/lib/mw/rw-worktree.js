@@ -43,6 +43,60 @@ const joinPath = (a, b) => {
 };
 const parentDir = p => norm(p).split('/').slice(0, -1).join('/');
 
+/** rw sprite create / rw costume add 的默认矢量造型（48x48 居中圆形） */
+const DEFAULT_COSTUME_SVG =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">' +
+    '<circle cx="24" cy="24" r="20" fill="#4c97ff" stroke="#ffffff" stroke-width="2"/>' +
+    '</svg>';
+
+/** 解析带引号的参数（仅新命令使用，不影响现有命令的空格分词） */
+const parseQuotedArgs = args => {
+    const raw = (args || []).join(' ').trim();
+    const tokens = [];
+    let cur = '';
+    let quote = null;
+    for (let i = 0; i < raw.length; i++) {
+        const ch = raw[i];
+        if (quote) {
+            if (ch === quote) quote = null;
+            else cur += ch;
+        } else if (ch === '"' || ch === "'") {
+            quote = ch;
+        } else if (/\s/.test(ch)) {
+            if (cur) { tokens.push(cur); cur = ''; }
+        } else {
+            cur += ch;
+        }
+    }
+    if (cur) tokens.push(cur);
+    return tokens;
+};
+
+/** 从 SVG 的 viewBox / width / height 推断旋转中心 */
+const inferRotationCenter = svg => {
+    const vb = String(svg || '').match(/viewBox\s*=\s*["']\s*([-\d.]+)[,\s]+([-\d.]+)[,\s]+([-\d.]+)[,\s]+([-\d.]+)\s*["']/i);
+    if (vb) return {x: Number(vb[1]) + Number(vb[3]) / 2, y: Number(vb[2]) + Number(vb[4]) / 2};
+    const w = String(svg || '').match(/width\s*=\s*["']\s*([\d.]+)/i);
+    const h = String(svg || '').match(/height\s*=\s*["']\s*([\d.]+)/i);
+    return {x: (w ? Number(w[1]) : 48) / 2, y: (h ? Number(h[1]) : 48) / 2};
+};
+
+/** 通过 VM storage 注册 SVG 资源，得到真实 Scratch assetId / md5ext */
+const createSvgCostumeAsset = (vm, svg) => {
+    const storage = vm && vm.runtime && vm.runtime.storage;
+    if (!storage || typeof storage.createAsset !== 'function') return null;
+    const fmt = storage.DataFormat && storage.DataFormat.SVG ? storage.DataFormat.SVG : 'svg';
+    const asset = storage.createAsset(
+        storage.AssetType.ImageVector,
+        fmt,
+        new TextEncoder().encode(svg),
+        null,
+        true
+    );
+    const md5ext = `${asset.assetId}.${fmt}`;
+    return {asset, assetId: asset.assetId, md5ext, md5: md5ext, dataFormat: fmt};
+};
+
 /** sb3 blocks 对象 -> scratch-blocks XML（优先用 VM 的 Blocks#toXML，回退自实现） */
 const escapeXml = s => String(s == null ? '' : s)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -381,6 +435,16 @@ export const createRWEngine = (options = {}) => {
         return `${dir}/积木/blocks.xml`;
     };
 
+    /** 新建工作树文件（rw sprite create / rw costume add）并标记待保存 */
+    const createFile = (path, content) => {
+        const p = norm(path);
+        setFile(p, content);
+        state.dirty.add(p);
+        state.segVersion += 1;
+        state.listedVersion = -1;
+        return true;
+    };
+
     const commitEdit = (path, newContent) => {
         const p = norm(path);
         if (!Object.prototype.hasOwnProperty.call(state.files, p)) return false;
@@ -519,6 +583,157 @@ export const createRWEngine = (options = {}) => {
             return reply(200, [line(JSON.stringify(item.target, null, 2))], {target: item.target});
         }
         return reply(400, [line('400 用法：rw target list | use <角色名> | get <角色名>', 'error')]);
+    };
+
+    const statusOf = msg => {
+        const m = String(msg || '').match(/^(\d{3})\s/);
+        return m ? Number(m[1]) : STATUSES.BAD;
+    };
+
+    /** 按作品根绝对路径优先、当前目录相对路径其次查找文件 */
+    const resolveExistingFile = p => {
+        const n = norm(p);
+        return Object.prototype.hasOwnProperty.call(state.files, n) ? n : findFile(n);
+    };
+
+    /** 解析造型 SVG 来源：省略 → 默认造型；<文件路径>|svg:<路径> → 工作树文件；base64:<...> → 内联 SVG */
+    const resolveSvgSource = (source, label) => {
+        if (!source) return {svg: DEFAULT_COSTUME_SVG, name: (label || 'costume1').trim() || 'costume1'};
+        if (/^base64:/i.test(source)) {
+            let svg;
+            try {
+                const bin = atob(source.slice(7));
+                const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+                svg = new TextDecoder().decode(bytes);
+            } catch (e) {
+                return {error: '400 base64 解码失败：' + e.message};
+            }
+            if (!/<svg[\s>]/i.test(svg)) return {error: '400 base64 内容不是合法 SVG'};
+            return {svg, name: (label || 'costume1').trim() || 'costume1'};
+        }
+        const p = norm(source.replace(/^svg:/i, ''));
+        const found = resolveExistingFile(p);
+        if (!found) return {error: `404 造型 SVG 文件不存在：${p}`};
+        const svg = state.files[found] || '';
+        if (!/<svg[\s>]/i.test(svg)) return {error: `400 文件不是合法 SVG：${p}`};
+        const fallbackName = norm(p).split('/').pop().replace(/\.svg$/i, '') || 'costume1';
+        return {svg, name: (label || fallbackName).trim() || fallbackName};
+    };
+
+    /** 为指定角色索引条目添加一个造型，同步工作树文件与 RJ-Index/ba */
+    const addCostumeToTarget = (info, costumeName, source) => {
+        const resolved = resolveSvgSource(source, costumeName);
+        if (resolved.error) return {error: resolved.error};
+        const assetInfo = createSvgCostumeAsset(getVm(), resolved.svg);
+        if (!assetInfo) return {error: '422 无法创建造型资源：VM storage 不可用'};
+        const center = inferRotationCenter(resolved.svg);
+        const costume = {
+            name: resolved.name,
+            assetId: assetInfo.assetId,
+            md5ext: assetInfo.md5ext,
+            md5: assetInfo.md5,
+            dataFormat: assetInfo.dataFormat,
+            rotationCenterX: center.x,
+            rotationCenterY: center.y,
+            bitmapResolution: 1
+        };
+        if (!Array.isArray(info.target.costumes)) info.target.costumes = [];
+        info.target.costumes.push(costume);
+        info.target.currentCostume = info.target.costumes.length - 1;
+        const path = `${info.dir}/造型/${assetInfo.md5ext}`;
+        createFile(path, resolved.svg);
+        commitEdit('RJ-Index/ba', JSON.stringify(state.targetTable.map(x => x.target), null, 2));
+        return {costume, path, svg: resolved.svg};
+    };
+
+    /** rw sprite create <角色名> [造型名] [SVG文件路径|base64:<base64>] */
+    const cmdSpriteCreate = args => {
+        const err = ensureOpen();
+        if (err) return err;
+        const tokens = parseQuotedArgs(args);
+        let idx = 0;
+        if (tokens[0] && /^(create|add|new)$/i.test(tokens[0])) idx = 1;
+        const name = (tokens[idx] || '').trim();
+        if (!name) {
+            return reply(400, [line('400 用法：rw sprite create <角色名> [造型名] [SVG文件路径|base64:<base64>]', 'error')]);
+        }
+        if (state.targetTable.some(it => String(it.name).toLowerCase() === name.toLowerCase())) {
+            return reply(409, [line(`409 角色已存在：${name}`, 'error')]);
+        }
+        let cName = tokens[idx + 1] || 'costume1';
+        let src = tokens[idx + 2] || '';
+        if (!src && (/^base64:/i.test(cName) || /^svg:/i.test(cName) || resolveExistingFile(cName))) {
+            src = cName;
+            cName = 'costume1';
+        }
+        const resolved = resolveSvgSource(src, cName);
+        if (resolved.error) return reply(statusOf(resolved.error), [line(resolved.error, 'error')]);
+        const assetInfo = createSvgCostumeAsset(getVm(), resolved.svg);
+        if (!assetInfo) return reply(422, [line('422 无法创建造型资源：VM storage 不可用', 'error')]);
+        const center = inferRotationCenter(resolved.svg);
+        const layerOrder = state.targetTable.reduce((m, it) => Math.max(m, Number(it.target.layerOrder) || 0), 0) + 1;
+        const target = {
+            isStage: false, name,
+            variables: {}, lists: {}, broadcasts: {}, blocks: {}, comments: {},
+            currentCostume: 0,
+            costumes: [{
+                name: resolved.name,
+                assetId: assetInfo.assetId,
+                md5ext: assetInfo.md5ext,
+                md5: assetInfo.md5,
+                dataFormat: assetInfo.dataFormat,
+                rotationCenterX: center.x,
+                rotationCenterY: center.y,
+                bitmapResolution: 1
+            }],
+            sounds: [], volume: 100, layerOrder,
+            tempo: 60, videoTransparency: 50, videoState: 'on', textToSpeechLanguage: null,
+            x: 0, y: 0, size: 100, direction: 90, draggable: false,
+            rotationStyle: 'all around', visible: true
+        };
+        const dir = `角色${state.targetTable.length}`;
+        const info = {index: state.targetTable.length, name, isStage: false, dir, target};
+        state.targetTable.push(info);
+        createFile(`${dir}/代码/meta.json`, JSON.stringify({
+            ext: 'sb3', targetIndex: info.index, name, isStage: false
+        }, null, 2));
+        createFile(`${dir}/积木/blocks.xml`, '<xml xmlns="http://www.w3.org/1999/xhtml"></xml>');
+        createFile(`${dir}/造型/${assetInfo.md5ext}`, resolved.svg);
+        commitEdit('RJ-Index/ba', JSON.stringify(state.targetTable.map(x => x.target), null, 2));
+        state.targetIndex = info.index;
+        state.cwd = dir;
+        return reply(200, [
+            line(`已创建角色 ${name}（/${dir}/），默认造型 ${resolved.name}（${assetInfo.md5ext}）`, 'ok'),
+            line('请执行 rw save --all 将新角色应用到编辑器')
+        ], {name, dir, md5ext: assetInfo.md5ext, costumeName: resolved.name});
+    };
+
+    /** rw costume add <角色名> <造型名> [SVG文件路径|base64:<base64>] */
+    const cmdCostumeAdd = args => {
+        const err = ensureOpen();
+        if (err) return err;
+        const tokens = parseQuotedArgs(args);
+        if (tokens[0] && /^(add|create|new)$/i.test(tokens[0])) tokens.shift();
+        const targetName = (tokens[0] || '').trim();
+        if (!targetName) {
+            return reply(400, [line('400 用法：rw costume add <角色名> <造型名> [SVG文件路径|base64:<base64>]', 'error')]);
+        }
+        const info = state.targetTable.find(it =>
+            it.name === targetName || it.dir === targetName ||
+            String(it.name).toLowerCase() === targetName.toLowerCase());
+        if (!info) return reply(404, [line(`404 角色不存在：${targetName}`, 'error')]);
+        let cName = tokens[1] || 'costume1';
+        let src = tokens[2] || '';
+        if (!src && (/^base64:/i.test(cName) || /^svg:/i.test(cName) || resolveExistingFile(cName))) {
+            src = cName;
+            cName = 'costume1';
+        }
+        const res = addCostumeToTarget(info, cName, src);
+        if (res.error) return reply(statusOf(res.error), [line(res.error, 'error')]);
+        return reply(200, [
+            line(`已为角色 ${info.name} 添加造型 ${res.costume.name}（${res.costume.md5ext}）`, 'ok'),
+            line('请执行 rw save --all 将新造型应用到编辑器')
+        ], {target: info.name, costume: res.costume, path: res.path});
     };
 
     const cmdRead = args => {
@@ -696,6 +911,23 @@ export const createRWEngine = (options = {}) => {
             throw new Error('422 无法读取当前作品：' + e.message);
         }
         const targets = Array.isArray(base.targets) ? base.targets : [];
+        // 合并 rw sprite create / rw costume add 对 RJ-Index/ba 的改动：
+        // 新角色追加到 base.targets，已有角色同步造型/声音列表，保留 VM 中的积木与实时属性。
+        if (state.dirty.has('RJ-Index/ba')) {
+            const baTargets = JSON.parse(state.files['RJ-Index/ba'] || '[]');
+            if (Array.isArray(baTargets)) {
+                baTargets.forEach(bt => {
+                    const existing = targets.find(x => x.name === bt.name && !!x.isStage === !!bt.isStage);
+                    if (existing) {
+                        if (Array.isArray(bt.costumes)) existing.costumes = bt.costumes;
+                        if (Array.isArray(bt.sounds)) existing.sounds = bt.sounds;
+                    } else {
+                        targets.push(JSON.parse(JSON.stringify(bt)));
+                    }
+                });
+                base.targets = targets;
+            }
+        }
         state.targetTable.forEach(info => {
             const p = `${info.dir}/积木/blocks.xml`;
             if (!state.dirty.has(p)) return;
@@ -710,16 +942,17 @@ export const createRWEngine = (options = {}) => {
             if (/<block\b/i.test(xml) && (!blocks || !Object.keys(blocks).length)) {
                 throw new Error(`积木 XML 还原为空（${p}）：文件含 <block> 但无法解析出积木，已阻止清空编辑器`);
             }
-            const atIndex = targets[info.index];
-            const t = (atIndex && (atIndex.name === info.name || !!atIndex.isStage === !!info.isStage)) ?
-                atIndex :
-                targets.find(x => x.name === info.name && !!x.isStage === !!info.isStage);
+            const t = targets.find(x => x.name === info.name && !!x.isStage === !!info.isStage);
             if (t) t.blocks = blocks;
         });
         const load = typeof options.applyProject === 'function' ?
             options.applyProject(base) : vm.loadProject(base);
         await load;
         state.project = base;
+        state.targetTable.forEach(info => {
+            const t = targets.find(x => x.name === info.name && !!x.isStage === !!info.isStage);
+            if (t) info.target = t;
+        });
         state.vmFingerprint = vmFingerprintOf(vm);
         return base;
     };
@@ -891,6 +1124,8 @@ export const createRWEngine = (options = {}) => {
         cd: 'rw cd xxx | cd ..                 切换作品内目录 / 返回上一层',
         tree: 'rw tree [层数]                    列出当前文件夹文件树（1 层起）',
         target: 'rw target list | use <角色名> | get <角色名>',
+        sprite: 'rw sprite create <角色名> [造型名] [SVG文件路径|base64:<base64>]   创建新角色（含默认或指定造型）',
+        costume: 'rw costume add <角色名> <造型名> [SVG文件路径|base64:<base64>]  为指定角色添加造型',
         read: 'rw read <文件> num|all|N|起点 终点',
         edit: 'rw edit <文件> replace "旧" -> "新" | 起 终 新串 | all 新串 | N add_before|add_after 新串',
         seg: 'rw seg list | read <段号> | replace <段号> <XML> | insert <段号> before|after <XML> | rm <段号>',
@@ -919,7 +1154,8 @@ export const createRWEngine = (options = {}) => {
 
     const HANDLERS = {
         open: cmdOpen, index: cmdIndex, cd: cmdCd, tree: cmdTree,
-        target: cmdTarget, read: cmdRead, edit: cmdEdit, seg: cmdSeg,
+        target: cmdTarget, sprite: cmdSpriteCreate, costume: cmdCostumeAdd,
+        read: cmdRead, edit: cmdEdit, seg: cmdSeg,
         val: cmdVal, save: cmdSave, search: cmdSearch,
         status: cmdStatus, diff: cmdDiff, undo: cmdUndo, help: cmdHelp
     };
@@ -966,6 +1202,16 @@ export const createRWEngine = (options = {}) => {
         },
         listFiles: () => Object.keys(state.files),
         setTarget: name => exec(`target use "${name}"`),
+        /** 创建新角色（可选造型名与 SVG 来源） */
+        createSprite: (name, costumeName, svgSource) => {
+            const q = s => `"${String(s || '').replace(/"/g, '\\"')}"`;
+            return exec(`sprite create ${q(name)}${costumeName ? ' ' + q(costumeName) : ''}${svgSource ? ' ' + svgSource : ''}`);
+        },
+        /** 为指定角色添加造型 */
+        addCostume: (targetName, costumeName, svgSource) => {
+            const q = s => `"${String(s || '').replace(/"/g, '\\"')}"`;
+            return exec(`costume add ${q(targetName)}${costumeName ? ' ' + q(costumeName) : ''}${svgSource ? ' ' + svgSource : ''}`);
+        },
         /** 修改指定角色/背景的 blocks.xml（整段替换） */
         updateTargetXml: (name, xml) => {
             const item = state.targetTable.find(t => t.name === name || t.dir === name);
