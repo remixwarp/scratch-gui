@@ -519,7 +519,9 @@ export const rwExecToolSchema = {
           description:
             "A single rw command including the rw prefix, e.g. 'rw index', 'rw target list', 'rw target use 角色2', " +
             "'rw seg list', 'rw val 3 NUM -> 50', 'rw read <文件> num', 'rw edit <文件> replace \"旧串\" -> \"新串\"', " +
-            "'rw sprite create 新角色', 'rw costume add 新角色 造型1 [SVG文件|base64:<...>]', 'rw save --all'. " +
+            "'rw sprite create 新角色', 'rw costume add 新角色 造型1 [SVG文件|base64:<...>]', " +
+            "'rw file create <目录> <文件名> [内容|base64:<...>]', 'rw dir create <父目录> <文件夹名>', 'rw save --all'. " +
+            "For file/dir creation, ALWAYS specify BOTH the existing target directory (use / for project root) AND the single-level entry name. " +
             "One command per call; no newlines or chained commands.",
         },
       },

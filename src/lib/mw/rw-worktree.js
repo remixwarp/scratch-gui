@@ -736,6 +736,106 @@ export const createRWEngine = (options = {}) => {
         ], {target: info.name, costume: res.costume, path: res.path});
     };
 
+    /** 解析命令中明确指定的目录参数：空 / "/" / "." 表示作品根，其余必须是已存在目录 */
+    const resolveExistingDir = (arg, label) => {
+        const raw = String(arg || '').trim();
+        if (!raw || raw === '/' || raw === '.') return {dir: ''};
+        const cleaned = norm(raw);
+        if (!cleaned || cleaned.split('/').some(seg => seg === '.' || seg === '..')) {
+            return {error: `400 ${label}非法：${raw}`};
+        }
+        const abs = resolvePath(cleaned);
+        if (!state.dirs.has(abs)) return {error: `404 ${label}不存在：${raw}`};
+        return {dir: abs};
+    };
+
+    /** 校验单层文件/文件夹名（不得含路径分隔符或越界段） */
+    const checkEntryName = (name, label) => {
+        const n = String(name || '').trim();
+        if (!n || n === '.' || n === '..' || /[/\\\x00-\x1f]/.test(n)) {
+            return `400 ${label}非法：${name || '(空)'}`;
+        }
+        return null;
+    };
+
+    /** 解码 base64:<...> 的可选文件内容（UTF-8） */
+    const decodeBase64Content = b64 => {
+        try {
+            const clean = String(b64 || '').trim();
+            if (typeof atob === 'function') {
+                const bin = atob(clean);
+                const bytes = Uint8Array.from(bin, ch => ch.charCodeAt(0));
+                return {content: new TextDecoder('utf-8').decode(bytes)};
+            }
+            return {content: Buffer.from(clean, 'base64').toString('utf8')};
+        } catch (e) {
+            return {error: '400 base64 文件内容非法'};
+        }
+    };
+
+    /** rw file create|add <目录> <文件名> [内容|base64:<base64>] */
+    const cmdFileCreate = args => {
+        const err = ensureOpen();
+        if (err) return err;
+        const tokens = parseQuotedArgs(args);
+        if (tokens[0] && /^(create|add|new)$/i.test(tokens[0])) tokens.shift();
+        const dirArg = tokens[0] || '';
+        const name = (tokens[1] || '').trim();
+        if (!dirArg || !name) {
+            return reply(400, [
+                line('400 用法：rw file create <目录> <文件名> [内容|base64:<base64>]（目录用 / 表示作品根）', 'error')
+            ]);
+        }
+        const d = resolveExistingDir(dirArg, '目录');
+        if (d.error) return reply(statusOf(d.error), [line(d.error, 'error')]);
+        const nameErr = checkEntryName(name, '文件名');
+        if (nameErr) return reply(400, [line(nameErr, 'error')]);
+        const path = d.dir ? `${d.dir}/${name}` : name;
+        if (Object.prototype.hasOwnProperty.call(state.files, path) || state.dirs.has(path)) {
+            return reply(409, [line(`409 文件或目录已存在：/${path}`, 'error')]);
+        }
+        const rawContent = tokens.slice(2).join(' ');
+        let content = rawContent;
+        if (/^base64:/i.test(rawContent)) {
+            const decoded = decodeBase64Content(rawContent.replace(/^base64:/i, ''));
+            if (decoded.error) return reply(400, [line(decoded.error, 'error')]);
+            content = decoded.content;
+        }
+        createFile(path, content);
+        return reply(200, [
+            line(`已在 /${d.dir || ''} 创建文件 ${name}（/${path}，${content.length} 字符）`, 'ok'),
+            line('可用 rw edit <文件> ... 继续写入；rw save --all 应用到编辑器')
+        ], {path, dir: d.dir, name, content});
+    };
+
+    /** rw dir create|add|mkdir <父目录> <文件夹名> */
+    const cmdDirCreate = args => {
+        const err = ensureOpen();
+        if (err) return err;
+        const tokens = parseQuotedArgs(args);
+        if (tokens[0] && /^(create|add|new|mkdir)$/i.test(tokens[0])) tokens.shift();
+        const dirArg = tokens[0] || '';
+        const name = (tokens[1] || '').trim();
+        if (!dirArg || !name) {
+            return reply(400, [
+                line('400 用法：rw dir create <父目录> <文件夹名>（父目录用 / 表示作品根）', 'error')
+            ]);
+        }
+        const d = resolveExistingDir(dirArg, '父目录');
+        if (d.error) return reply(statusOf(d.error), [line(d.error, 'error')]);
+        const nameErr = checkEntryName(name, '文件夹名');
+        if (nameErr) return reply(400, [line(nameErr, 'error')]);
+        const path = d.dir ? `${d.dir}/${name}` : name;
+        if (state.dirs.has(path) || Object.prototype.hasOwnProperty.call(state.files, path)) {
+            return reply(409, [line(`409 目录或文件已存在：/${path}`, 'error')]);
+        }
+        addDir(path);
+        return reply(200, [
+            line(`已在 /${d.dir || ''} 创建文件夹 ${name}（/${path}）`, 'ok'),
+            line('可用 rw cd <目录> 进入，rw file create <目录> <文件名> 在其中创建文件')
+        ], {path, dir: d.dir, name});
+    };
+
     const cmdRead = args => {
         const err = ensureOpen();
         if (err) return err;
@@ -1126,6 +1226,8 @@ export const createRWEngine = (options = {}) => {
         target: 'rw target list | use <角色名> | get <角色名>',
         sprite: 'rw sprite create <角色名> [造型名] [SVG文件路径|base64:<base64>]   创建新角色（含默认或指定造型）',
         costume: 'rw costume add <角色名> <造型名> [SVG文件路径|base64:<base64>]  为指定角色添加造型',
+        file: 'rw file create <目录> <文件名> [内容|base64:<base64>]   在指定目录创建文件（/ 表示作品根）',
+        dir: 'rw dir create <父目录> <文件夹名>                      在指定父目录创建文件夹（/ 表示作品根）',
         read: 'rw read <文件> num|all|N|起点 终点',
         edit: 'rw edit <文件> replace "旧" -> "新" | 起 终 新串 | all 新串 | N add_before|add_after 新串',
         seg: 'rw seg list | read <段号> | replace <段号> <XML> | insert <段号> before|after <XML> | rm <段号>',
@@ -1138,8 +1240,31 @@ export const createRWEngine = (options = {}) => {
         help: 'rw help [命令]                    显示总览或某命令详细语法'
     };
 
+    const HELP_DETAIL = {
+        file: [
+            line('rw file create|add <目录> <文件名> [内容|base64:<base64>]', 'ok'),
+            line('  <目录>   必填，已存在的工作树目录；/ 或 . 表示作品根；也支持相对当前目录的路径'),
+            line('  <文件名> 必填，单层名称（不含 /）；含空格请加引号'),
+            line('  [内容]   可选，省略则创建空文件；中文/多行内容可用 base64:<base64> 传入'),
+            line('  示例：rw file create / 说明.txt "hello"'),
+            line('        rw file create 角色1/代码 main.js "console.log(1)"'),
+            line('        rw file create / README.md base64:<base64>'),
+            line('  状态码：200 成功；400 参数非法；404 目录不存在；409 文件/目录已存在；422 未打开作品')
+        ],
+        dir: [
+            line('rw dir create|add|mkdir <父目录> <文件夹名>', 'ok'),
+            line('  <父目录>  必填，已存在的工作树目录；/ 或 . 表示作品根；也支持相对当前目录的路径'),
+            line('  <文件夹名> 必填，单层名称（不含 /）；含空格请加引号'),
+            line('  示例：rw dir create / 我的素材'),
+            line('        rw dir create 角色1 自定义脚本'),
+            line('  后续：rw cd <目录> 进入；rw file create <目录> <文件名> 在其中创建文件'),
+            line('  状态码：200 成功；400 参数非法；404 父目录不存在；409 目录/文件已存在；422 未打开作品')
+        ]
+    };
+
     const cmdHelp = args => {
         const key = (args[0] || '').toLowerCase().replace(/^rw\s+/, '');
+        if (key && HELP_DETAIL[key]) return reply(200, HELP_DETAIL[key]);
         if (key && HELP[key]) {
             return reply(200, [line(HELP[key], 'ok')]);
         }
@@ -1155,6 +1280,7 @@ export const createRWEngine = (options = {}) => {
     const HANDLERS = {
         open: cmdOpen, index: cmdIndex, cd: cmdCd, tree: cmdTree,
         target: cmdTarget, sprite: cmdSpriteCreate, costume: cmdCostumeAdd,
+        file: cmdFileCreate, dir: cmdDirCreate,
         read: cmdRead, edit: cmdEdit, seg: cmdSeg,
         val: cmdVal, save: cmdSave, search: cmdSearch,
         status: cmdStatus, diff: cmdDiff, undo: cmdUndo, help: cmdHelp
@@ -1211,6 +1337,24 @@ export const createRWEngine = (options = {}) => {
         addCostume: (targetName, costumeName, svgSource) => {
             const q = s => `"${String(s || '').replace(/"/g, '\\"')}"`;
             return exec(`costume add ${q(targetName)}${costumeName ? ' ' + q(costumeName) : ''}${svgSource ? ' ' + svgSource : ''}`);
+        },
+        /** 在指定目录创建文件（内容用 base64 安全传输，避免空格/引号/换行破坏命令解析） */
+        createFile: (dir, name, content) => {
+            const q = s => `"${String(s || '')}"`;
+            let payload = '';
+            if (content !== undefined && content !== null) {
+                const bytes = new TextEncoder().encode(String(content));
+                let bin = '';
+                for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+                const b64 = typeof btoa === 'function' ? btoa(bin) : Buffer.from(bytes).toString('base64');
+                payload = ` base64:${b64}`;
+            }
+            return exec(`file create ${q(dir)}${name !== undefined && name !== null ? ' ' + q(name) : ''}${payload}`);
+        },
+        /** 在指定父目录创建文件夹 */
+        createDir: (dir, name) => {
+            const q = s => `"${String(s || '').replace(/"/g, '\\"')}"`;
+            return exec(`dir create ${q(dir)}${name !== undefined && name !== null ? ' ' + q(name) : ''}`);
         },
         /** 修改指定角色/背景的 blocks.xml（整段替换） */
         updateTargetXml: (name, xml) => {

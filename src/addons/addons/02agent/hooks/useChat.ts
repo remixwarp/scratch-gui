@@ -433,6 +433,7 @@ export const REMIX_MODE_PROMPT = `Remix mode (rw terminal worktree) is active:
   - 打开/导航：rw index / rw cd <目录> / rw cd .. / rw tree [层数]   (禁止 rw open)
   - 角色寻址：rw target list / rw target use <角色名> / rw target get <角色名>
   - 创建角色与造型：rw sprite create <角色名> [造型名] [SVG文件路径|base64:<base64>] / rw costume add <角色名> <造型名> [SVG文件路径|base64:<base64>]（省略 SVG 时用默认 48x48 矢量造型；可先用 rw edit 写入 SVG 文件再按路径添加；改完需 rw save --all 应用到编辑器）
+  - 创建文件与文件夹（必须同时写明目录和名称）：rw file create <目录> <文件名> [内容|base64:<base64>] / rw dir create <父目录> <文件夹名>；<目录>/<父目录> 必须是已存在的工作树目录，用 / 表示作品根；名称必须是单层名称（不含 /）。例：rw dir create / 我的素材；rw file create 角色1/代码 main.js "console.log(1)"；详情见 rw help file / rw help dir
   - 按字符读写（SVG 等非结构化内容）：rw read <文件> num|all|20|2 5；rw edit <文件> replace "旧串" -> "新串" | 2 5 xxx | all xxx | 2 add_before xxx | 2 add_after xxx
   - 按段操作（blocks.xml 主力方式）：rw seg list / rw seg read <段号> / rw seg replace <段号> <新XML> / rw seg insert <段号> before|after <新XML> / rw seg rm <段号> / rw val <段号> <字段名> -> <新值>
   - 保存：rw save <文件> | rw save . | rw save --all
@@ -481,6 +482,8 @@ export const SMALL_MODEL_PROMPT = `你是 RemixWarp 作品编辑助手，只用 
    - 改 SVG 或文本：rw edit <文件> replace "旧串" -> "新串"
    - 创建角色：rw sprite create <角色名>（可选造型名与 SVG 文件路径）
    - 给角色加造型：rw costume add <角色名> <造型名>（可选 SVG 文件路径）
+   - 在指定目录创建文件（目录和名称都要写）：rw file create <目录> <文件名> [内容]（/ 表示作品根）
+   - 在指定父目录创建文件夹（目录和名称都要写）：rw dir create <父目录> <文件夹名>（/ 表示作品根）
 6. 每次写操作后必须重新 rw seg list 才能继续改；最后 rw status 核对，rw save --all 保存。
 
 出错处理：200 成功；400 参数错；404 文件/角色不存在；409 段号失效→先 rw seg list；416 范围越界；422 先 rw index 或 rw target use。
