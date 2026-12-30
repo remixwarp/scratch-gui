@@ -58,6 +58,9 @@ export const normalizeBlocksXmlText = raw => {
     if (!s) return `<xml xmlns="${XML_NS}"></xml>`;
     s = s.replace(/^<\?xml[\s\S]*?\?>\s*/i, '');
     s = s.replace(/^<!DOCTYPE[\s\S]*?>\s*/i, '');
+    // 修复 AI 把 JSON 字符串转义带进 XML 属性造成的字面 \"（XML 中该转义非法，
+    // 会让 type=\"event_whenflagclicked\" 变成带反斜杠的积木类型而渲染失败）
+    s = s.replace(/\\"/g, '"');
     // 修复未转义的 &，保留已有实体与数字字符引用
     s = s.replace(/&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/g, '&amp;');
     // 剥掉所有 <xml ...> / </xml> 外壳（含 AI 误写入的嵌套根）

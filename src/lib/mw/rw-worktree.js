@@ -870,8 +870,19 @@ export const createRWEngine = (options = {}) => {
             if (idx < 0) return reply(400, [line('400 用法：rw edit <文件> replace "旧串" -> "新串"', 'error')]);
             const oldStr = rest.slice(0, idx).trim().replace(/^["']|["']$/g, '');
             const newStr = rest.slice(idx + 2).trim().replace(/^["']|["']$/g, '');
-            if (!content.includes(oldStr)) return reply(404, [line(`404 未找到待替换内容`, 'error')]);
-            next = content.replace(oldStr, newStr);
+            if (content.includes(oldStr)) {
+                next = content.replace(oldStr, newStr);
+            } else if (p.endsWith('/积木/blocks.xml') || /<block\b|<xml\b/i.test(oldStr)) {
+                // 容错：AI 常把 JSON 转义的 \" 带进 XML 命令或已保存的 blocks.xml，
+                // 两侧统一还原引号后再匹配一次，并顺带清理文件中的转义残留。
+                const unesc = s => String(s || '').replace(/\\"/g, '"');
+                const cleanContent = unesc(content);
+                const cleanOld = unesc(oldStr);
+                if (cleanOld && cleanContent.includes(cleanOld)) {
+                    next = cleanContent.replace(cleanOld, unesc(newStr));
+                }
+            }
+            if (next === null) return reply(404, [line('404 未找到待替换内容', 'error')]);
         } else if (op === 'all') {
             next = args.slice(2).join(' ');
         } else {

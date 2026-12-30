@@ -522,6 +522,7 @@ export const rwExecToolSchema = {
             "'rw sprite create 新角色', 'rw costume add 新角色 造型1 [SVG文件|base64:<...>]', " +
             "'rw file create <目录> <文件名> [内容|base64:<...>]', 'rw dir create <父目录> <文件夹名>', 'rw save --all'. " +
             "For file/dir creation, ALWAYS specify BOTH the existing target directory (use / for project root) AND the single-level entry name. " +
+            "XML attributes MUST use literal double quotes, never JSON-escaped backslash-quote; the command is plain text, not JSON. " +
             "One command per call; no newlines or chained commands.",
         },
       },

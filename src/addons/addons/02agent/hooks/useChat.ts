@@ -341,7 +341,8 @@ Scratch 积木 XML 数据类型规范（写 blocks.xml 时必须严格遵守，�
   * 布尔槽（CONDITION、OPERAND 等）：只能放布尔报告 <block>（如 operator_equals / operator_gt / operator_lt / operator_not / sensing_keypressed / sensing_touchingobject），不能放 math_number、text 或普通变量块；未插块时可留空。
   * 变量/列表下拉是 <field name="VARIABLE">名称</field> / <field name="LIST">名称</field>，不是 <value> 槽，不要为其创建 <block> 或 <shadow>。
 - <statement name="SUBSTACK"> / <statement name="SUBSTACK2"> 内放堆叠 <block>（可用 <next> 串联），不放 <shadow>；<next> 只能接 <block>。
-- <block> / <shadow> 的 type 必须是合法 Scratch opcode；seg / edit replace 只写裸片段，不要带 <xml> 外壳或 XML 声明。`;
+- <block> / <shadow> 的 type 必须是合法 Scratch opcode；seg / edit replace 只写裸片段，不要带 <xml> 外壳或 XML 声明。
+- XML 属性必须用原生双引号 "，绝对不要写反斜杠转义 \\"（例如 type=\\"event_whenflagclicked\\" 是错的，正确为 type="event_whenflagclicked"）。rw edit / rw seg 命令是纯文本，不是 JSON 字符串，不要带 JSON 转义；rw edit ... replace 的旧串必须与 rw read 输出逐字一致。`;
 
 export const SCRATCH_XML_TYPE_RULES_COMPACT = `
 积木 XML 数据类型规范（必须遵守）：
@@ -349,7 +350,8 @@ export const SCRATCH_XML_TYPE_RULES_COMPACT = `
   正确：<block type="motion_changexby"><value name="DX"><shadow type="math_number"><field name="NUM">5</field></shadow></value></block>
   错误：<block type="motion_changexby"><value name="DX"><block type="math_number"><field name="NUM">5</field></block></value></block>
 - 数字槽用 math_number + <field name="NUM">，文本槽用 text + <field name="TEXT">，颜色槽用 colour_picker + <field name="COLOUR">；布尔槽（CONDITION）只能用布尔报告 <block>（如 operator_equals、sensing_keypressed）。
-- <statement name="SUBSTACK"> 和 <next> 里才用 <block>；变量/列表名是 <field name="VARIABLE|LIST">，不是 <value>。`;
+- <statement name="SUBSTACK"> 和 <next> 里才用 <block>；变量/列表名是 <field name="VARIABLE|LIST">，不是 <value>。
+- 属性只用原生双引号 "，不要写 \\"；rw 命令是纯文本不是 JSON，replace 旧串须与 rw read 输出逐字一致。`;
 
 export const SYSTEM_PROMPT = `You are 02Agent, a senior Scratch/02engine coding assistant. Operate on the user's real project only through tools; never guess project contents, file paths, target ids, variables, blocks, or costume order.
 

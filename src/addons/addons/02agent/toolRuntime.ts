@@ -25,6 +25,9 @@ export const normalizeRWCommand = (raw: string): string => {
   let command = String(raw || "")
     .replace(/[\u201c\u201d]/g, '"')
     .replace(/[\u2018\u2019]/g, "'")
+    // 小模型常把 JSON 字符串里的 \" 转义带进 rw 命令与 XML 属性，
+    // 在解析命令前统一还原为原生双引号，避免 blocks.xml 出现字面 \"
+    .replace(/\\"/g, '"')
     .replace(/```[a-zA-Z0-9_-]*\s*/g, "")
     .trim()
     .split(/\r?\n/)[0]
