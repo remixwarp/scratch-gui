@@ -916,6 +916,32 @@ export const createRWEngine = (options = {}) => {
         return null;
     };
 
+    /** 沿 <next> 链找到脚本链尾段（可从链中任意段号出发，先回溯到顶层块再向下找直接 next 子块） */
+    const findChainTail = (segs, startSeg) => {
+        let top = startSeg;
+        while (top && top.parentIndex) {
+            const parent = segs.find(s => s.index === top.parentIndex);
+            if (!parent) break;
+            top = parent;
+        }
+        let cur = top;
+        for (;;) {
+            let child = null;
+            const content = cur.content;
+            let from = 0;
+            while (true) {
+                const pos = content.indexOf('<next', from);
+                if (pos < 0) break;
+                const candidate = segs.find(s => s.parentIndex === cur.index &&
+                    s.start >= cur.start + pos && s.start < cur.end);
+                if (candidate) child = candidate;
+                from = pos + 5;
+            }
+            if (!child) return cur;
+            cur = child;
+        }
+    };
+
     const cmdSeg = args => {
         const err = segGuard();
         if (err) return err;
@@ -938,6 +964,9 @@ export const createRWEngine = (options = {}) => {
             return reply(409, [line('409 段号已失效（未重列就改）。请先执行 rw seg list', 'error')]);
         }
         const segs = state._segs || splitBlockSegments(xml);
+        if (sub === 'append' && !args.slice(2).join(' ').trim()) {
+            return reply(400, [line('400 用法：rw seg append <段号> <裸block片段>', 'error')]);
+        }
         const num = parseInt(args[1], 10);
         const seg = segs.find(s => s.index === num);
         if (!seg) return reply(404, [line(`404 段号不存在：#${num}`, 'error')]);
@@ -962,6 +991,26 @@ export const createRWEngine = (options = {}) => {
             commitEdit(p, xml.slice(0, pos) + newXml + xml.slice(pos));
             return reply(200, [line(`已在 #${num} ${where} 插入一段。请重新 rw seg list。`, 'ok')]);
         }
+        if (sub === 'append') {
+            // 把新积木嵌到该脚本链尾的 <next> 内，而不是插成离散顶层块。
+            const newXml = args.slice(2).join(' ').trim();
+            if (!newXml) return reply(400, [line('400 用法：rw seg append <段号> <裸block片段>', 'error')]);
+            const tail = findChainTail(segs, seg);
+            const trimmed = tail.content.trim();
+            let next;
+            if (/^<block\b[^>]*\/>$/.test(trimmed)) {
+                const opened = trimmed.replace(/\/>$/, '>');
+                next = xml.slice(0, tail.start) + `${opened}<next>${newXml}</next></block>` + xml.slice(tail.end);
+            } else {
+                const pos = tail.end - '</block>'.length;
+                if (pos < tail.start || tail.content.slice(pos - tail.start) !== '</block>') {
+                    return reply(400, [line('400 链尾段结构异常，无法追加 <next>', 'error')]);
+                }
+                next = xml.slice(0, pos) + `<next>${newXml}</next>` + xml.slice(pos);
+            }
+            commitEdit(p, next);
+            return reply(200, [line(`已将新积木接到 #${seg.index} 所在脚本末尾（链尾 #${tail.index}）。请重新 rw seg list。`, 'ok')]);
+        }
         if (sub === 'rm') {
             // 规范 4.5：把被删段的 <next> 内容接到其父级，避免脚本断成两截
             const nextMatch = seg.content.match(/<next>([\s\S]*?)<\/next>\s*$/);
@@ -981,7 +1030,7 @@ export const createRWEngine = (options = {}) => {
             commitEdit(p, next);
             return reply(200, [line(`已删除 #${num}。请重新 rw seg list。`, 'ok')]);
         }
-        return reply(400, [line('400 用法：rw seg list | read <段号> | replace <段号> <新XML> | insert <段号> before|after <新XML> | rm <段号>', 'error')]);
+        return reply(400, [line('400 用法：rw seg list | read <段号> | replace <段号> <新XML> | insert <段号> before|after <新XML> | append <段号> <新XML> | rm <段号>', 'error')]);
     };
 
     const cmdVal = args => {
@@ -1241,7 +1290,7 @@ export const createRWEngine = (options = {}) => {
         dir: 'rw dir create <父目录> <文件夹名>                      在指定父目录创建文件夹（/ 表示作品根）',
         read: 'rw read <文件> num|all|N|起点 终点',
         edit: 'rw edit <文件> replace "旧" -> "新" | 起 终 新串 | all 新串 | N add_before|add_after 新串',
-        seg: 'rw seg list | read <段号> | replace <段号> <XML> | insert <段号> before|after <XML> | rm <段号>',
+        seg: 'rw seg list | read <段号> | replace <段号> <XML> | insert <段号> before|after <XML> | append <段号> <XML> | rm <段号>',
         val: 'rw val <段号> <字段名> -> <新值>',
         save: 'rw save <文件> | . | --all',
         search: 'rw search all|code|file <关键词> [--limit N] [--page N]',
@@ -1270,6 +1319,15 @@ export const createRWEngine = (options = {}) => {
             line('        rw dir create 角色1 自定义脚本'),
             line('  后续：rw cd <目录> 进入；rw file create <目录> <文件名> 在其中创建文件'),
             line('  状态码：200 成功；400 参数非法；404 父目录不存在；409 目录/文件已存在；422 未打开作品')
+        ],
+        seg: [
+            line('rw seg list | read <段号> | replace <段号> <新XML> | insert <段号> before|after <新XML>', 'ok'),
+            line('rw seg append <段号> <新XML> | rm <段号>'),
+            line('  积木是嵌套结构：后续积木必须嵌在前一块的 <next> 内，而不是平铺成离散块。'),
+            line('  append <段号> <裸block片段>：把新积木接到该段所在脚本链尾的 <next> 内（推荐用于追加连续积木）'),
+            line('  insert <段号> after <新XML>：仅在该段结束后插入一段，常用于插入独立顶层脚本，不会自动串接 next'),
+            line('  示例：rw seg append 3 <block type="motion_movesteps"><value name="STEPS"><shadow type="math_number"><field name="NUM">10</field></shadow></value></block>'),
+            line('  注意：append / insert / replace 的 <新XML> 都写裸 <block> 片段，不带 <xml> 外壳；写后需重新 rw seg list')
         ]
     };
 

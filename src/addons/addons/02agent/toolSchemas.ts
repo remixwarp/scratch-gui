@@ -510,7 +510,8 @@ export const rwExecToolSchema = {
       "The rw worktree is the real file-based view of the currently opened project (RJ-Index/ba role index, role folders, 积木/blocks.xml, 造型/*.svg, 声音/*, 代码/meta.json). " +
       "Use this tool for EVERY project inspection and mutation in Remix mode so every AI action is visible as an rw command. " +
       "Do NOT call rw open (the user opens the project file). Run 'rw help' for full command syntax. " +
-      "When writing blocks.xml, default values inside <value name=\"...\"> input slots MUST be <shadow type=\"math_number|text|colour_picker\">, NOT <block>; <statement> and <next> use <block>.",
+      "When writing blocks.xml, default values inside <value name=\"...\"> input slots MUST be <shadow type=\"math_number|text|colour_picker\">, NOT <block>; <statement> and <next> use <block>. " +
+      "Stacked blocks MUST be nested via <next> (each <next> contains exactly one direct <block>, whose own <next> holds the following block); never flatten multiple <next> siblings or write consecutive blocks as separate top-level <block>s.",
     parameters: {
       type: "object",
       properties: {
@@ -518,11 +519,12 @@ export const rwExecToolSchema = {
           type: "string",
           description:
             "A single rw command including the rw prefix, e.g. 'rw index', 'rw target list', 'rw target use 角色2', " +
-            "'rw seg list', 'rw val 3 NUM -> 50', 'rw read <文件> num', 'rw edit <文件> replace \"旧串\" -> \"新串\"', " +
+            "'rw seg list', 'rw seg append 3 <裸block片段>', 'rw val 3 NUM -> 50', 'rw read <文件> num', 'rw edit <文件> replace \"旧串\" -> \"新串\"', " +
             "'rw sprite create 新角色', 'rw costume add 新角色 造型1 [SVG文件|base64:<...>]', " +
             "'rw file create <目录> <文件名> [内容|base64:<...>]', 'rw dir create <父目录> <文件夹名>', 'rw save --all'. " +
             "For file/dir creation, ALWAYS specify BOTH the existing target directory (use / for project root) AND the single-level entry name. " +
             "XML attributes MUST use literal double quotes, never JSON-escaped backslash-quote; the command is plain text, not JSON. " +
+            "Use 'rw seg append <段号> <裸block片段>' to chain a new block onto an existing script's tail <next>; 'rw seg insert after' only inserts a separate top-level segment. " +
             "One command per call; no newlines or chained commands.",
         },
       },

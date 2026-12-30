@@ -158,24 +158,42 @@ export const xmlToSb3Blocks = xmlText => {
                 if (!ref.blockId && ref.shadowId) ref.blockId = ref.shadowId;
                 desc.inputRefs.push(ref);
             } else if (cn === 'next') {
-                const inner = childElements(c).filter(k => /^(block|shadow)$/.test(nodeName(k)))[0];
-                if (inner) {
-                    const nid = ensureCollected(inner);
-                    desc.nextRef = nid;
+                // 容错：AI 常把后续积木写成平铺的 <next><block A/><next><block B/></next></next>
+                // 或 <next><block A/><block B/></next>，而不是把 B 嵌套在 A 的 <next> 内。
+                // 按文档顺序把该 <next> 下所有 <block>/<shadow> 与嵌套 <next> 内的块串成
+                // 一条 next 链，避免后续积木丢失或变成离散顶层块。
+                const chain = [];
+                const walkNext = container => {
+                    const kids = childElements(container);
+                    for (let k = 0; k < kids.length; k++) {
+                        const kk = kids[k];
+                        const kn = nodeName(kk);
+                        if (kn === 'block' || kn === 'shadow') chain.push(kk);
+                        else if (kn === 'next') walkNext(kk);
+                    }
+                };
+                walkNext(c);
+                let prevId = desc.id;
+                for (let j = 0; j < chain.length; j++) {
+                    const nid = ensureCollected(chain[j]);
                     if (raw[nid]) raw[nid].hasParent = true;
+                    if (raw[prevId]) raw[prevId].nextRef = nid;
+                    prevId = nid;
                 }
             } else if (cn === 'comment') {
                 desc.commentId = attr(c, 'id');
             }
         }
+        return id;
     };
 
     const ensureCollected = node => {
         let id = attr(node, 'id');
         if (id && Object.prototype.hasOwnProperty.call(raw, id)) return id;
-        collect(node);
-        return (id && Object.prototype.hasOwnProperty.call(raw, id)) ? id :
-            orderedIds[orderedIds.length - 1];
+        // 无 id 的 <block>/<shadow>（AI 生成的裸 XML 常见）必须返回 collect 自身创建的 id；
+        // 不能用 orderedIds 最后一项，因为 collect 递归子节点后最后一项已是更深层块，
+        // 会让 <next> 指错块、整条脚本散成离散顶层块。
+        return collect(node);
     };
 
     // 收集所有顶层块

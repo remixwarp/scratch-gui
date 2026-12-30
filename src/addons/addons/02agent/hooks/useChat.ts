@@ -342,7 +342,13 @@ Scratch 积木 XML 数据类型规范（写 blocks.xml 时必须严格遵守，�
   * 变量/列表下拉是 <field name="VARIABLE">名称</field> / <field name="LIST">名称</field>，不是 <value> 槽，不要为其创建 <block> 或 <shadow>。
 - <statement name="SUBSTACK"> / <statement name="SUBSTACK2"> 内放堆叠 <block>（可用 <next> 串联），不放 <shadow>；<next> 只能接 <block>。
 - <block> / <shadow> 的 type 必须是合法 Scratch opcode；seg / edit replace 只写裸片段，不要带 <xml> 外壳或 XML 声明。
-- XML 属性必须用原生双引号 "，绝对不要写反斜杠转义 \\"（例如 type=\\"event_whenflagclicked\\" 是错的，正确为 type="event_whenflagclicked"）。rw edit / rw seg 命令是纯文本，不是 JSON 字符串，不要带 JSON 转义；rw edit ... replace 的旧串必须与 rw read 输出逐字一致。`;
+- XML 属性必须用原生双引号 "，绝对不要写反斜杠转义 \\"（例如 type=\\"event_whenflagclicked\\" 是错的，正确为 type="event_whenflagclicked"）。rw edit / rw seg 命令是纯文本，不是 JSON 字符串，不要带 JSON 转义；rw edit ... replace 的旧串必须与 rw read 输出逐字一致。
+Scratch 积木串联规范（必须严格遵守，否则积木会变成离散的一堆、无法连成脚本）：
+- 积木脚本是嵌套结构：后续积木必须嵌在前一块的 <next> 内部，且每个 <next> 内只能有一个直接 <block>。
+  正确：<block type="event_whenflagclicked"><next><block type="data_setvariableto"><field name="VARIABLE">score</field><value name="VALUE"><shadow type="math_number"><field name="NUM">0</field></shadow></value><next><block type="data_setvariableto"><field name="VARIABLE">lives</field><value name="VALUE"><shadow type="math_number"><field name="NUM">3</field></shadow></value></block></next></block></next></block>
+  错误：<block type="event_whenflagclicked"><next><block type="data_setvariableto">...</block><next><block type="data_setvariableto">...</block></next></next></block>（把多个 <next> 平铺在同级，后续积木会丢失或断开）
+  错误：把连续积木写成多个互不嵌套的顶层 <block>，它们会散落在画布上。
+- 追加积木到已有脚本末尾，必须用 "rw seg append <段号> <裸block片段>"（自动嵌到该脚本链尾的 <next> 内），不要用 "rw seg insert N after" 或 "rw edit ... replace </xml> -> ..." 追加连续积木（那会产生离散顶层块）。rw seg insert after 只用于插入独立的顶层脚本。`;
 
 export const SCRATCH_XML_TYPE_RULES_COMPACT = `
 积木 XML 数据类型规范（必须遵守）：
@@ -351,7 +357,9 @@ export const SCRATCH_XML_TYPE_RULES_COMPACT = `
   错误：<block type="motion_changexby"><value name="DX"><block type="math_number"><field name="NUM">5</field></block></value></block>
 - 数字槽用 math_number + <field name="NUM">，文本槽用 text + <field name="TEXT">，颜色槽用 colour_picker + <field name="COLOUR">；布尔槽（CONDITION）只能用布尔报告 <block>（如 operator_equals、sensing_keypressed）。
 - <statement name="SUBSTACK"> 和 <next> 里才用 <block>；变量/列表名是 <field name="VARIABLE|LIST">，不是 <value>。
-- 属性只用原生双引号 "，不要写 \\"；rw 命令是纯文本不是 JSON，replace 旧串须与 rw read 输出逐字一致。`;
+- 属性只用原生双引号 "，不要写 \\"；rw 命令是纯文本不是 JSON，replace 旧串须与 rw read 输出逐字一致。
+- 连续积木必须串在 <next> 里：每个 <next> 只放一个 <block>，后续块的 <next> 嵌在前一块内部，不要平铺多个 <next> 或写多个离散顶层 <block>。
+- 往脚本末尾追加积木用 rw seg append <段号> <裸block片段>，不要用 rw seg insert N after 或 replace </xml>（会产生离散块）。`;
 
 export const SYSTEM_PROMPT = `You are 02Agent, a senior Scratch/02engine coding assistant. Operate on the user's real project only through tools; never guess project contents, file paths, target ids, variables, blocks, or costume order.
 
@@ -437,14 +445,14 @@ export const REMIX_MODE_PROMPT = `Remix mode (rw terminal worktree) is active:
   - 创建角色与造型：rw sprite create <角色名> [造型名] [SVG文件路径|base64:<base64>] / rw costume add <角色名> <造型名> [SVG文件路径|base64:<base64>]（省略 SVG 时用默认 48x48 矢量造型；可先用 rw edit 写入 SVG 文件再按路径添加；改完需 rw save --all 应用到编辑器）
   - 创建文件与文件夹（必须同时写明目录和名称）：rw file create <目录> <文件名> [内容|base64:<base64>] / rw dir create <父目录> <文件夹名>；<目录>/<父目录> 必须是已存在的工作树目录，用 / 表示作品根；名称必须是单层名称（不含 /）。例：rw dir create / 我的素材；rw file create 角色1/代码 main.js "console.log(1)"；详情见 rw help file / rw help dir
   - 按字符读写（SVG 等非结构化内容）：rw read <文件> num|all|20|2 5；rw edit <文件> replace "旧串" -> "新串" | 2 5 xxx | all xxx | 2 add_before xxx | 2 add_after xxx
-  - 按段操作（blocks.xml 主力方式）：rw seg list / rw seg read <段号> / rw seg replace <段号> <新XML> / rw seg insert <段号> before|after <新XML> / rw seg rm <段号> / rw val <段号> <字段名> -> <新值>
+  - 按段操作（blocks.xml 主力方式）：rw seg list / rw seg read <段号> / rw seg replace <段号> <新XML> / rw seg insert <段号> before|after <新XML> / rw seg append <段号> <新XML> / rw seg rm <段号> / rw val <段号> <字段名> -> <新值>
   - 保存：rw save <文件> | rw save . | rw save --all
   - 搜索：rw search all|code|file <关键词> [--limit N] [--page N]
   - 安全与帮助：rw status / rw diff / rw undo / rw help [命令]
 - 角色/背景 XML 与追加积木 XML：
   - 修改某个角色或背景：先 "rw target use <名称>"，再 "rw seg list" 定位段号，用 "rw seg replace <段号> <裸block片段>" 或 "rw val <段号> <字段名> -> <新值>"；整文件替换可用 "rw edit <角色目录>/积木/blocks.xml all <完整XML>"。
-  - 重要：rw seg replace / rw seg insert / rw edit ... replace 的 <新XML> 必须是裸 <block ...>...</block> 片段，不要带 <xml xmlns="..."> 外壳；只有 rw edit ... all 才写完整 <xml ...>...</xml>。文本字段中的 & 必须写成 &amp;，< 写成 &lt;，> 写成 &gt;。
-  - 追加一段积木 XML：先 "rw seg list" 取得最后一个段号 N，再 "rw seg insert N after <裸block片段>"；或者 "rw edit <角色目录>/积木/blocks.xml replace </xml> -> <裸block片段></xml>"。${SCRATCH_XML_TYPE_RULES}
+  - 重要：rw seg replace / rw seg insert / rw seg append / rw edit ... replace 的 <新XML> 必须是裸 <block ...>...</block> 片段，不要带 <xml xmlns="..."> 外壳；只有 rw edit ... all 才写完整 <xml ...>...</xml>。文本字段中的 & 必须写成 &amp;，< 写成 &lt;，> 写成 &gt;。
+  - 追加一段积木到已有脚本末尾（必须连成一条脚本，不要离散块）：先 "rw seg list" 取得该脚本任意段号 N，再 "rw seg append N <裸block片段>"（自动嵌到链尾 <next> 内）。只有在需要新增一条独立顶层脚本时才用 "rw seg insert N after <裸block片段>" 或 "rw edit <角色目录>/积木/blocks.xml replace </xml> -> <裸block片段></xml>"。${SCRATCH_XML_TYPE_RULES}
 - Every rwExec call is shown in the terminal and the 02Agent command log as "$ <command> [status]". Keep commands atomic and meaningful; after each write command, re-list and verify before saving.
 - Markdown fallback for chat-only models (no tool calling):
   If your API/model does not support tool calls, or no rwExec tool is sent with the request, output every rw command as its own fenced code block tagged \`rw\`, with ONE single-line command per block, for example:
@@ -480,7 +488,7 @@ export const SMALL_MODEL_PROMPT = `你是 RemixWarp 作品编辑助手，只用 
 5. 按需修改：
    - 改字段值：rw val <段号> <字段名> -> <新值>
    - 替换整段积木：rw seg replace <段号> <完整积木XML>
-   - 追加积木 XML：rw seg insert <段号> after <积木XML>
+   - 往脚本末尾追加积木（保持相连）：rw seg append <段号> <积木XML>（不要用 seg insert after，会变离散块）
    - 改 SVG 或文本：rw edit <文件> replace "旧串" -> "新串"
    - 创建角色：rw sprite create <角色名>（可选造型名与 SVG 文件路径）
    - 给角色加造型：rw costume add <角色名> <造型名>（可选 SVG 文件路径）
